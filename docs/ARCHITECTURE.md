@@ -69,6 +69,8 @@ This client bootstrap controls presentation only. It is not an authorization bou
 | Match result/player stats/LP | ECL database | Must commit atomically and idempotently |
 | Tournament state | ECL database | Event-specific policy is configuration/documentation, not provider state |
 
+Live ranked leaderboards derive standings from `Player`, but account privacy remains owned by `AccountProfile`. Before rendering a Riot ID on the Hub ladder, public stats ladder, or KOOK leaderboard, the server resolves the normalized full Riot ID against stored account profiles and suppresses it when any matching profile has `showRiotId: false`. This fail-closed duplicate rule prevents an ambiguous second account row from bypassing an opt-out. A legacy `Player` with no matching account profile keeps the existing competitive identity display because no account privacy choice exists. This projection does not alter `Player`, report, LP, or snapshot data.
+
 ## Core flows
 
 ### Authenticated profile refresh

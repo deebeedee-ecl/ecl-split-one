@@ -21,6 +21,7 @@ import {
   PERFORMANCE_REQUEST_HEADER,
   withPerformanceTrace,
 } from "@/lib/performance-timing";
+import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 
 export const dynamic = "force-dynamic";
 
@@ -37,20 +38,18 @@ type LadderRow = {
   primaryRole: HubRole | null;
 };
 
-function cleanTag(value: string | null | undefined) {
-  return (value ?? "").trim().replace(/^#+/, "");
-}
-
 async function loadLadderData() {
-  // Get all verified profiles for display names + role + profile links
+  // Privacy matching also includes non-public profiles so a stored opt-out cannot be bypassed.
   const profiles = await prisma.accountProfile.findMany({
-    where: { verificationStatus: "VERIFIED", accountStatus: "ACTIVE" },
     select: {
       id: true,
       displayName: true,
       riotName: true,
       riotTag: true,
       primaryRole: true,
+      privacySettings: true,
+      verificationStatus: true,
+      accountStatus: true,
     },
   });
 
@@ -82,24 +81,24 @@ export default async function RankedLadderPage() {
       );
     }
     const { profiles, standings, season } = data;
+    const publicRiotId = createPublicRiotIdResolver(profiles);
 
     // Build ladder rows from every reported ranked inhouse.
     const ladderRows = trace.phaseSync("transform.rows", (): LadderRow[] =>
       standings.map((p, index) => {
         const playerRiotKey = riotIdKey(p.riotName, p.riotTag);
         const profile = profiles.find(
-          (pr) => riotIdKey(pr.riotName, pr.riotTag) === playerRiotKey,
+          (pr) => playerRiotKey !== null
+            && pr.verificationStatus === "VERIFIED"
+            && pr.accountStatus === "ACTIVE"
+            && riotIdKey(pr.riotName, pr.riotTag) === playerRiotKey,
         );
         const gamesPlayed = p.wins + p.losses;
         return {
           profileId: profile?.id ?? null,
           rank: index + 1,
           displayName: profile?.displayName ?? p.name,
-          riotId: p.riotName
-            ? p.riotTag
-              ? `${p.riotName}#${cleanTag(p.riotTag)}`
-              : p.riotName
-            : null,
+          riotId: publicRiotId(p),
           elo: p.elo,
           wins: p.wins,
           losses: p.losses,

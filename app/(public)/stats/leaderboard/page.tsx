@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 
 export const dynamic = "force-dynamic";
 
@@ -56,12 +57,22 @@ function formatKDA(kills: number, deaths: number, assists: number) {
 }
 
 export default async function LeaderboardPage() {
-  const players = await prisma.player.findMany({
-    include: {
-      team: true,
-      gameStats: true,
-    },
-  });
+  const [players, privacyProfiles] = await Promise.all([
+    prisma.player.findMany({
+      include: {
+        team: true,
+        gameStats: true,
+      },
+    }),
+    prisma.accountProfile.findMany({
+      select: {
+        riotName: true,
+        riotTag: true,
+        privacySettings: true,
+      },
+    }),
+  ]);
+  const publicRiotId = createPublicRiotIdResolver(privacyProfiles);
 
   const leaderboard = players
     .map((player) => {
@@ -85,10 +96,7 @@ export default async function LeaderboardPage() {
       return {
         id: player.id,
         name: player.name,
-        riotLine:
-          player.riotName || player.riotTag
-            ? [player.riotName, player.riotTag].filter(Boolean).join("#")
-            : null,
+        riotLine: publicRiotId(player),
         teamTag,
         elo: player.elo,
         gamesPlayed,

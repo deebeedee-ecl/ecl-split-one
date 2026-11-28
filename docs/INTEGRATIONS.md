@@ -202,6 +202,8 @@ Relevant API groups include:
 
 The currently communicated player commands are `!help`, `!verify`, `!me`, `!rank`, `!leaderboard`, `!inhouse`, `!ready`, `!status`, `!report`, `!no`, `!yes`, and `!welcome`; admin operations include force-ready and cancel. The bot also recognizes aliases/internal diagnostics in code. Keep the public help message, bot parser, and API command routing synchronized.
 
+`!leaderboard` keeps its existing standings and reply format, but the website command handler suppresses a Riot ID when a matching `AccountProfile` has opted out through `showRiotId`. This is a read-time public projection only; it does not change KOOK identity linkage, ranked-player matching, report confirmation, or result ingestion.
+
 Use stable KOOK user IDs for authorization and linkage. Usernames and channel names are presentation. Channel/user IDs belong in environment configuration, not canonical docs or hard-coded new logic.
 
 ### Verification codes

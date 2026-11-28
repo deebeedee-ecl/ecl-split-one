@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot";
-import { formatRiotId } from "@/lib/riot-id";
+import { formatRiotId, riotIdKey } from "@/lib/riot-id";
 
 export type AccountProfileView = "profile" | "settings" | "application" | "reporter";
 
@@ -271,6 +271,32 @@ export function publicRiotId(profile: {
   return normalizePrivacySettings(profile.privacySettings).showRiotId
     ? formatRiotId(profile.riotName, profile.riotTag)
     : null;
+}
+
+type RiotIdPrivacySource = {
+  riotName: string | null | undefined;
+  riotTag: string | null | undefined;
+  privacySettings: unknown;
+};
+
+export function createPublicRiotIdResolver(profiles: readonly RiotIdPrivacySource[]) {
+  const visibilityByRiotId = new Map<string, boolean>();
+
+  for (const profile of profiles) {
+    const key = riotIdKey(profile.riotName, profile.riotTag);
+    if (!key) continue;
+
+    const visible = normalizePrivacySettings(profile.privacySettings).showRiotId;
+    visibilityByRiotId.set(key, (visibilityByRiotId.get(key) ?? true) && visible);
+  }
+
+  return (identity: Pick<RiotIdPrivacySource, "riotName" | "riotTag">) => {
+    const formatted = formatRiotId(identity.riotName, identity.riotTag);
+    const key = riotIdKey(identity.riotName, identity.riotTag);
+    if (!formatted || !key) return null;
+
+    return visibilityByRiotId.get(key) === false ? null : formatted;
+  };
 }
 
 function snapshotMetadata(root: Record<string, unknown>) {
