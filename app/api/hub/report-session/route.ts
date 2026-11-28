@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
+import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import { prisma } from "@/lib/prisma";
 import { normalizeRiotTag } from "@/lib/riot-id";
 
@@ -76,7 +77,7 @@ export async function GET(request: NextRequest) {
   const [allSessions, recentlyCompleted] = await Promise.all([
     prisma.inhouseSession.findMany({
       where: {
-        status: { in: ["ASSIGNED", "COMPLETED"] },
+        status: { in: [...REPORTABLE_INHOUSE_STATUSES, "COMPLETED"] },
         createdAt: { gte: since },
         players: { some: { kookUserId: profile.kookId } },
       },
@@ -98,13 +99,19 @@ export async function GET(request: NextRequest) {
   const completedSessions = allSessions.filter((session) => session.status === "COMPLETED");
   const seenAssignedKeys = new Set<string>();
   const sessions = allSessions
-    .filter((session) => session.status === "ASSIGNED")
+    .filter((session) => REPORTABLE_INHOUSE_STATUSES.includes(
+      session.status as (typeof REPORTABLE_INHOUSE_STATUSES)[number],
+    ))
     .filter((session) => {
+      if (completedSessions.some((completed) => isSameRosterClose(session, completed))) {
+        return false;
+      }
+      if (session.status === "REPORTING") return true;
+
       const sourceKey = `${session.sourceChannelId ?? ""}:${rosterKey(session)}`;
       if (seenAssignedKeys.has(sourceKey)) return false;
       seenAssignedKeys.add(sourceKey);
-
-      return !completedSessions.some((completed) => isSameRosterClose(session, completed));
+      return true;
     })
     .slice(0, 5);
 

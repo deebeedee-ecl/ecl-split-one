@@ -341,7 +341,7 @@ export default function AdminInhousePage() {
           <h2 className="text-lg font-semibold mb-3 text-yellow-400">Pending Sessions</h2>
           {loading && <p className="text-gray-400 text-sm">Loading…</p>}
           {!loading && sessions.length === 0 && (
-            <p className="text-gray-400 text-sm">No ASSIGNED sessions.</p>
+            <p className="text-gray-400 text-sm">No sessions awaiting a report.</p>
           )}
           <div className="space-y-2">
             {sessions.map((s) => (

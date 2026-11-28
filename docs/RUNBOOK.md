@@ -595,6 +595,9 @@ Before an approved data operation, capture a read-only preflight, affected-row e
 - Check whether the provider game ID or session is already completed before retrying.
 - Do not manually edit LP first. Determine whether match/game/stat writes are complete or partial, then use a reviewed repair plan.
 - Separate “provider found the game,” “preview delivered,” “confirmation queued,” “confirmed result committed,” and “KOOK result delivered”; they are different checkpoints.
+- After `!report`, expect the old session to be `REPORTING`, not `ASSIGNED`. This frees the active slot for the next inhouse while bounded provider-sync retries continue. Do not cancel a `REPORTING` session merely to start the next lobby.
+- A retryable discovery remains the same `PENDING` job between attempts. Confirm its attempt count and `updatedAt` backoff before creating a separate job or concluding that the worker stopped.
+- Explicitly cancelling a `REPORTING` session also cancels its active report job. Use cancellation only for an abandoned or invalid session, not as the normal way to free the next-lobby slot.
 - A KOOK/API 30-second timeout is not proof that the provider lookup or database commit failed. Check the durable report job, session status, linked match/game, ten stat rows, and LP linkage before retrying or cancelling.
 - Treat repeated `!report`/`!yes` as retries of the same durable work. They must not create another result or apply LP twice.
 - If the session is already `COMPLETED`, do not reopen or cancel it merely because KOOK missed the final reply; repair notification/operations state separately if needed.

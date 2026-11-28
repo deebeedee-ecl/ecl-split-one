@@ -46,12 +46,12 @@ The current code creates a random code with a 24-hour expiry and marks it confir
 2. `!inhouse` checks roster size and ECL verification.
 3. With exactly ten eligible players, `!ready` balances teams, persists an inhouse session, and provides voice-move instructions. Admins have a separate force-ready path.
 4. Players create and play the 5v5 League custom game.
-5. A participant uses `!report` (or selects a numbered pending inhouse). The website queues a report-engine job.
-6. The worker finds a candidate China-server game, validates time and roster coverage, and posts a preview.
+5. A participant uses `!report` (or selects a numbered pending inhouse). The website atomically moves that session from `ASSIGNED` to `REPORTING` and queues a report-engine job, so the next ranked inhouse can start while result discovery continues.
+6. The worker finds a candidate China-server game, validates time and roster coverage, and posts a preview. When Lzyumi has not exposed the game yet or a bounded provider lookup is incomplete, the same durable job retries with bounded backoff instead of requiring the session to remain active.
 7. `!yes` submits the stored preview; `!no` cancels it.
 8. A valid submission creates the ECL match/game/player statistics, applies LP, and completes the inhouse session.
 
-The completion step must be exactly-once. A retry must return the already-completed result or safely do nothing.
+The completion step must be exactly-once. A retry must return the already-completed result or safely do nothing. `REPORTING` remains reportable but is not an active play session; `CANCELLED` remains terminal and is never accepted for result ingestion.
 
 ### Participate in a tournament
 

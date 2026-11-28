@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import { prisma } from "@/lib/prisma";
 import { normalizeRiotTag } from "@/lib/riot-id";
 
@@ -17,7 +18,7 @@ function rosterKey(session: {
 // Protected by middleware (admin session cookie).
 export async function GET() {
   const rawSessions = await prisma.inhouseSession.findMany({
-    where: { status: { in: ["ASSIGNED", "COMPLETED"] } },
+    where: { status: { in: [...REPORTABLE_INHOUSE_STATUSES, "COMPLETED"] } },
     include: { players: true },
     orderBy: { createdAt: "desc" },
   });
@@ -25,19 +26,25 @@ export async function GET() {
   const completedSessions = rawSessions.filter((session) => session.status === "COMPLETED");
   const seenAssignedKeys = new Set<string>();
   const sessions = rawSessions.filter((session) => {
-    if (session.status !== "ASSIGNED") return false;
+    if (!REPORTABLE_INHOUSE_STATUSES.includes(
+      session.status as (typeof REPORTABLE_INHOUSE_STATUSES)[number],
+    )) return false;
 
     const key = rosterKey(session);
-    const duplicateKey = `${session.sourceChannelId ?? ""}:${key}`;
-    if (seenAssignedKeys.has(duplicateKey)) return false;
-    seenAssignedKeys.add(duplicateKey);
-
-    return !completedSessions.some(
+    const completedDuplicate = completedSessions.some(
       (completedSession) =>
         rosterKey(completedSession) === key &&
         Math.abs(completedSession.createdAt.getTime() - session.createdAt.getTime()) <=
           DUPLICATE_SESSION_WINDOW_MS,
     );
+    if (completedDuplicate) return false;
+
+    if (session.status === "REPORTING") return true;
+
+    const duplicateKey = `${session.sourceChannelId ?? ""}:${key}`;
+    if (seenAssignedKeys.has(duplicateKey)) return false;
+    seenAssignedKeys.add(duplicateKey);
+    return true;
   });
 
   if (sessions.length === 0) {

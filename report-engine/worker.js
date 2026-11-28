@@ -6,6 +6,10 @@ const path = require("path");
 const axios = require("axios");
 const { shouldRetryConfirmation } = require("./confirmation-utils.cjs");
 const {
+  RetryableReportDiscoveryError,
+  isRetryableReportDiscoveryError,
+} = require("./report-retry.cjs");
+const {
   LzyumiResponseError,
   assertLzyumiDetailResponse,
   assertLzyumiHistoryResponse,
@@ -2067,7 +2071,7 @@ async function findMatchingGameBounded(job) {
   const outcome = classifyLzyumiDiscoveryResult(result);
   if (outcome.kind === "match") return outcome.match;
   if (outcome.kind === "provider-incomplete") {
-    throw new Error(formatIncompleteLzyumiDiscovery(outcome));
+    throw new RetryableReportDiscoveryError(formatIncompleteLzyumiDiscovery(outcome));
   }
   if (outcome.kind === "roster-miss") {
     throw new Error(
@@ -2078,7 +2082,7 @@ async function findMatchingGameBounded(job) {
     );
   }
   if (outcome.kind === "out-of-window") {
-    throw new Error(
+    throw new RetryableReportDiscoveryError(
       `No matching inhouse found in the expected time window; ${gameTimeWindowIssue(
         outcome.closestOutOfWindow.game,
         job.session.createdAt,
@@ -2086,7 +2090,7 @@ async function findMatchingGameBounded(job) {
     );
   }
 
-  throw new Error(
+  throw new RetryableReportDiscoveryError(
     `No matching inhouse was found within the bounded Lzyumi request budget ` +
     `(${result.budget.history.used}/${result.budget.history.limit} history, ` +
     `${result.budget.detail.used}/${result.budget.detail.limit} detail).`,
@@ -2340,13 +2344,20 @@ async function processNextJob() {
     console.log(`Found report for ${job.session.gameLabel || job.sessionId}`);
   } catch (error) {
     const message = error.message || String(error);
+    const status = isRetryableReportDiscoveryError(error) ? "DISCOVERY_RETRY" : "FAILED";
     const result = await sitePost("/api/jobs/inhouse-report", {
       jobId: job.id,
-      status: "FAILED",
+      status,
       error: message,
     });
-    await sendKookMessage(result.responseChannelId, result.reply);
-    console.error(`Report job failed: ${message}`);
+    if (result.reply) {
+      await sendKookMessage(result.responseChannelId, result.reply);
+    }
+    console.error(
+      status === "DISCOVERY_RETRY"
+        ? `Report discovery will retry: ${message}`
+        : `Report job failed: ${message}`,
+    );
   }
 }
 

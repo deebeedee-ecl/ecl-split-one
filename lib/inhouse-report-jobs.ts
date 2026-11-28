@@ -1,10 +1,17 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import {
   CONFIRMATION_PENDING_STATUSES,
   DISCOVERY_PENDING_STATUSES,
+  REPORT_DISCOVERY_MAX_ATTEMPTS,
   claimedReportJobStatus,
+  reportDiscoveryRetryDelayMs,
   reportJobAction,
+  shouldRetryReportDiscovery,
 } from "@/lib/inhouse-report-job-state";
+import {
+  INHOUSE_REPORTING_STATUS,
+  REPORTABLE_INHOUSE_STATUSES,
+} from "@/lib/inhouse-report-lifecycle";
 import { reportedLzyumiGameIds } from "@/lib/lzyumi-report-dedupe";
 import { prisma } from "@/lib/prisma";
 
@@ -50,37 +57,72 @@ export async function enqueueInhouseReportJob({
   sessionId: string;
   requestedByKookId: string;
   responseChannelId?: string | null;
-}) {
-  const existing = await prisma.inhouseReportJob.findFirst({
-    where: {
-      sessionId,
-      requestedByKookId,
-      status: { in: [...REPORT_JOB_ACTIVE_STATUSES] },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+}, database: PrismaClient = prisma) {
+  return database.$transaction(async (tx) => {
+    const lockKey = `inhouse-report:${sessionId}:${requestedByKookId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
-  if (existing) {
-    return prisma.inhouseReportJob.update({
-      where: { id: existing.id },
+    const session = await tx.inhouseSession.findFirst({
+      where: {
+        id: sessionId,
+        status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
+      },
+      select: { id: true, status: true },
+    });
+    if (!session) {
+      throw new Error("That inhouse session is no longer available for reporting.");
+    }
+
+    if (session.status === "ASSIGNED") {
+      await tx.inhouseSession.update({
+        where: { id: session.id },
+        data: { status: INHOUSE_REPORTING_STATUS },
+      });
+    }
+
+    const existing = await tx.inhouseReportJob.findFirst({
+      where: {
+        sessionId,
+        requestedByKookId,
+        status: { in: [...REPORT_JOB_ACTIVE_STATUSES] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (existing) {
+      const nextChannelId = clean(responseChannelId) || existing.responseChannelId;
+      if (nextChannelId === existing.responseChannelId) return existing;
+      return tx.inhouseReportJob.update({
+        where: { id: existing.id },
+        data: { responseChannelId: nextChannelId },
+      });
+    }
+
+    return tx.inhouseReportJob.create({
       data: {
-        responseChannelId: clean(responseChannelId) || existing.responseChannelId,
+        sessionId,
+        requestedByKookId,
+        responseChannelId: clean(responseChannelId) || null,
       },
     });
-  }
-
-  return prisma.inhouseReportJob.create({
-    data: {
-      sessionId,
-      requestedByKookId,
-      responseChannelId: clean(responseChannelId) || null,
-    },
   });
 }
 
 export async function claimNextInhouseReportJob(workerId: string) {
-  const staleBefore = new Date(Date.now() - REPORT_JOB_LOCK_MS);
-  const confirmationStaleBefore = new Date(Date.now() - REPORT_CONFIRMATION_LOCK_MS);
+  const now = Date.now();
+  const staleBefore = new Date(now - REPORT_JOB_LOCK_MS);
+  const confirmationStaleBefore = new Date(now - REPORT_CONFIRMATION_LOCK_MS);
+  const dueDiscoveryRetries = Array.from(
+    { length: REPORT_DISCOVERY_MAX_ATTEMPTS - 1 },
+    (_, index) => {
+      const attempts = index + 1;
+      return {
+        status: "PENDING",
+        attempts,
+        updatedAt: { lte: new Date(now - reportDiscoveryRetryDelayMs(attempts)) },
+      };
+    },
+  );
   const job =
     (await prisma.inhouseReportJob.findFirst({
       where: {
@@ -94,7 +136,8 @@ export async function claimNextInhouseReportJob(workerId: string) {
     (await prisma.inhouseReportJob.findFirst({
       where: {
         OR: [
-          { status: "PENDING" },
+          { status: "PENDING", attempts: 0 },
+          ...dueDiscoveryRetries,
           { status: "PROCESSING", lockedAt: { lt: staleBefore } },
         ],
       },
@@ -259,9 +302,12 @@ export async function completeInhouseReportJob({
 
   const rawPayload = toJson(rawMatchData);
 
-  await prisma.$transaction([
-    prisma.inhouseSession.update({
-      where: { id: job.sessionId },
+  await prisma.$transaction(async (tx) => {
+    const sessionUpdate = await tx.inhouseSession.updateMany({
+      where: {
+        id: job.sessionId,
+        status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
+      },
       data: {
         reportRawJson: toJson({
           source: "kook-report-preview",
@@ -273,9 +319,9 @@ export async function completeInhouseReportJob({
           },
         }),
       },
-    }),
-    prisma.inhouseReportJob.update({
-      where: { id: job.id },
+    });
+    const jobUpdate = await tx.inhouseReportJob.updateMany({
+      where: { id: job.id, status: "PROCESSING" },
       data: {
         status: "FOUND",
         rawMatchData: rawPayload,
@@ -284,8 +330,11 @@ export async function completeInhouseReportJob({
         lockedBy: null,
         completedAt: new Date(),
       },
-    }),
-  ]);
+    });
+    if (sessionUpdate.count !== 1 || jobUpdate.count !== 1) {
+      throw new Error("The inhouse session or report job changed before the preview could be saved.");
+    }
+  });
 
   return {
     job,
@@ -429,8 +478,8 @@ export async function failInhouseReportJob({
   jobId: string;
   error: string;
 }) {
-  return prisma.inhouseReportJob.update({
-    where: { id: jobId },
+  const changed = await prisma.inhouseReportJob.updateMany({
+    where: { id: jobId, status: "PROCESSING" },
     data: {
       status: "FAILED",
       lastError: clean(error) || "Report Engine could not find a matching inhouse game.",
@@ -439,4 +488,49 @@ export async function failInhouseReportJob({
       completedAt: new Date(),
     },
   });
+  if (changed.count !== 1) {
+    throw new Error("The report discovery job is not currently being processed.");
+  }
+  return prisma.inhouseReportJob.findUniqueOrThrow({ where: { id: jobId } });
+}
+
+export async function retryInhouseReportJob({
+  jobId,
+  error,
+}: {
+  jobId: string;
+  error: string;
+}, database: PrismaClient = prisma) {
+  const job = await database.inhouseReportJob.findUnique({ where: { id: jobId } });
+  if (!job || job.status !== "PROCESSING") {
+    throw new Error("The report discovery job is not currently being processed.");
+  }
+
+  const retrying = shouldRetryReportDiscovery(job.attempts);
+  const changed = await database.inhouseReportJob.updateMany({
+    where: { id: job.id, status: "PROCESSING", attempts: job.attempts },
+    data: retrying
+      ? {
+          status: "PENDING",
+          lastError: clean(error) || "Lzyumi has not exposed the matching game yet.",
+          lockedAt: null,
+          lockedBy: null,
+          completedAt: null,
+        }
+      : {
+          status: "FAILED",
+          lastError: clean(error) || "Report Engine could not find a matching inhouse game.",
+          lockedAt: null,
+          lockedBy: null,
+          completedAt: new Date(),
+        },
+  });
+  if (changed.count !== 1) {
+    throw new Error("The report discovery job changed before its retry state could be saved.");
+  }
+
+  return {
+    job: await database.inhouseReportJob.findUniqueOrThrow({ where: { id: job.id } }),
+    retrying,
+  };
 }
