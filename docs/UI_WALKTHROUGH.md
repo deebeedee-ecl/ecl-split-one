@@ -292,6 +292,10 @@ The current admin sidebar exposes:
 - Inhouse Reporter
 - Sign Out / Return to Website
 
+The Inhouse Reporter lists both active `ASSIGNED` sessions and closed-for-play
+`REPORTING` sessions. A `REPORTING` session remains eligible for verified result
+submission while no longer blocking the next ranked inhouse.
+
 The Split II Tournament page includes a protected **Confirmed playoff fixtures**
 release control while SF01/SF02 are absent. It shows the exact Bo3 pairings,
 Game 1 side selectors, blockers, and operation fingerprint before enabling the

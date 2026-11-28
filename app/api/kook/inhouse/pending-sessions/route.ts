@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
   const sessions = await prisma.inhouseSession.findMany({
     where: {
-      status: "ASSIGNED",
+      status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
       lzyumiGameId: null,
       createdAt: { gte: activeSince },
       players: { some: { kookUserId } },

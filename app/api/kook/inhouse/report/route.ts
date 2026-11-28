@@ -14,6 +14,10 @@ import {
 } from "@/lib/lzyumi";
 import { isLzyumiGameAlreadyReported } from "@/lib/lzyumi-report-dedupe";
 import { findInhouseDetailPlayer } from "@/lib/inhouse-roster-identity";
+import {
+  REPORTABLE_INHOUSE_STATUSES,
+  isReportableInhouseStatus,
+} from "@/lib/inhouse-report-lifecycle";
 import { acquireRankedInhouseReportLock } from "@/lib/inhouse-report-lock";
 import { syncPlayerForProfile } from "@/lib/player-profile-sync";
 import { prisma } from "@/lib/prisma";
@@ -136,7 +140,7 @@ async function findActiveSessionForReporter(kookUserId: string, sessionId?: stri
     const session = await prisma.inhouseSession.findFirst({
       where: {
         id: sessionId,
-        status: "ASSIGNED",
+        status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
         ...(adminOverride ? {} : { createdAt: { gte: activeSince } }),
         ...(adminOverride ? {} : { players: { some: { kookUserId } } }),
       },
@@ -148,7 +152,7 @@ async function findActiveSessionForReporter(kookUserId: string, sessionId?: stri
 
   const session = await prisma.inhouseSession.findFirst({
     where: {
-      status: "ASSIGNED",
+      status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
       createdAt: {
         gte: activeSince,
       },
@@ -536,7 +540,7 @@ export async function POST(request: Request) {
         lzyumiGameId: durableSession.lzyumiGameId,
       };
     }
-    if (durableSession.status !== "ASSIGNED") {
+    if (!isReportableInhouseStatus(durableSession.status)) {
       throw new Error("The inhouse session is no longer active.");
     }
 

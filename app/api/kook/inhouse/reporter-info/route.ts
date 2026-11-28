@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 function unauthorized(request: Request) {
@@ -26,16 +27,14 @@ export async function GET(request: Request) {
     where: {
       kookUserId,
       session: {
-        status: "ASSIGNED",
+        status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
         createdAt: { gte: activeSince },
       },
     },
     select: {
       profileId: true,
     },
-    orderBy: {
-      id: "desc",
-    },
+    orderBy: { session: { createdAt: "desc" } },
   });
 
   if (!sessionPlayer?.profileId) {

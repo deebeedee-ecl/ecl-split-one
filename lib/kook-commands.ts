@@ -9,6 +9,7 @@ import {
   enqueueInhouseReportJob,
   queueInhouseReportConfirmation,
 } from "@/lib/inhouse-report-jobs";
+import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import {
   getFrozenInhouseLeaderboardRows,
   type InhouseLeaderboardRow,
@@ -520,7 +521,7 @@ async function findReportSessions(kookUserId: string) {
 
   return prisma.inhouseSession.findMany({
     where: {
-      status: "ASSIGNED",
+      status: { in: [...REPORTABLE_INHOUSE_STATUSES] },
       lzyumiGameId: null,
       createdAt: { gte: activeSince },
       players: { some: { kookUserId } },
@@ -903,7 +904,8 @@ export async function formatReportPreviewMessage(
   return [
     `Checking ${session.gameLabel ?? "this inhouse"} through ECL Report Engine.`,
     "",
-    "I will post the result here when the match is found.",
+    "This inhouse is now in reporting, so the next ranked inhouse can start.",
+    "I will retry automatically while Lzyumi finishes syncing and post the result here when the match is found.",
     "",
     "If it does not appear soon, an admin can still submit it from the inhouse reporter dashboard.",
   ].join("\n");

@@ -5,6 +5,7 @@ import {
   completeInhouseReportJob,
   failInhouseReportConfirmationJob,
   failInhouseReportJob,
+  retryInhouseReportJob,
   retryInhouseReportConfirmationJob,
   unauthorizedReportWorker,
   type ReportJobRawMatchData,
@@ -120,6 +121,35 @@ export async function POST(request: Request) {
           clean(body.reply) ||
           clean(body.error) ||
           "The inhouse result could not be submitted. An admin can retry it from the dashboard.",
+      });
+    }
+
+    if (status === "DISCOVERY_RETRY") {
+      const result = await retryInhouseReportJob({
+        jobId,
+        error: clean(body.error) || "Lzyumi has not exposed the matching game yet.",
+      });
+
+      if (result.retrying) {
+        return NextResponse.json({
+          ok: true,
+          status: "PENDING",
+          responseChannelId: result.job.responseChannelId,
+          requestedByKookId: result.job.requestedByKookId,
+          sessionId: result.job.sessionId,
+          reply: null,
+        });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        status: "FAILED",
+        responseChannelId: result.job.responseChannelId,
+        requestedByKookId: result.job.requestedByKookId,
+        sessionId: result.job.sessionId,
+        reply:
+          "Lzyumi still has not exposed a matching game after several checks. " +
+          "The inhouse remains available for reporting, so type !report with its IH number later or use the admin reporter dashboard.",
       });
     }
 

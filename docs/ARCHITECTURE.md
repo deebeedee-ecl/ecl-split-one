@@ -116,11 +116,11 @@ Private match evidence has a different lifecycle. Full report/job evidence is cu
 1. The adjacent bot reads KOOK events and voice membership.
 2. It calls shared-secret `/api/kook/*` endpoints; the web layer validates identities and persists the session.
 3. The bot performs KOOK-native actions such as messages and voice moves from returned instructions.
-4. After play, the web app creates an `InhouseReportJob` for the worker.
-5. The worker claims a job, queries the configured provider, and returns a candidate with raw evidence.
+4. After play, `!report` atomically moves the session from `ASSIGNED` to `REPORTING` and creates an `InhouseReportJob`; the next inhouse can be assigned without abandoning the earlier result.
+5. The worker claims a job, queries the configured provider, and returns a candidate with raw evidence. Provider-sync and incomplete-provider outcomes return the same durable job to `PENDING` with bounded backoff and a hard attempt ceiling.
 6. A player confirms the preview with `!yes`; the web API records a durable confirmation job and returns promptly to the KOOK gateway.
 7. The report engine claims the confirmation job and submits the saved candidate back to the web API with its worker credential.
-8. The web API revalidates authorization, roster, time window, provider identity, and deduplication, then commits the match, statistics, session completion, and LP effects atomically and idempotently.
+8. The web API accepts only an `ASSIGNED` or `REPORTING` session, then revalidates authorization, roster, time window, provider identity, and deduplication before committing the match, statistics, session completion, and LP effects atomically and idempotently. `CANCELLED` never becomes reportable through this path.
 9. KOOK delivery happens after the durable commit. Delivery failure must not revert or disguise completed ECL state; it is an operational retry concern.
 
 ### Manual ranked-inhouse import
