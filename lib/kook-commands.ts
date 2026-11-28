@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { readFile } from "fs/promises";
 import path from "path";
 import { STARTING_ELO } from "@/lib/elo";
+import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 import { getRankedSeason, rankedSeasonState } from "@/lib/ranked-season";
 import { INHOUSE_MATCH_FILTER } from "@/lib/inhouse-filter";
 import {
@@ -648,11 +649,8 @@ export function formatVerifyHelpMessage() {
   return verifyInstructions();
 }
 
-async function getLeaderboardRows(): Promise<(InhouseLeaderboardRow & { riotId: string | null })[]> {
-  return (await getFrozenInhouseLeaderboardRows()).map((row) => ({
-    ...row,
-    riotId: formatRiotId(row.riotName, row.riotTag),
-  }));
+async function getLeaderboardRows(): Promise<InhouseLeaderboardRow[]> {
+  return getFrozenInhouseLeaderboardRows();
 }
 
 async function findVerifiedProfile(kookUserId: string) {
@@ -730,11 +728,21 @@ export async function formatLeaderboardMessage() {
     return "The ECL leaderboard is empty for now. Play ranked inhouses to get on the board.";
   }
 
+  const privacyProfiles = await prisma.accountProfile.findMany({
+    select: {
+      riotName: true,
+      riotTag: true,
+      privacySettings: true,
+    },
+  });
+  const publicRiotId = createPublicRiotIdResolver(privacyProfiles);
+
   return [
     "ECL Top 10",
     "",
     ...leaderboard.map((row) => {
-      const riotId = row.riotId ? ` (${row.riotId})` : "";
+      const visibleRiotId = publicRiotId(row);
+      const riotId = visibleRiotId ? ` (${visibleRiotId})` : "";
       return `${row.rank}. ${row.name}${riotId} - ${row.elo} LP - ${row.wins}W/${row.losses}L`;
     }),
   ].join("\n");

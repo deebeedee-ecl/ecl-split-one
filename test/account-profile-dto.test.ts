@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   accountPlayerProfileSelect,
   accountSettingsProfileSelect,
+  createPublicRiotIdResolver,
   publicRiotId,
   toPlayerProfileDto,
   toPublicPlayerProfileDto,
@@ -155,6 +156,31 @@ test("public profile projection removes a hidden Riot ID before client serializa
   assert.doesNotMatch(JSON.stringify(dto), /Must Not Leak|PRIVATE/);
   assert.equal(publicRiotId(source), null);
   assert.equal(publicRiotId({ ...source, privacySettings: { showRiotId: true } }), "Must Not Leak#PRIVATE");
+});
+
+test("public ladder Riot IDs honor every matching profile privacy choice", () => {
+  const resolvePublicRiotId = createPublicRiotIdResolver([
+    {
+      riotName: "Visible Player",
+      riotTag: "ECL",
+      privacySettings: { showRiotId: true },
+    },
+    {
+      riotName: "Duplicate Player",
+      riotTag: "ECL",
+      privacySettings: { showRiotId: true },
+    },
+    {
+      riotName: " duplicateplayer ",
+      riotTag: "#ecl",
+      privacySettings: { showRiotId: false },
+    },
+  ]);
+
+  assert.equal(resolvePublicRiotId({ riotName: "Visible Player", riotTag: "ECL" }), "Visible Player#ECL");
+  assert.equal(resolvePublicRiotId({ riotName: "DUPLICATE PLAYER", riotTag: "ecl" }), null);
+  assert.equal(resolvePublicRiotId({ riotName: "Legacy Player", riotTag: "CN1" }), "Legacy Player#CN1");
+  assert.equal(resolvePublicRiotId({ riotName: "", riotTag: "CN1" }), null);
 });
 
 test("profile radar starts ResponsiveContainer with valid dimensions", async () => {
