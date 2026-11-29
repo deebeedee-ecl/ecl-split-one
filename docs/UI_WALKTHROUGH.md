@@ -148,10 +148,17 @@ custom-game lookup for administrators/operators, not a result-publication
 screen. The legacy `/hub/search-engine` URL redirects to the protected admin
 route and is no longer shown in player Hub navigation. The finder requests the exact full Riot ID, China
 server, approximate China date, and optional champion/opponent clues. The page
-uses the signed browser flow, displays its bounded request summary, and exposes
+uses the authenticated read-only `report-engine` broker, displays its bounded
+request summary, and exposes
 only detail-confirmed `CUSTOM_GAME` candidates with sanitized participant rows
 and the private provider game ID. It has no submit, approve, publish, ranked,
 LP, or tournament write action.
+
+For isolated pre-production verification, Vercel preview deployments also
+expose the same read-only client at `/preview/game-finder`. That route requires
+`VERCEL_ENV=preview`, is marked `noindex`, and remains behind Vercel Deployment
+Protection; production builds return 404. It does not bypass `/admin`, expose
+an admin API, or add a write action.
 
 ### China Stats preview
 

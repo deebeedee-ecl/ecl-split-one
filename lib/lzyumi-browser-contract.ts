@@ -74,6 +74,25 @@ export class LzyumiBrowserContractError extends Error {
   }
 }
 
+export function lzyumiBrowserErrorMessage(
+  error: unknown,
+  fallback = "The player lookup failed.",
+) {
+  if (error instanceof LzyumiBrowserContractError) {
+    const messages: Record<LzyumiBrowserFailure, string> = {
+      authentication: "Player data is temporarily unavailable. Try again shortly.",
+      throttled: "Too many lookups right now. Try again in a moment.",
+      "network-rejected": "Player data could not be reached from this network.",
+      "not-found": "That player could not be found on the selected server.",
+      "http-error": "Player data could not be loaded.",
+      malformed: "Some player data was incomplete. Try again shortly.",
+      "provider-error": "The lookup could not be completed. Try again later.",
+    };
+    return messages[error.kind];
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)

@@ -8,6 +8,7 @@ const {
   SEARCHED_PLAYER_MARKER,
   createChinaStatsBroker,
   getBrokerTiming,
+  parseGameFinderInput,
   parseHistoryInput,
   parseLookupInput,
   secretMatches,
@@ -78,13 +79,13 @@ function providerLookup({
   };
 }
 
-function providerDetail({ riotId = "Synthetic Player#LAB", areaId = 1, openId = "private-open-id" } = {}) {
+function providerDetail({ riotId = "Synthetic Player#LAB", areaId = 1, openId = "private-open-id", gameType = "MATCHED_GAME" } = {}) {
   const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
   return {
     code: 1,
     providerEnvelope: "must-not-leave-broker",
     data: {
-      gameType: "MATCHED_GAME",
+      gameType,
       gameMode: "CLASSIC",
       gameTime: 1800,
       wgBattleDetailInfo: Array.from({ length: 10 }, (_, index) => ({
@@ -129,6 +130,22 @@ function createFixture(overrides = {}) {
       detailCalls.push(input);
       return providerDetail();
     },
+    findCustomGames: async ({ riotId, areaId }) => {
+      const result = providerLookup({ riotId, areaId });
+      return {
+        resolvedRiotId: result.resolvedRiotId,
+        areaId: result.areaId,
+        openId: result.openId,
+        profile: result.profile,
+        historyCount: result.queues.SOLO_DUO.value.data.length,
+        detailsChecked: 1,
+        failedDetails: 0,
+        games: [{
+          game: result.queues.SOLO_DUO.value.data[0],
+          detail: providerDetail({ riotId, areaId, openId: result.openId, gameType: "CUSTOM_GAME" }),
+        }],
+      };
+    },
     randomToken: deterministicTokens(),
     now: () => currentTime,
     ...overrides,
@@ -152,6 +169,18 @@ test("broker accepts only full Riot IDs and supported China servers", () => {
   assert.deepEqual(parseHistoryInput({ capability: Buffer.alloc(32, 1).toString("base64url") }), {
     capability: Buffer.alloc(32, 1).toString("base64url"),
   });
+  assert.deepEqual(parseGameFinderInput({
+    riotId: "Synthetic Player#LAB",
+    areaId: 14,
+    targetDate: "2026-11-23",
+    dayWindow: 1,
+  }), {
+    riotId: "Synthetic Player#LAB",
+    areaId: 14,
+    targetDate: "2026-11-23",
+    dayWindow: 1,
+  });
+  assert.throws(() => parseGameFinderInput({ riotId: "Synthetic Player#LAB", areaId: 1, targetDate: "2026-02-30", dayWindow: 1 }), /valid approximate China date/);
 });
 
 test("progressive profile returns before history and preserves the bounded capability contract", async () => {
@@ -226,6 +255,22 @@ test("progressive HTTP routes keep authorization, projection, and sanitized timi
       };
     },
     fetchDetail: async () => providerDetail(),
+    findCustomGames: async ({ riotId, areaId }) => {
+      const result = providerLookup({ riotId, areaId });
+      return {
+        resolvedRiotId: result.resolvedRiotId,
+        areaId,
+        openId: result.openId,
+        profile: result.profile,
+        historyCount: 1,
+        detailsChecked: 1,
+        failedDetails: 0,
+        games: [{
+          game: result.queues.SOLO_DUO.value.data[0],
+          detail: providerDetail({ riotId, areaId, openId: result.openId, gameType: "CUSTOM_GAME" }),
+        }],
+      };
+    },
     randomToken: deterministicTokens(),
   });
   const server = http.createServer(handler);
@@ -256,6 +301,43 @@ test("progressive HTTP routes keep authorization, projection, and sanitized timi
   assert.match(historyResponse.headers.get("server-timing"), /solo_provider;dur=/);
   const history = await historyResponse.json();
   assert.doesNotMatch(JSON.stringify(history), /private-open-id|private-game-|openId/i);
+
+  const finderResponse = await post("/game-finder/search", {
+    riotId: "Synthetic Player#LAB",
+    areaId: 1,
+    targetDate: "2026-11-23",
+    dayWindow: 1,
+  });
+  assert.equal(finderResponse.status, 200);
+  const finder = await finderResponse.json();
+  assert.equal(finder.games[0].game.gameId, "private-game-1");
+  assert.equal(finder.games[0].detail.data.gameType, "CUSTOM_GAME");
+  assert.equal(finder.games[0].detail.data.wgBattleDetailInfo[0].openIdNow, SEARCHED_PLAYER_MARKER);
+  assert.doesNotMatch(JSON.stringify(finder), /private-open-id|must-not-leave-broker/i);
+});
+
+test("game finder returns only bounded custom-game evidence for the verified identity", async () => {
+  const { broker } = createFixture();
+  const result = await broker.finder({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: {
+      riotId: "Synthetic Player#LAB",
+      areaId: 1,
+      targetDate: "2026-11-23",
+      dayWindow: 1,
+    },
+  });
+
+  assert.equal(result.resolvedRiotId, "Synthetic Player#LAB");
+  assert.equal(result.historyCount, 6);
+  assert.equal(result.detailsChecked, 1);
+  assert.equal(result.failedDetails, 0);
+  assert.equal(result.games.length, 1);
+  assert.equal(result.games[0].game.gameId, "private-game-1");
+  assert.equal(result.games[0].detail.data.gameType, "CUSTOM_GAME");
+  assert.equal(result.games[0].detail.data.wgBattleDetailInfo[0].openIdNow, SEARCHED_PLAYER_MARKER);
+  assert.doesNotMatch(JSON.stringify(result), /private-open-id|must-not-leave-broker/i);
 });
 
 test("progressive lookup cache is short-lived and issues fresh caller-bound capabilities", async () => {

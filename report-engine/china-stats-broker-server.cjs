@@ -94,6 +94,10 @@ function createChinaStatsBrokerRequestHandler(options) {
         writeJson(response, 200, await broker.detail(input));
         return;
       }
+      if (request.url === "/game-finder/search") {
+        writeJson(response, 200, await broker.finder(input));
+        return;
+      }
       writeJson(response, 404, { code: "not_found", message: "Not found." });
     } catch (error) {
       const known = error instanceof ChinaStatsBrokerError;

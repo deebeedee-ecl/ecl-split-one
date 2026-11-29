@@ -2,12 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Search } from "lucide-react";
-import { fetchLzyumiBrowserResponse } from "@/lib/lzyumi-browser-contract";
 import {
   evaluateFinderCandidate,
-  LZYUMI_FINDER_FILTERS,
-  selectFinderHistoryCandidates,
-  verifyFinderIdentity,
   type FinderCandidate,
   type FinderDetail,
   type FinderHistoryGame,
@@ -25,30 +21,16 @@ const CHINA_SERVERS = [
   { id: 16, label: "Shurima / \u6055\u745e\u739b" },
 ];
 
-type LookupResponse = {
-  battleInfo?: { nameInfoNew?: string; openId?: string; areaId?: number } | null;
-  data?: FinderHistoryGame[] | null;
+const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
+
+type BrokerResponse = {
+  resolvedRiotId: string;
+  areaId: number;
+  historyCount: number;
+  detailsChecked: number;
+  failedDetails: number;
+  games: Array<{ game: FinderHistoryGame; detail: FinderDetail }>;
 };
-
-async function signedUrl(parameters: URLSearchParams) {
-  const response = await fetch(`/api/lzyumi-sign?${parameters.toString()}`, { cache: "no-store" });
-  const body = await response.json().catch(() => null) as { url?: unknown } | null;
-  if (!response.ok || typeof body?.url !== "string") throw new Error("ECL could not create a short-lived Lzyumi request.");
-  return body.url;
-}
-
-async function mapWithConcurrency<T, R>(values: readonly T[], concurrency: number, run: (value: T) => Promise<R>) {
-  const results: R[] = [];
-  let nextIndex = 0;
-  async function worker() {
-    while (nextIndex < values.length) {
-      const index = nextIndex++;
-      results[index] = await run(values[index]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, worker));
-  return results;
-}
 
 function chinaTime(value: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -63,7 +45,7 @@ function chinaTime(value: string) {
   }).format(new Date(value));
 }
 
-export default function CustomGameFinderClient() {
+export default function CustomGameFinderClient({ searchEndpoint }: { searchEndpoint: string }) {
   const [riotId, setRiotId] = useState("");
   const [areaId, setAreaId] = useState(1);
   const [targetDate, setTargetDate] = useState("");
@@ -102,52 +84,24 @@ export default function CustomGameFinderClient() {
     setSummary(null);
     setCopied("");
     try {
-      const attempts = [expected.riotName, `${expected.riotName}#${expected.riotTag}`];
-      let verified: ReturnType<typeof verifyFinderIdentity> | null = null;
-      for (const nickname of attempts) {
-        try {
-          const url = await signedUrl(new URLSearchParams({ nickname, areaId: String(areaId), filter: "1", allCount: "20" }));
-          const response = await fetchLzyumiBrowserResponse(url, "profile") as LookupResponse;
-          verified = verifyFinderIdentity(response, riotId, areaId);
-          break;
-        } catch {
-          // Bare-name and full-ID attempts are deliberately separate and bounded.
-        }
+      const response = await fetch(searchEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ riotId, areaId, targetDate, dayWindow }),
+      });
+      const body = await response.json().catch(() => null) as (BrokerResponse & { message?: string }) | null;
+      if (!response.ok || !body) {
+        throw new Error(body?.message || "The read-only custom-game lookup failed.");
       }
-      if (!verified) throw new Error("Lzyumi could not verify that exact Riot ID on the selected server. Check spelling, tag, and server.");
-
-      const historyResponses = await mapWithConcurrency(
-        LZYUMI_FINDER_FILTERS.filter(filter => filter !== 1),
-        2,
-        async filter => {
-          try {
-            const url = await signedUrl(new URLSearchParams({ openId: verified!.openId, areaId: String(areaId), filter: String(filter), allCount: "20" }));
-            return await fetchLzyumiBrowserResponse(url, "history") as LookupResponse;
-          } catch {
-            return null;
-          }
-        },
-      );
-      const history = [verified.history, ...historyResponses.map(response => response?.data ?? [])].flat();
-      const candidates = selectFinderHistoryCandidates(history, targetDate, dayWindow);
-      if (!candidates.length) throw new Error("No dated Lzyumi history rows were found in that window. Widen the date window or verify the server.");
-
       const championNames = await loadChampionNames().catch(() => new Map<string, string>());
-      const found: FinderCandidate[] = [];
-      let failedDetails = 0;
-      for (const candidate of candidates) {
-        try {
-          const url = await signedUrl(new URLSearchParams({ type: "detail", openId: verified.openId, gameId: candidate.game.gameId, areaId: String(areaId) }));
-          const detail = await fetchLzyumiBrowserResponse(url, "detail") as FinderDetail;
-          const result = evaluateFinderCandidate({ game: candidate.game, detail, targetDate, primaryRiotId: riotId, primaryOpenId: verified.openId, primaryChampion, opponentRiotId, opponentChampion, championNames });
-          if (result) found.push(result);
-        } catch {
-          failedDetails += 1;
-        }
-      }
+      const found = body.games.flatMap(({ game, detail }) => {
+        const result = evaluateFinderCandidate({ game, detail, targetDate, primaryRiotId: riotId, primaryOpenId: SEARCHED_PLAYER_MARKER, primaryChampion, opponentRiotId, opponentChampion, championNames });
+        return result ? [result] : [];
+      });
       found.sort((a, b) => b.score - a.score || Date.parse(b.playedAt) - Date.parse(a.playedAt));
-      setSummary({ history: history.length, details: candidates.length, failedDetails });
+      setSummary({ history: body.historyCount, details: body.detailsChecked, failedDetails: body.failedDetails });
       setResults(found);
+      if (!body.detailsChecked) throw new Error("No dated Lzyumi history rows were found in that window. Widen the date window or verify the server.");
       if (!found.length) throw new Error("The dated rows were checked, but none was a verified custom game for that exact Riot identity.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The read-only lookup failed.");
@@ -166,7 +120,7 @@ export default function CustomGameFinderClient() {
       <section className="border border-white/[0.1] bg-[#17191f] p-5 shadow-[0_18px_54px_rgba(0,0,0,0.28)] sm:p-6">
         <div className="flex items-start gap-3 border border-[#36D7FF]/25 bg-[#071d35] p-4 text-sm font-semibold leading-6 text-[#b9eaff]">
           <Search className="mt-0.5 shrink-0" size={19} />
-          <p>This tool is read-only. It uses short-lived signed URLs in your browser, creates no ECL match or tournament record, and never submits or publishes a result.</p>
+          <p>This tool is read-only. It uses the authenticated ECL lookup broker, creates no ECL match or tournament record, and never submits or publishes a result.</p>
         </div>
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Field label="Player full Riot ID" hint="Required; exact name and tag."><input value={riotId} onChange={event => setRiotId(event.target.value)} placeholder="Name#Tag" /></Field>

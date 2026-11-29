@@ -48,6 +48,7 @@ const {
   mergeDetailVariants,
   normalizeDiscoveryPlayers,
   parseLzyumiGameTime,
+  selectGameFinderCandidates,
 } = require("./backfill-discovery.cjs");
 
 const SITE_URL = process.env.ECL_SITE_URL || "https://eclchina.lol";
@@ -1830,6 +1831,47 @@ async function chinaStatsBrokerFetchDetail({ riotId: requestedRiotId, areaId, op
   }, { gameId });
 }
 
+async function chinaStatsBrokerFindCustomGames({ riotId: requestedRiotId, areaId, targetDate, dayWindow }) {
+  const profile = await chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId });
+  const player = chinaStatsBrokerRequestedPlayer(profile.resolvedRiotId, areaId, profile.openId);
+  const source = await fetchRecentGamesForPlayerViaLzyumi(player, {
+    filters: LZYUMI_FILTERS,
+    allCount: 20,
+    strictIdentity: true,
+    allowEmptyGames: true,
+    verifiedProfile: profile.profile,
+    lookupByOpenIdOnly: true,
+  });
+  if (!source) {
+    throw new ChinaStatsBrokerError("The provider history could not be verified.", {
+      status: 502,
+      code: "provider_unavailable",
+    });
+  }
+
+  const candidates = selectGameFinderCandidates(source.games, targetDate, dayWindow);
+  const games = [];
+  let failedDetails = 0;
+  for (const game of candidates) {
+    try {
+      games.push({ game, detail: await fetchDetailForSource(source, game) });
+    } catch {
+      failedDetails += 1;
+    }
+  }
+
+  return {
+    resolvedRiotId: profile.resolvedRiotId,
+    areaId,
+    openId: profile.openId,
+    profile: profile.profile,
+    historyCount: source.games.length,
+    detailsChecked: candidates.length,
+    failedDetails,
+    games,
+  };
+}
+
 function startChinaStatsBrokerIfEnabled() {
   if (!CHINA_STATS_BROKER_ENABLED) return null;
   if (!CHINA_STATS_BROKER_SECRET) {
@@ -1845,6 +1887,7 @@ function startChinaStatsBrokerIfEnabled() {
     lookupProfile: chinaStatsBrokerLookupProfile,
     loadHistory: chinaStatsBrokerLoadHistory,
     fetchDetail: chinaStatsBrokerFetchDetail,
+    findCustomGames: chinaStatsBrokerFindCustomGames,
     capabilityTtlMs: CHINA_STATS_BROKER_TTL_MS,
     maxUniqueDetails: 5,
     lookupRateLimit: CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT,

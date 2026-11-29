@@ -528,7 +528,9 @@ reviewed and an authorized result workflow has been selected.
 1. Enter the player's exact full Riot ID, selected China server, and approximate
    China date. Add champion and opposing-player clues only when known.
 2. Review the bounded scan summary. An unavailable filter/detail is a provider
-   failure, not evidence of empty history.
+   failure, not evidence of empty history. The browser calls the ECL API, which
+   uses the authenticated `report-engine` broker; it does not call a signed
+   provider URL directly.
 3. Accept only a candidate marked as structured `CUSTOM_GAME` whose highlighted
    searched player has the expected full Riot identity. Review both five-player
    teams and all optional clue badges.

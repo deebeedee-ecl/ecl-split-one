@@ -14,11 +14,13 @@ import {
 } from "./china-stats-live.ts";
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "./china-stats-servers.ts";
 import { riotIdKey, splitRiotId } from "./riot-id.ts";
+import type { FinderDetail, FinderHistoryGame } from "./lzyumi-custom-game-finder.ts";
 
 const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
 const BROKER_LOOKUP_TIMEOUT_MS = 50_000;
 const BROKER_HISTORY_TIMEOUT_MS = 45_000;
 const BROKER_DETAIL_TIMEOUT_MS = 25_000;
+const BROKER_GAME_FINDER_TIMEOUT_MS = 120_000;
 const BROKER_SERVER_TIMING = Symbol("china-stats-server-timing");
 
 type BrokerQueue =
@@ -41,6 +43,15 @@ type BrokerHistoryResponse = Omit<BrokerLookupResponse, "capability" | "expiresA
 type BrokerDetailResponse = {
   detail: unknown;
   detailBudget: { used: number; remaining: number; maximum: number };
+};
+
+export type GameFinderBrokerResponse = {
+  resolvedRiotId: string;
+  areaId: number;
+  historyCount: number;
+  detailsChecked: number;
+  failedDetails: number;
+  games: Array<{ game: FinderHistoryGame; detail: FinderDetail }>;
 };
 
 export type ChinaStatsBrokerLookup = {
@@ -183,7 +194,7 @@ async function brokerRequest<T>({
   timeoutMs,
   fetchImpl = fetch,
 }: {
-  pathName: "china-stats/lookup" | "china-stats/profile" | "china-stats/history" | "china-stats/detail";
+  pathName: "china-stats/lookup" | "china-stats/profile" | "china-stats/history" | "china-stats/detail" | "game-finder/search";
   subject: string;
   body: unknown;
   timeoutMs: number;
@@ -390,4 +401,42 @@ export async function loadChinaStatsDetailThroughBroker({
     }),
     detailBudget: response.detailBudget,
   }, brokerResponse.serverTiming);
+}
+
+export async function searchCustomGamesThroughBroker({
+  riotId,
+  areaId,
+  targetDate,
+  dayWindow,
+  subject,
+  fetchImpl,
+}: {
+  riotId: string;
+  areaId: number;
+  targetDate: string;
+  dayWindow: number;
+  subject: string;
+  fetchImpl?: typeof fetch;
+}): Promise<GameFinderBrokerResponse> {
+  const brokerResponse = await brokerRequest<GameFinderBrokerResponse>({
+    pathName: "game-finder/search",
+    subject,
+    body: { riotId, areaId, targetDate, dayWindow },
+    timeoutMs: BROKER_GAME_FINDER_TIMEOUT_MS,
+    fetchImpl,
+  });
+  const response = brokerResponse.value;
+  const requested = splitRiotId(riotId);
+  const resolved = splitRiotId(response?.resolvedRiotId);
+  if (
+    !response
+    || response.areaId !== areaId
+    || riotIdKey(requested.riotName, requested.riotTag) !== riotIdKey(resolved.riotName, resolved.riotTag)
+    || !Array.isArray(response.games)
+    || response.games.length > 12
+    || response.games.some(({ game, detail }) => !clean(game?.gameId) || !asRecord(detail?.data))
+  ) {
+    throw new ChinaStatsBrokerClientError("Some custom-game evidence was incomplete. Try again shortly.", 503, "broker_malformed");
+  }
+  return response;
 }
