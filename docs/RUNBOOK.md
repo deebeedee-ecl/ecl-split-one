@@ -593,6 +593,9 @@ not save snapshots and is not Issue #62 item 6b.
    `CHINA_STATS_BROKER_URL`, then enable `CHINA_STATS_BROKER_ENABLED` on both.
    Do not reuse the provider token, report-confirmation secret, collector
    secret, or a user credential.
+   A dedicated preview worker that intentionally has no reporting/job secret
+   must use `node worker.js --serve-china-stats-broker`. That mode starts only
+   the read-only broker and does not poll jobs or access the ECL database.
 5. Verify an allowed exact player, wrong tag, wrong server, optional recent-stat
    failure, empty history, partial queue failure, capability expiry, account
    binding, five unique details, same-detail retry, and sixth-detail rejection.

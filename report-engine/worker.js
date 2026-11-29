@@ -1789,6 +1789,13 @@ function startChinaStatsBrokerIfEnabled() {
   });
 }
 
+function serveChinaStatsBrokerOnly() {
+  if (!CHINA_STATS_BROKER_ENABLED) {
+    throw new Error("CHINA_STATS_BROKER_ENABLED must be true in broker-only mode.");
+  }
+  startChinaStatsBrokerIfEnabled();
+}
+
 async function debugCheckChinaStatsBroker() {
   const requestedRiotId = cliValue("--check-china-stats-broker");
   const areaId = Number(cliValue("--area-id", "1")) || 1;
@@ -2608,6 +2615,11 @@ if (process.argv.includes("--probe-network")) {
   debugCheckChinaStatsBroker().finally(
     () => resetBrowserSession("china-stats-broker-check-complete"),
   ).catch((error) => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+} else if (process.argv.includes("--serve-china-stats-broker")) {
+  Promise.resolve().then(serveChinaStatsBrokerOnly).catch((error) => {
     console.error(error.message || error);
     process.exitCode = 1;
   });
