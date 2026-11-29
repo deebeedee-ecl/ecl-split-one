@@ -87,6 +87,23 @@ function parseLzyumiGameTime(game, referenceDate) {
   return candidate;
 }
 
+function selectGameFinderCandidates(games, targetDate, dayWindow, limit = 12) {
+  const anchor = new Date(`${targetDate}T00:00:00+08:00`);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const since = new Date(anchor.getTime() - dayWindow * dayMs);
+  const until = new Date(anchor.getTime() + (dayWindow + 1) * dayMs - 1);
+  return games
+    .map((game) => ({ game, playedAt: parseLzyumiGameTime(game, anchor) }))
+    .filter(({ playedAt }) => playedAt && playedAt >= since && playedAt <= until)
+    .sort((left, right) => {
+      const customDifference = Number(customGameEvidence(right.game, null).isCustomCandidate)
+        - Number(customGameEvidence(left.game, null).isCustomCandidate);
+      return customDifference || right.playedAt.getTime() - left.playedAt.getTime();
+    })
+    .slice(0, Math.max(1, Math.min(12, limit)))
+    .map(({ game }) => game);
+}
+
 function detailPlayerKeys(player) {
   return [player?.nickNameStr, player?.nickName]
     .map(splitRiotId)
@@ -285,6 +302,7 @@ module.exports = {
   normalizeDiscoveryPlayers,
   parseLzyumiGameTime,
   riotIdKey,
+  selectGameFinderCandidates,
   splitRiotId,
 };
 

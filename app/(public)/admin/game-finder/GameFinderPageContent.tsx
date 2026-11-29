@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, Search, ShieldCheck } from "lucide-react";
 import CustomGameFinderClient from "./CustomGameFinderClient";
 
-export default function GameFinderPageContent() {
+export default function GameFinderPageContent({ searchEndpoint }: { searchEndpoint: string }) {
   return (
     <main className="min-h-screen bg-[#050505] px-4 py-8 text-white sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -33,7 +33,7 @@ export default function GameFinderPageContent() {
           Use this only for candidate discovery; it never imports a result or changes LP.
         </div>
 
-        <CustomGameFinderClient />
+        <CustomGameFinderClient searchEndpoint={searchEndpoint} />
       </div>
     </main>
   );

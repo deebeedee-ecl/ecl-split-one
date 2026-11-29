@@ -10,6 +10,7 @@ const {
   mergeDetailVariants,
   normalizeDiscoveryPlayers,
   parseLzyumiGameTime,
+  selectGameFinderCandidates,
 } = require("../backfill-discovery.cjs");
 
 test("merges complementary provider detail variants without duplicating players", () => {
@@ -58,6 +59,16 @@ test("parses Lzyumi China timestamps into UTC", () => {
     parseLzyumiGameTime({ titleTime: "11-05 19:03:45" }, new Date("2026-10-18T00:00:00Z")).toISOString(),
     "2026-11-05T11:03:45.000Z",
   );
+});
+
+test("game finder prioritizes labelled rows inside the bounded China-date window", () => {
+  const selected = selectGameFinderCandidates([
+    { gameId: "ranked", title: "Ranked", titleTime: "11-23 22:00:00" },
+    { gameId: "custom", title: "\u65b0\u6a21\u5f0f", titleTime: "11-23 19:00:00" },
+    { gameId: "outside", title: "\u65b0\u6a21\u5f0f", titleTime: "11-27 19:00:00" },
+  ], "2026-11-23", 1, 2);
+
+  assert.deepEqual(selected.map((game) => game.gameId), ["custom", "ranked"]);
 });
 
 test("classifies an exact labelled custom roster as high confidence", () => {

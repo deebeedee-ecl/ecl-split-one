@@ -148,7 +148,8 @@ custom-game lookup for administrators/operators, not a result-publication
 screen. The legacy `/hub/search-engine` URL redirects to the protected admin
 route and is no longer shown in player Hub navigation. The finder requests the exact full Riot ID, China
 server, approximate China date, and optional champion/opponent clues. The page
-uses the signed browser flow, displays its bounded request summary, and exposes
+uses the authenticated read-only `report-engine` broker, displays its bounded
+request summary, and exposes
 only detail-confirmed `CUSTOM_GAME` candidates with sanitized participant rows
 and the private provider game ID. It has no submit, approve, publish, ranked,
 LP, or tournament write action.

@@ -4,6 +4,8 @@ const crypto = require("crypto");
 
 const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
 const ALLOWED_AREA_IDS = new Set([1, 31]);
+const GAME_FINDER_AREA_IDS = new Set([1, 3, 4, 14, 16, 30, 31]);
+const GAME_FINDER_WINDOWS = new Set([0, 1, 3]);
 const MAX_RIOT_ID_LENGTH = 160;
 const MAX_SUBJECT_LENGTH = 128;
 const BROKER_TIMING = Symbol("china-stats-broker-timing");
@@ -82,6 +84,36 @@ function parseCapability(value) {
 function parseHistoryInput(value) {
   const body = asRecord(value);
   return { capability: parseCapability(body?.capability) };
+}
+
+function validCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+function parseGameFinderInput(value) {
+  const body = asRecord(value);
+  const riotId = clean(body?.riotId);
+  const areaId = Number(body?.areaId);
+  const targetDate = clean(body?.targetDate);
+  const dayWindow = Number(body?.dayWindow);
+  if (!riotId || riotId.length > MAX_RIOT_ID_LENGTH || !riotIdKey(riotId)) {
+    throw new ChinaStatsBrokerError("A valid full Riot ID is required.", { status: 400, code: "invalid_identity" });
+  }
+  if (!Number.isInteger(areaId) || !GAME_FINDER_AREA_IDS.has(areaId)) {
+    throw new ChinaStatsBrokerError("Select a supported China server.", { status: 400, code: "invalid_server" });
+  }
+  if (!validCalendarDate(targetDate)) {
+    throw new ChinaStatsBrokerError("Choose a valid approximate China date.", { status: 400, code: "invalid_date" });
+  }
+  if (!Number.isInteger(dayWindow) || !GAME_FINDER_WINDOWS.has(dayWindow)) {
+    throw new ChinaStatsBrokerError("Choose a supported date window.", { status: 400, code: "invalid_date_window" });
+  }
+  return { riotId, areaId, targetDate, dayWindow };
 }
 
 function requireSubject(value) {
@@ -306,6 +338,8 @@ function projectDetail(value, state) {
     data: {
       gameType: clean(data.gameType),
       gameMode: clean(data.gameMode),
+      mapId: optionalScalar(data.mapId ?? data.map_id ?? data.mapIdNow),
+      endOfGameResult: clean(data.endOfGameResult ?? data.end_of_game_result),
       gameTime: finiteNumber(data.gameTime ?? data.duration ?? data.gameDuration),
       wgBattleDetailInfo: safePlayers,
       teamDetails: safeTeams,
@@ -337,6 +371,7 @@ function createChinaStatsBroker({
   lookupProfile,
   loadHistory,
   fetchDetail,
+  findCustomGames,
   now = () => Date.now(),
   monotonicNow = () => performance.now(),
   randomToken = defaultRandomToken,
@@ -346,6 +381,7 @@ function createChinaStatsBroker({
   maxUniqueDetails = 5,
   lookupRateLimit = 6,
   detailRateLimit = 20,
+  finderRateLimit = 3,
   rateWindowMs = 60_000,
 } = {}) {
   const progressiveConfigured = typeof lookupProfile === "function" && typeof loadHistory === "function";
@@ -359,6 +395,7 @@ function createChinaStatsBroker({
     ["detail limit", maxUniqueDetails],
     ["lookup rate limit", lookupRateLimit],
     ["detail rate limit", detailRateLimit],
+    ["game finder rate limit", finderRateLimit],
     ["rate window", rateWindowMs],
   ]) {
     if (!Number.isFinite(value) || value <= 0) {
@@ -650,7 +687,66 @@ function createChinaStatsBroker({
     };
   }
 
-  return { lookup, profile, history, detail };
+  async function finder({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    if (typeof findCustomGames !== "function") {
+      throw new ChinaStatsBrokerError("The custom-game finder is unavailable.", { status: 503, code: "broker_unavailable" });
+    }
+    const subject = requireSubject(rawSubject);
+    const input = parseGameFinderInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "finder", finderRateLimit, timestamp);
+
+    let providerResult;
+    try {
+      providerResult = await findCustomGames(input);
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The custom-game lookup is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+
+    const identity = validateLookupResult(input, providerResult);
+    const state = capabilityState(subject, identity, timestamp);
+    const rows = Array.isArray(providerResult?.games) ? providerResult.games.slice(0, 12) : [];
+    const seen = new Set();
+    const games = [];
+    let projectionFailures = 0;
+    for (const entry of rows) {
+      const game = asRecord(entry?.game);
+      const gameId = clean(game?.gameId);
+      if (!gameId || seen.has(gameId)) continue;
+      seen.add(gameId);
+      let detail;
+      try {
+        detail = projectDetail(entry?.detail, state);
+      } catch (error) {
+        if (error instanceof ChinaStatsBrokerError && error.code === "identity_mismatch") throw error;
+        projectionFailures += 1;
+        continue;
+      }
+      if (clean(detail.data?.gameType).toUpperCase() !== "CUSTOM_GAME") continue;
+      games.push({
+        game: {
+          gameId,
+          title: clean(game?.title),
+          titleTime: clean(game?.titleTime),
+        },
+        detail,
+      });
+    }
+
+    return {
+      resolvedRiotId: identity.resolvedRiotId,
+      areaId: identity.areaId,
+      historyCount: Math.max(0, Number(providerResult?.historyCount) || 0),
+      detailsChecked: Math.max(0, Number(providerResult?.detailsChecked) || rows.length),
+      failedDetails: Math.max(0, Number(providerResult?.failedDetails) || 0) + projectionFailures,
+      games,
+    };
+  }
+
+  return { lookup, profile, history, detail, finder };
 }
 
 module.exports = {
@@ -659,6 +755,7 @@ module.exports = {
   createChinaStatsBroker,
   getBrokerTiming,
   parseDetailInput,
+  parseGameFinderInput,
   parseHistoryInput,
   parseLookupInput,
   riotIdKey,

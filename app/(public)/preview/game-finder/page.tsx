@@ -16,5 +16,5 @@ export default function PreviewGameFinderPage() {
     notFound();
   }
 
-  return <GameFinderPageContent />;
+  return <GameFinderPageContent searchEndpoint="/api/preview/game-finder/search" />;
 }

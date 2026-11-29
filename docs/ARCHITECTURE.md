@@ -166,6 +166,14 @@ new search. See ADR 0004.
 
 Custom games played outside the KOOK lifecycle use a separate operator-reviewed boundary. Local `report-engine` discovery collects private Lzyumi evidence without database access. A prepared manifest selects the exact provider-game set, date window, filler policy, and optional provider-mode override. `/api/jobs/manual-inhouse-import` then performs a read-only production preflight or a fingerprinted apply using the dedicated worker credential.
 
+The interactive Game Finder is a read-only discovery client of the same
+authenticated worker boundary. Its admin route and preview-only verification
+route send a bounded identity/date query to the worker; the worker verifies the
+full Riot ID, China server, and `openId`, scans filters `1` through `8`, and
+returns only sanitized detail-confirmed custom-game candidates. The operator's
+browser never receives provider credentials, `openId`, or raw envelopes. This
+discovery path does not connect to result, LP, tournament, or KOOK write paths.
+
 The website remains the final authority. It revalidates provider evidence, stable identities, tournament/ranked collisions, and the active season; excludes only owner-approved non-ECL fillers; takes the ranked advisory lock; and commits missing sessions, matches, stats, chronological LP replay, player state, and recovery evidence in one transaction. The provider game ID is the idempotency key. Manual imports never send KOOK notifications.
 
 ### Tournament lifecycle

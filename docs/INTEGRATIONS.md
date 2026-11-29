@@ -26,17 +26,20 @@ Lzyumi is ECL's primary external provider for China-server Riot identity, rank, 
 
 The admin-session-protected custom-game finder at `/admin/game-finder` is a separate
 read-only operator discovery surface. The legacy `/hub/search-engine` route only
-redirects to this protected admin route. The finder tries the bare Riot name before the full ID,
-accepts a response only after exact full-ID/server/`openId` verification, then
-loads history filters with concurrency capped at two. It deduplicates opaque
-game IDs, considers at most twelve dated detail candidates, and fetches those
-details sequentially. A result is shown only when structured detail reports
+redirects to this protected admin route. Unlike the owner-refresh browser flow,
+the finder calls the authenticated `report-engine` broker so a provider network
+rejection in the operator's browser does not invalidate discovery. The worker
+tries the bounded identity cascade, accepts a response only after exact
+full-ID/server/`openId` verification, and loads history filters `1` through `8`.
+It deduplicates opaque game IDs, considers at most twelve dated detail candidates,
+and fetches those details sequentially. A result is shown only when structured detail reports
 `gameType === CUSTOM_GAME` and the searched participant matches both full Riot
 ID and the verified `openId`. Optional champion/opponent clues affect ranking;
 they never weaken identity or custom-game validation. The UI does not expose
-`openId`, signed URLs, or raw provider payloads and has no result-write action.
-Unlike the owner profile-refresh bundle, an arbitrary Search Engine query has no
-trusted stored target identity, so it does not add saved-`openId` attempts.
+`openId`, the broker secret, signed URLs, or raw provider payloads and has no
+result-write action. Its operator-only response exposes the opaque provider game
+ID because that private identifier is the handoff into a separately reviewed
+result workflow; it is never presented as a numeric League Game ID.
 
 Acceptance requires matching the expected full Riot ID, China server, and `openId`. Save profile/rank/Solo/Flex as one coherent snapshot only after every required response passes validation. A rejected replacement preserves the prior snapshot and timestamp; do not independently advance freshness for an unchanged section. Application-code semantics are endpoint-specific and must not be copied to token/session-status endpoints.
 

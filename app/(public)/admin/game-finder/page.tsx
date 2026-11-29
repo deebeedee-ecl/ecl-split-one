@@ -1,5 +1,5 @@
 import GameFinderPageContent from "./GameFinderPageContent";
 
 export default function AdminGameFinderPage() {
-  return <GameFinderPageContent />;
+  return <GameFinderPageContent searchEndpoint="/api/admin/game-finder/search" />;
 }

@@ -43,6 +43,9 @@ test("web broker client keeps its shared secret server-only and returns normaliz
   assert.match(source, /BROKER_LOOKUP_TIMEOUT_MS = 50_000/);
   assert.match(source, /BROKER_HISTORY_TIMEOUT_MS = 45_000/);
   assert.match(source, /BROKER_DETAIL_TIMEOUT_MS = 25_000/);
+  assert.match(source, /BROKER_GAME_FINDER_TIMEOUT_MS = 120_000/);
+  assert.match(source, /pathName: "game-finder\/search"/);
+  assert.match(source, /searchCustomGamesThroughBroker/);
   assert.match(source, /AbortSignal\.timeout\(timeoutMs\)/);
   assert.match(source, /url\.protocol !== "https:"/);
   assert.doesNotMatch(source, /NEXT_PUBLIC_/);
@@ -68,6 +71,9 @@ test("broker runtime remains opt-in and documents only variable names", async ()
   assert.match(worker, /CHINA_STATS_BROKER_SECRET/);
   assert.match(worker, /maxUniqueDetails: 5/);
   assert.match(worker, /startChinaStatsBrokerIfEnabled/);
+  assert.match(worker, /findCustomGames: chinaStatsBrokerFindCustomGames/);
+  assert.match(worker, /filters: LZYUMI_FILTERS/);
+  assert.match(worker, /selectGameFinderCandidates/);
   assert.match(example, /^CHINA_STATS_BROKER_ENABLED=/m);
   assert.match(example, /^CHINA_STATS_BROKER_URL=/m);
   assert.match(example, /^CHINA_STATS_BROKER_SECRET=/m);

@@ -93,21 +93,21 @@ test("detail confirmation requires a custom game and the verified openId player"
   }), null);
 });
 
-test("admin finder stays on the signed read-only provider flow", async () => {
+test("admin finder stays on the read-only authenticated broker flow", async () => {
   const source = await readFile("app/(public)/admin/game-finder/CustomGameFinderClient.tsx", "utf8");
-  assert.match(source, /\/api\/lzyumi-sign/);
-  assert.match(source, /fetchLzyumiBrowserResponse/);
-  assert.match(source, /lastIdentityError/);
-  assert.match(source, /lzyumiBrowserErrorMessage/);
-  assert.match(source, /historyFailures\.length === historyOutcomes\.length/);
-  assert.doesNotMatch(source, /method:\s*["']POST["']/);
-  assert.doesNotMatch(source, /\/api\/admin|report-match|publishSemifinals/);
+  assert.match(source, /fetch\(searchEndpoint/);
+  assert.match(source, /method:\s*["']POST["']/);
+  assert.match(source, /ecl-searched-player/);
+  assert.doesNotMatch(source, /\/api\/lzyumi-sign|fetchLzyumiBrowserResponse|signedUrl/);
+  assert.doesNotMatch(source, /report-match|publishSemifinals|prisma/);
 });
 
 test("custom-game finder keeps production admin protection and a preview-only verification surface", async () => {
-  const [adminPage, previewPage, legacyPage, hubShell, hubScaffold, middlewareSource] = await Promise.all([
+  const [adminPage, previewPage, previewRoute, sharedRoute, legacyPage, hubShell, hubScaffold, middlewareSource] = await Promise.all([
     readFile("app/(public)/admin/game-finder/page.tsx", "utf8"),
     readFile("app/(public)/preview/game-finder/page.tsx", "utf8"),
+    readFile("app/api/preview/game-finder/search/route.ts", "utf8"),
+    readFile("lib/game-finder-route.ts", "utf8"),
     readFile("app/(hub)/hub/search-engine/page.tsx", "utf8"),
     readFile("app/(hub)/hub/_components/HubShell.tsx", "utf8"),
     readFile("app/(hub)/hub/_components/HubScaffold.tsx", "utf8"),
@@ -115,10 +115,18 @@ test("custom-game finder keeps production admin protection and a preview-only ve
   ]);
 
   assert.match(adminPage, /GameFinderPageContent/);
+  assert.match(adminPage, /\/api\/admin\/game-finder\/search/);
   assert.match(previewPage, /process\.env\.VERCEL_ENV !== "preview"/);
   assert.match(previewPage, /notFound\(\)/);
   assert.match(previewPage, /GameFinderPageContent/);
   assert.match(previewPage, /index:\s*false/);
+  assert.match(previewPage, /\/api\/preview\/game-finder\/search/);
+  assert.match(previewRoute, /process\.env\.VERCEL_ENV !== "preview"/);
+  assert.match(previewRoute, /status:\s*404/);
+  assert.match(sharedRoute, /import "server-only"/);
+  assert.match(sharedRoute, /searchCustomGamesThroughBroker/);
+  assert.match(sharedRoute, /Cache-Control[\s\S]*no-store/);
+  assert.doesNotMatch(sharedRoute, /create\(|update\(|delete\(|upsert\(|\/api\/lzyumi-sign/);
   assert.match(legacyPage, /redirect\("\/admin\/game-finder"\)/);
   assert.doesNotMatch(hubShell, /Game Finder|\/hub\/search-engine/);
   assert.doesNotMatch(hubScaffold, /Search Engine|\/hub\/search-engine/);
