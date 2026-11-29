@@ -61,6 +61,8 @@ The durable journey is registration → eligibility/roster formation → fixture
 
 Split II normally requires roster members or registered floaters. An administrator may record an owner-approved, last-minute unregistered substitute only from verified match evidence. That guest remains a tournament-only participant keyed by platform plus full Riot ID, is labelled as a substitute in results, and does not create or modify an ECL account, ranked player, LP, or ELO record.
 
+An owner-confirmed recovery may preserve an intentional exceptional lineup, such as a registered player appearing for another team or a repeated substitute appearance, only through the admin-only fingerprinted recovery workflow. The exception is scoped to the named fixture and stable profile IDs, does not change the published registration/floater rules, retains registered identities instead of duplicating them as guests, and never writes ranked LP or sends a KOOK result notification.
+
 ## Identity model
 
 ECL must reconcile several identities without treating mutable names as keys:
