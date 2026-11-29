@@ -3,6 +3,7 @@ import { tournamentIdentity } from './identity';
 import { SPLIT_II_SLUG } from "./split-ii-config";
 import { SPLIT_II_TEAMS, SPLIT_II_FIXTURE_WEEKS } from "./split-ii-fixtures";
 import { buildSplitTwoSemifinalInspection, inspectSplitTwoSemifinals, SPLIT_II_SEMIFINAL_OPERATION, splitTwoSemifinalPreview } from "./split-ii-release";
+import { buildSplitTwoFinalInspection, inspectSplitTwoFinal, SPLIT_II_FINAL_OPERATION, splitTwoFinalPreview } from "./split-ii-final-release";
 import { SPLIT_II_ROSTERS } from "./split-ii-rosters";
 import { TournamentError, calculateTables, guestParticipantId, instant, integer, parseReport, storedProviderId, text, type MatchPayload, type Schedule } from "./match-policy";
 
@@ -100,6 +101,52 @@ export async function publishSplitTwoSemifinals(db: PrismaClient, actor: Tournam
   return result;
 }
 
+export async function previewSplitTwoFinal(db: PrismaClient, actor: TournamentActor) {
+  if (!actor.admin) throw new TournamentError("Admin access required.", 403);
+  return splitTwoFinalPreview(await inspectSplitTwoFinal(db));
+}
+
+export async function publishSplitTwoFinal(db: PrismaClient, actor: TournamentActor, suppliedFingerprint: string) {
+  if (!actor.admin) throw new TournamentError("Admin access required.", 403);
+  if (!/^[a-f0-9]{64}$/.test(suppliedFingerprint)) throw new TournamentError("Publish requires the current preview fingerprint.", 400);
+  const result = await db.$transaction(async tx => {
+    const eventId = await eventLock(tx);
+    const inspection = await inspectSplitTwoFinal(tx, eventId);
+    if (inspection.blockers.length) throw new TournamentError(inspection.blockers[0], 409);
+    if (inspection.fingerprint !== suppliedFingerprint) throw new TournamentError("Tournament state changed after preview. Refresh before publishing.", 409);
+    const existingCodes = new Set(inspection.candidates.map(fixture => fixture.code));
+    const inserted: string[] = [];
+    for (const row of inspection.plan) {
+      if (existingCodes.has(row.code)) continue;
+      await tx.tournamentFixture.create({ data: {
+        id: row.id,
+        tournamentId: row.tournamentId,
+        code: row.code,
+        stage: row.stage,
+        week: row.week,
+        bestOf: row.bestOf,
+        pairKey: row.pairKey,
+        homeTeamId: row.homeTeamId,
+        awayTeamId: row.awayTeamId,
+        schedule: Prisma.DbNull,
+        revision: row.revision,
+      } });
+      inserted.push(row.code);
+    }
+    return {
+      operation: SPLIT_II_FINAL_OPERATION,
+      auditId: `${SPLIT_II_FINAL_OPERATION}:${suppliedFingerprint.slice(0, 12)}`,
+      fingerprint: suppliedFingerprint,
+      inserted,
+      alreadyApplied: inserted.length === 0,
+      notificationQueued: false,
+      fixtures: inspection.plan.map(row => ({ code: row.code, homeTeam: row.homeTeam, awayTeam: row.awayTeam, bestOf: row.bestOf })),
+    };
+  }, { maxWait: 10_000, timeout: 30_000 });
+  console.info("[tournament-operation] completed", { operation: result.operation, auditId: result.auditId, inserted: result.inserted, alreadyApplied: result.alreadyApplied, notificationQueued: result.notificationQueued });
+  return result;
+}
+
 export async function tournamentView(db: PrismaClient, actor: TournamentActor = {admin:false}) {
   try{return await loadTournamentView(db,actor);}catch(error){
     const code=error instanceof Prisma.PrismaClientKnownRequestError?error.code:error instanceof Prisma.PrismaClientInitializationError?error.errorCode:undefined;
@@ -123,13 +170,16 @@ async function loadTournamentView(db:PrismaClient,actor:TournamentActor){
   const semifinalOperation = actor.admin
     ? splitTwoSemifinalPreview(buildSplitTwoSemifinalInspection(event.id, teams, fixtures, approved))
     : undefined;
+  const finalOperation = actor.admin
+    ? splitTwoFinalPreview(buildSplitTwoFinalInspection(event.id, teams, fixtures, approved))
+    : undefined;
   return {event:{id:event.id,name:event.name,timezone:'Asia/Shanghai'},
     teams:teams.map(t=>({id:t.id,key:t.key,name:t.name,tag:t.tag,logo:t.logo,accent:t.accent,captainProfileId:t.captainProfileId,members:t.members.map(m=>({profileId:m.profileId,name:m.registration.displayNameSnapshot,role:m.registration.primaryRoleSnapshot,riotId:`${tournamentIdentity(m.registration).name}#${tournamentIdentity(m.registration).tag}`,pot:m.pot,captain:m.profileId===t.captainProfileId}))})),
     fixtures:fixtures.map(f=>{const s=f.schedule as unknown as Schedule|null;return {id:f.id,code:f.code,stage:f.stage,week:f.week,bestOf:f.bestOf,homeTeamId:f.homeTeamId,awayTeamId:f.awayTeamId,revision:f.revision,schedule:s?{state:s.state,at:s.at,byTeam:s.byTeam,revision:s.revision}:null,
       homeScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.homeTeamId).length,
       awayScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.awayTeamId).length};}),
     reports:reports.map(({reviewNote,...r})=>({...r,...(actor.admin?{reviewNote}:{})})), ...tables,
-    ...(actor.admin?{floaters:floaters.map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
+    ...(actor.admin?{floaters:floaters.map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation,final:finalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
     viewer:{admin:actor.admin,profileId:actor.profileId??null,captainTeamIds:teams.filter(t=>t.captainProfileId===actor.profileId).map(t=>t.id)},
   };
 }

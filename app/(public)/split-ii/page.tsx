@@ -30,7 +30,7 @@ export default function SplitTwoPage() {
           {[
             ["Draft day", "23 October"],
             ["Play begins", "24 October"],
-            ["Finals", "20 November"],
+            ["Finals", "29 November"],
             ["Team selection", "Random draw"],
           ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#929fb5]">{label}</dt><dd className="mt-2 text-base font-bold">{value}</dd></div>)}
         </dl>

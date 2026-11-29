@@ -264,9 +264,11 @@ games they won. It displays that `Win time` value; only teams equal on both
 wins and total winning time retain the provisional `*` marker.
 
 The Fixtures tab shows confirmed playoff series before the completed
-round-robin weeks. Semifinal cards expose Bo3 scoring, the Game 1 side-selection
-team, the rule that each game's loser selects side for the next game, and any
-confirmed China-time schedule. Tournament format shows the same seeded bracket.
+round-robin weeks. The final card appears first as Bo5 and first to three wins;
+semifinal cards remain Bo3 and expose the Game 1 side-selection team. Both show
+the rule that each game's loser selects side for the next game and any
+confirmed China-time schedule. Tournament format shows the same seeded bracket
+and the final's actual November 29 date.
 
 The match-stat dialog labels registered floaters and approved last-minute guest players with a `SUB` badge. Guest Riot IDs are result snapshots, not links to an ECL account.
 
@@ -309,6 +311,12 @@ release. Publication revalidates that fingerprint under the event lock, is safe
 to retry, returns a bounded audit ID, and sends no KOOK notification. Once both
 rows exist, the control becomes a verified status message and the fixtures are
 available for ordinary scheduling and reporting.
+
+A separate protected final control remains blocked until both semifinal series
+have exactly one approved winner. It then previews the derived `F01` matchup as
+Bo5 with its own live-state fingerprint. Publication revalidates under the same
+event lock, inserts only the exact missing final fixture, is idempotent, and
+sends no KOOK notification.
 
 This is a navigation inventory, not a security endorsement. Admin authentication and authorization are known hardening work, and menu visibility never replaces route-level authorization.
 
