@@ -576,8 +576,10 @@ The endpoint accepts only the dedicated report-engine/job secret, a fixed operat
 
 The China Stats broker is a separate, disabled-by-default read path. It does
 not save snapshots and is not Issue #62 item 6b.
-The web lookup allows up to 50 seconds for an isolated browser cold start
-inside a 60-second route limit; match detail remains capped at 25 seconds.
+The web profile lookup allows up to 50 seconds for an isolated browser cold
+start inside a 60-second route limit. Capability-bound history has its own
+45-second broker timeout inside a separate 60-second route; match detail remains
+capped at 25 seconds.
 
 1. Run `npm test` in `report-engine/`, the focused root China Stats tests,
    TypeScript, targeted lint, and the production build.
@@ -603,6 +605,10 @@ inside a 60-second route limit; match detail remains capped at 25 seconds.
    binding, five unique details, same-detail retry, and sixth-detail rejection.
    Confirm that browser/network payloads contain no provider token, `openId`,
    provider game ID, signed URL, or raw provider envelope.
+   Confirm that profile/rank renders before history settles, repeated exact
+   searches receive different capabilities and handles, cache expiry causes a
+   fresh provider read, and `Server-Timing` contains only bounded phase/cache
+   labels and durations.
 6. Production activation still requires explicit approval after preview and CI.
    Record the worker and web deployment IDs, the broker domain, sanitized
    request counts, rollback target, and signed-out/uninvited access smokes.

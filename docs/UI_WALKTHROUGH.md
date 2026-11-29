@@ -179,8 +179,9 @@ authorization and never exposes client credentials, PUUIDs, summoner IDs, or
 raw payloads.
 
 `/labs/china-stats/live` requests one exact full Riot ID and either Ionia or
-Super Server, then uses authenticated `/api/china-stats/lookup` and
-`/api/china-stats/detail` POST contracts. The browser never receives a provider
+Super Server, then uses authenticated `/api/china-stats/lookup`,
+`/api/china-stats/history`, and `/api/china-stats/detail` POST contracts. The
+browser never receives a provider
 URL or account token. The ECL API calls the opt-in `report-engine` broker, which
 uses the authenticated provider session and binds the result to a five-minute
 opaque capability. Identity resolution is bounded to bare-name/full-ID attempts
@@ -194,7 +195,9 @@ performs no profile snapshot save, database write, report, LP, or tournament
 action.
 
 The live lookup has explicit presentation states: a profile-shaped first-load
-skeleton; progress copy for identity and ranked-data loading; same-target
+skeleton; profile/rank rendering as soon as exact identity resolution finishes;
+separate progress copy while ranked history and optional recent stats load;
+same-target
 retention of the last coherent result; separate partial, successful-empty, and
 error states; retry controls for failed lookup sections and match details; and
 a visible five-unique-detail budget that blocks a sixth provider request. A

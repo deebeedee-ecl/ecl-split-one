@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("China Stats lookup and detail routes are authenticated read-only broker boundaries", async () => {
-  const [lookup, detail] = await Promise.all([
+test("China Stats lookup, history, and detail routes are authenticated read-only broker boundaries", async () => {
+  const [lookup, history, detail] = await Promise.all([
     readFile("app/api/china-stats/lookup/route.ts", "utf8"),
+    readFile("app/api/china-stats/history/route.ts", "utf8"),
     readFile("app/api/china-stats/detail/route.ts", "utf8"),
   ]);
-  for (const source of [lookup, detail]) {
+  for (const source of [lookup, history, detail]) {
     assert.match(source, /export async function POST/);
     assert.match(source, /getAccountFromRequest/);
     assert.match(source, /hasChinaStatsPreviewAccess/);
@@ -19,9 +20,13 @@ test("China Stats lookup and detail routes are authenticated read-only broker bo
     assert.doesNotMatch(source, /REPORT_ENGINE_LZYUMI_TOKENSTR|lzyumitokenstr|openId|a\.2025lol\.top|l\.lzyumi\.top/i);
   }
   assert.match(lookup, /maxDuration = 60/);
+  assert.match(history, /maxDuration = 60/);
   assert.match(detail, /maxDuration = 30/);
-  assert.match(lookup, /lookupChinaStatsThroughBroker/);
+  assert.match(lookup, /lookupChinaStatsProfileThroughBroker/);
+  assert.match(history, /loadChinaStatsHistoryThroughBroker/);
   assert.match(detail, /loadChinaStatsDetailThroughBroker/);
+  assert.match(lookup, /Server-Timing/);
+  assert.match(history, /Server-Timing/);
 });
 
 test("web broker client keeps its shared secret server-only and returns normalized DTOs", async () => {
@@ -36,6 +41,7 @@ test("web broker client keeps its shared secret server-only and returns normaliz
   assert.match(source, /normalizeChinaStatsLiveHistory/);
   assert.match(source, /normalizeChinaStatsLiveDetail/);
   assert.match(source, /BROKER_LOOKUP_TIMEOUT_MS = 50_000/);
+  assert.match(source, /BROKER_HISTORY_TIMEOUT_MS = 45_000/);
   assert.match(source, /BROKER_DETAIL_TIMEOUT_MS = 25_000/);
   assert.match(source, /AbortSignal\.timeout\(timeoutMs\)/);
   assert.match(source, /url\.protocol !== "https:"/);
@@ -47,6 +53,7 @@ test("China Stats no longer exposes the withdrawn signed provider route", async 
   const client = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.doesNotMatch(client, /\/api\/china-stats\/sign|fetchLzyumiBrowserResponse|ChinaStatsSigningInput/);
   assert.match(client, /\/api\/china-stats\/lookup/);
+  assert.match(client, /\/api\/china-stats\/history/);
   assert.match(client, /\/api\/china-stats\/detail/);
   await assert.rejects(readFile("app/api/china-stats/sign/route.ts", "utf8"), /ENOENT/);
   await assert.rejects(readFile("lib/china-stats-signing.ts", "utf8"), /ENOENT/);

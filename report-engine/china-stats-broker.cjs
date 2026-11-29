@@ -6,6 +6,7 @@ const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
 const ALLOWED_AREA_IDS = new Set([1, 31]);
 const MAX_RIOT_ID_LENGTH = 160;
 const MAX_SUBJECT_LENGTH = 128;
+const BROKER_TIMING = Symbol("china-stats-broker-timing");
 
 class ChinaStatsBrokerError extends Error {
   constructor(message, { status = 500, code = "broker_error", retryAfterSeconds = 0 } = {}) {
@@ -62,15 +63,25 @@ function parseLookupInput(value) {
 
 function parseDetailInput(value) {
   const body = asRecord(value);
-  const capability = clean(body?.capability);
+  const capability = parseCapability(body?.capability);
   const matchHandle = clean(body?.matchHandle);
-  if (!/^[A-Za-z0-9_-]{32,128}$/.test(capability)) {
-    throw new ChinaStatsBrokerError("The lookup capability is invalid.", { status: 400, code: "invalid_capability" });
-  }
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(matchHandle)) {
     throw new ChinaStatsBrokerError("The match handle is invalid.", { status: 400, code: "invalid_match" });
   }
   return { capability, matchHandle };
+}
+
+function parseCapability(value) {
+  const capability = clean(value);
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(capability)) {
+    throw new ChinaStatsBrokerError("The lookup capability is invalid.", { status: 400, code: "invalid_capability" });
+  }
+  return capability;
+}
+
+function parseHistoryInput(value) {
+  const body = asRecord(value);
+  return { capability: parseCapability(body?.capability) };
 }
 
 function requireSubject(value) {
@@ -306,23 +317,45 @@ function defaultRandomToken(bytes) {
   return crypto.randomBytes(bytes).toString("base64url");
 }
 
+function attachBrokerTiming(value, metrics) {
+  Object.defineProperty(value, BROKER_TIMING, {
+    configurable: false,
+    enumerable: false,
+    value: metrics,
+    writable: false,
+  });
+  return value;
+}
+
+function getBrokerTiming(value) {
+  return Array.isArray(value?.[BROKER_TIMING]) ? value[BROKER_TIMING] : [];
+}
+
 function createChinaStatsBroker({
   secret,
   lookupPlayer,
+  lookupProfile,
+  loadHistory,
   fetchDetail,
   now = () => Date.now(),
+  monotonicNow = () => performance.now(),
   randomToken = defaultRandomToken,
   capabilityTtlMs = 5 * 60_000,
+  lookupCacheTtlMs = 2 * 60_000,
+  lookupCacheMaxEntries = 50,
   maxUniqueDetails = 5,
   lookupRateLimit = 6,
   detailRateLimit = 20,
   rateWindowMs = 60_000,
 } = {}) {
-  if (!clean(secret) || typeof lookupPlayer !== "function" || typeof fetchDetail !== "function") {
+  const progressiveConfigured = typeof lookupProfile === "function" && typeof loadHistory === "function";
+  if (!clean(secret) || typeof fetchDetail !== "function" || (typeof lookupPlayer !== "function" && !progressiveConfigured)) {
     throw new TypeError("China Stats broker requires a secret and provider adapters.");
   }
   for (const [label, value] of [
     ["capability TTL", capabilityTtlMs],
+    ["lookup cache TTL", lookupCacheTtlMs],
+    ["lookup cache size", lookupCacheMaxEntries],
     ["detail limit", maxUniqueDetails],
     ["lookup rate limit", lookupRateLimit],
     ["detail rate limit", detailRateLimit],
@@ -334,6 +367,8 @@ function createChinaStatsBroker({
   }
   const capabilities = new Map();
   const rateStore = new Map();
+  const profileCache = new Map();
+  const historyCache = new Map();
 
   function authorize(authorization) {
     if (!secretMatches(secret, authorization)) {
@@ -347,6 +382,41 @@ function createChinaStatsBroker({
     }
     for (const [key, bucket] of rateStore) {
       if (timestamp - bucket.startedAt >= rateWindowMs) rateStore.delete(key);
+    }
+    for (const cache of [profileCache, historyCache]) {
+      for (const [key, entry] of cache) {
+        if (entry.expiresAt <= timestamp && !entry.promise) cache.delete(key);
+      }
+    }
+  }
+
+  async function cachedProviderRead(cache, key, loader, timestamp) {
+    const current = cache.get(key);
+    if (current?.value && current.expiresAt > timestamp) {
+      return { value: current.value, cache: "hit" };
+    }
+    if (current?.promise) {
+      return { value: await current.promise, cache: "shared" };
+    }
+    if (cache.size >= lookupCacheMaxEntries) {
+      const settled = [...cache.entries()].find(([, entry]) => !entry.promise);
+      if (settled) cache.delete(settled[0]);
+    }
+    if (cache.size >= lookupCacheMaxEntries) {
+      return { value: await loader(), cache: "miss" };
+    }
+    const entry = { expiresAt: timestamp + lookupCacheTtlMs, promise: null, value: null };
+    entry.promise = Promise.resolve().then(loader);
+    cache.set(key, entry);
+    try {
+      entry.value = await entry.promise;
+      entry.expiresAt = now() + lookupCacheTtlMs;
+      return { value: entry.value, cache: "miss" };
+    } catch (error) {
+      cache.delete(key);
+      throw error;
+    } finally {
+      entry.promise = null;
     }
   }
 
@@ -362,6 +432,38 @@ function createChinaStatsBroker({
         code: "rate_limited",
         retryAfterSeconds: outcome.retryAfterSeconds,
       });
+    }
+  }
+
+  function capabilityState(subject, identity, timestamp, providerProfile = identity.profile) {
+    return {
+      subject,
+      riotId: identity.resolvedRiotId,
+      areaId: identity.areaId,
+      openId: identity.openId,
+      providerProfile,
+      expiresAt: timestamp + capabilityTtlMs,
+      matches: new Map(),
+      providerToHandle: new Map(),
+      requestedDetails: new Set(),
+    };
+  }
+
+  function requireCapabilityState(input, subject, timestamp) {
+    const state = capabilities.get(input.capability);
+    if (!state || state.expiresAt <= timestamp) {
+      capabilities.delete(input.capability);
+      throw new ChinaStatsBrokerError("The lookup capability expired.", { status: 410, code: "capability_expired" });
+    }
+    if (state.subject !== subject) {
+      throw new ChinaStatsBrokerError("The lookup capability belongs to another caller.", { status: 403, code: "capability_subject_mismatch" });
+    }
+    return state;
+  }
+
+  function progressiveAdapterRequired() {
+    if (!progressiveConfigured) {
+      throw new ChinaStatsBrokerError("The progressive lookup adapter is unavailable.", { status: 503, code: "broker_unavailable" });
     }
   }
 
@@ -382,16 +484,7 @@ function createChinaStatsBroker({
     }
     const identity = validateLookupResult(input, providerResult);
     const capability = randomToken(32);
-    const state = {
-      subject,
-      riotId: identity.resolvedRiotId,
-      areaId: identity.areaId,
-      openId: identity.openId,
-      expiresAt: timestamp + capabilityTtlMs,
-      matches: new Map(),
-      providerToHandle: new Map(),
-      requestedDetails: new Set(),
-    };
+    const state = capabilityState(subject, identity, timestamp);
     const queues = providerResult?.queues || {};
     const response = {
       capability,
@@ -409,6 +502,115 @@ function createChinaStatsBroker({
     return response;
   }
 
+  async function profile({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    progressiveAdapterRequired();
+    const subject = requireSubject(rawSubject);
+    const input = parseLookupInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "lookup", lookupRateLimit, timestamp);
+
+    const startedAt = monotonicNow();
+    let cached;
+    try {
+      cached = await cachedProviderRead(
+        profileCache,
+        `${input.areaId}:${riotIdKey(input.riotId)}`,
+        async () => {
+          const result = await lookupProfile(input);
+          validateLookupResult(input, result);
+          return result;
+        },
+        timestamp,
+      );
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The provider lookup is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+    const providerDurationMs = Math.max(0, monotonicNow() - startedAt);
+    const identity = validateLookupResult(input, cached.value);
+    const capability = randomToken(32);
+    const state = capabilityState(subject, identity, now(), identity.profile);
+    capabilities.set(capability, state);
+    return attachBrokerTiming({
+      capability,
+      expiresAt: new Date(state.expiresAt).toISOString(),
+      resolvedRiotId: identity.resolvedRiotId,
+      areaId: identity.areaId,
+      profile: projectProfile(identity.profile),
+    }, [
+      { name: "profile_phase", durationMs: providerDurationMs },
+      { name: "profile_cache", description: cached.cache },
+      { name: "broker_total", durationMs: Math.max(0, monotonicNow() - startedAt) },
+    ]);
+  }
+
+  async function history({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    progressiveAdapterRequired();
+    const subject = requireSubject(rawSubject);
+    const input = parseHistoryInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "history", lookupRateLimit, timestamp);
+    const state = requireCapabilityState(input, subject, timestamp);
+    const startedAt = monotonicNow();
+    const openIdDigest = crypto.createHash("sha256").update(state.openId).digest("hex");
+    let cached;
+    try {
+      cached = await cachedProviderRead(
+        historyCache,
+        `${state.areaId}:${riotIdKey(state.riotId)}:${openIdDigest}`,
+        async () => {
+          const result = await loadHistory({
+            riotId: state.riotId,
+            areaId: state.areaId,
+            openId: state.openId,
+            profile: state.providerProfile,
+          });
+          if (riotIdKey(result?.resolvedRiotId) !== riotIdKey(state.riotId)
+              || Number(result?.areaId) !== state.areaId
+              || clean(result?.openId) !== state.openId) {
+            throw new ChinaStatsBrokerError("The provider resolved a different player identity.", { status: 409, code: "identity_mismatch" });
+          }
+          return result;
+        },
+        timestamp,
+      );
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The provider history is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+    const result = cached.value;
+    if (riotIdKey(result?.resolvedRiotId) !== riotIdKey(state.riotId)
+        || Number(result?.areaId) !== state.areaId
+        || clean(result?.openId) !== state.openId) {
+      throw new ChinaStatsBrokerError("The provider resolved a different player identity.", { status: 409, code: "identity_mismatch" });
+    }
+    const queues = result?.queues || {};
+    const response = {
+      resolvedRiotId: state.riotId,
+      areaId: state.areaId,
+      profile: projectProfile(state.providerProfile),
+      recent: result?.recent?.status === "available" ? projectRecent(result.recent.value) : null,
+      queues: {
+        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken),
+        FLEX: projectQueue(queues.FLEX, state, randomToken),
+      },
+    };
+    const adapterTimings = asRecord(result?.timings) || {};
+    const providerTimings = cached.cache === "hit" ? [] : ["soloMs", "flexMs", "recentMs"].flatMap((key) => {
+      const durationMs = finiteNumber(adapterTimings[key]);
+      return durationMs === null ? [] : [{ name: key.replace(/Ms$/, "_provider"), durationMs }];
+    });
+    return attachBrokerTiming(response, [
+      ...providerTimings,
+      { name: "history_cache", description: cached.cache },
+      { name: "broker_total", durationMs: Math.max(0, monotonicNow() - startedAt) },
+    ]);
+  }
+
   async function detail({ authorization, subject: rawSubject, body }) {
     authorize(authorization);
     const subject = requireSubject(rawSubject);
@@ -416,14 +618,7 @@ function createChinaStatsBroker({
     const timestamp = now();
     cleanup(timestamp);
     enforceRate(subject, "detail", detailRateLimit, timestamp);
-    const state = capabilities.get(input.capability);
-    if (!state || state.expiresAt <= timestamp) {
-      capabilities.delete(input.capability);
-      throw new ChinaStatsBrokerError("The lookup capability expired.", { status: 410, code: "capability_expired" });
-    }
-    if (state.subject !== subject) {
-      throw new ChinaStatsBrokerError("The lookup capability belongs to another caller.", { status: 403, code: "capability_subject_mismatch" });
-    }
+    const state = requireCapabilityState(input, subject, timestamp);
     const providerGameId = state.matches.get(input.matchHandle);
     if (!providerGameId) {
       throw new ChinaStatsBrokerError("The match is not part of this lookup.", { status: 404, code: "match_not_found" });
@@ -455,14 +650,16 @@ function createChinaStatsBroker({
     };
   }
 
-  return { lookup, detail };
+  return { lookup, profile, history, detail };
 }
 
 module.exports = {
   ChinaStatsBrokerError,
   SEARCHED_PLAYER_MARKER,
   createChinaStatsBroker,
+  getBrokerTiming,
   parseDetailInput,
+  parseHistoryInput,
   parseLookupInput,
   riotIdKey,
   secretMatches,

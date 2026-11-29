@@ -319,6 +319,7 @@ test("scoreboard participant links require a full Riot ID and retain the selecte
 test("live lookup stays on the authenticated broker read-only contract", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.match(source, /\/api\/china-stats\/lookup/);
+  assert.match(source, /\/api\/china-stats\/history/);
   assert.match(source, /\/api\/china-stats\/detail/);
   assert.match(source, /lookupCapability/);
   assert.match(source, /matchHandle/);
@@ -377,6 +378,8 @@ test("live lookup renders intentional loading, partial, empty, retry, and budget
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.match(source, /ChinaStatsLookupSkeleton/);
   assert.match(source, /Finding the exact player/);
+  assert.match(source, /Rank is ready\. Loading Solo \/ Duo and Flex history/);
+  assert.match(source, /historyStatus: "loading"/);
   assert.match(source, /Some player data is unavailable/);
   assert.match(source, /No recent matches in this queue/);
   assert.match(source, /The queue loaded successfully but returned no ranked history/);

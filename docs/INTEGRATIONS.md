@@ -59,16 +59,18 @@ does not expose account records to preview.
 
 `/labs/china-stats/live` is a read-only lookup for one exact full Riot ID on
 Ionia (`areaId=1`) or Super Server (`areaId=31`). The browser calls the
-authenticated `/api/china-stats/lookup` and `/api/china-stats/detail` POST
+authenticated `/api/china-stats/lookup`, `/api/china-stats/history`, and
+`/api/china-stats/detail` POST
 boundaries; it does not receive or call a provider URL. Those routes repeat the
 preview allowlist check and call the opt-in `report-engine` broker with a
 dedicated service secret and an HMAC caller subject. The broker uses the
 authenticated `l.lzyumi.top` token already confined to the worker environment.
 
 Lookup tries the bare name before the full Riot ID and accepts the result only
-after full Riot ID, server, and `openId` verification. It returns a five-minute
-caller-bound opaque capability plus random match handles and an explicit safe
-projection. A failed queue or optional recent-stat section is shown as
+after full Riot ID, server, and `openId` verification. The first response
+returns profile/rank plus a five-minute caller-bound opaque capability. The
+capability-bound history request then returns random match handles and the
+remaining explicit safe projection. A failed queue or optional recent-stat section is shown as
 unavailable rather than replaced with stale data. Match detail is lazy, must
 belong to the capability's lookup result, revalidates the searched participant,
 and is capped at five unique handles per lookup. The preview does not persist
@@ -79,6 +81,13 @@ must not call the signer or provider. A detail participant may become a profile
 link only from one validated full Riot ID; the URL carries only the selected
 China Stats server and Riot ID. Incomplete identities remain text, and provider
 identifiers never enter the destination URL.
+
+The worker may reuse an exact verified profile/history result for two minutes
+from separate profile and history caches capped at 50 entries each. Cache reuse
+never reuses a capability, subject binding, match handle, or detail budget.
+Lookup and history responses carry sanitized `Server-Timing` phase durations
+and cache state only; those headers must not contain Riot IDs, `openId`,
+provider game IDs, or tokens.
 
 Matchups is a client-local projection of those same detail responses, not a new
 provider endpoint. Match history and Matchups share one detail cache and the
@@ -101,7 +110,8 @@ by this preview. The withdrawn China Stats-specific
 Knowing the direct URL is never an access grant. In deployed environments, the
 page calls the authenticated `/api/china-stats/access` boundary and renders the
 preview only for an active, verified allowlisted profile. The lookup and detail
-routes repeat the same server-side profile check and return `403` for every other account,
+routes, plus the capability-bound history route, repeat the same server-side
+profile check and return `403` for every other account,
 so bypassing the client gate does not grant provider access. Change the
 allowlist only through deployment configuration; never commit real profile IDs.
 

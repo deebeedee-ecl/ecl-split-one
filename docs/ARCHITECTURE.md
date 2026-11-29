@@ -126,10 +126,11 @@ snapshot work.
 3. The worker uses the authenticated `l.lzyumi.top` contract. It tries the bare
    Riot name before the full ID, then requires the resolved full Riot ID,
    selected China server, and `openId` to match before returning data.
-4. A successful lookup creates a five-minute, caller-bound in-memory capability.
-   Provider game IDs are replaced with random match handles. Profile, history,
-   optional recent statistics, and detail responses are reduced to an explicit
-   display projection before crossing the broker boundary.
+4. A successful exact profile lookup creates a five-minute, caller-bound
+   in-memory capability and returns the rank/profile projection without waiting
+   for history. A second capability-bound request loads Solo/Duo, Flex, and the
+   optional recent-stat section. Provider game IDs are replaced with random
+   match handles before that response crosses the broker boundary.
 5. Detail reads must name a handle from that capability. The worker rechecks the
    searched participant's full Riot ID, server when supplied, and `openId`, and
    permits no more than five unique detail handles. Retrying one of those five
@@ -137,6 +138,12 @@ snapshot work.
 6. Web and worker limits are fail-closed and warm-instance scoped for this small
    allowlisted demo. The flow performs no database write, provider write,
    profile snapshot save, report, LP change, or tournament action.
+
+Exact profile and history provider results may be reused from a bounded,
+two-minute worker-memory cache. Every caller still receives a new account-bound
+capability and fresh random match handles; the cache stores no durable data and
+is lost on restart. Sanitized `Server-Timing` metrics expose only phase names,
+durations, and cache hit/miss state, never identities or provider identifiers.
 
 The capability is not a provider-issued credential and does not authorize a
 browser request to Lzyumi. It is an opaque ECL handle for the worker's bounded

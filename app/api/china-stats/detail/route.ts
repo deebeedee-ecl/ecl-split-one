@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import {
   ChinaStatsBrokerClientError,
+  chinaStatsBrokerServerTiming,
   chinaStatsBrokerSubject,
   loadChinaStatsDetailThroughBroker,
 } from "@/lib/china-stats-broker";
@@ -24,6 +25,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   const account = await getAccountFromRequest(request);
   const developmentBypass = process.env.NODE_ENV === "development";
   if (!account && !developmentBypass) {
@@ -56,7 +58,14 @@ export async function POST(request: Request) {
       matchHandle,
       subject: chinaStatsBrokerSubject(callerKey),
     });
-    return NextResponse.json(result, { headers: responseHeaders });
+    const upstreamTiming = chinaStatsBrokerServerTiming(result);
+    const webTiming = `web_total;dur=${Math.max(0, performance.now() - startedAt).toFixed(1)}`;
+    return NextResponse.json(result, {
+      headers: {
+        ...responseHeaders,
+        "Server-Timing": [upstreamTiming, webTiming].filter(Boolean).join(", "),
+      },
+    });
   } catch (error) {
     const known = error instanceof ChinaStatsBrokerClientError;
     const status = known ? error.status : 503;
