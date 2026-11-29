@@ -49,6 +49,8 @@ export function parseTournamentRecovery(value: unknown): RecoveryEnvelope {
     allowCrossTeamProfileIds: stringList(approvalInput.allowCrossTeamProfileIds, "allowCrossTeamProfileIds"),
     allowRepeatAppearanceProfileIds: stringList(approvalInput.allowRepeatAppearanceProfileIds, "allowRepeatAppearanceProfileIds"),
     allowIdentityDriftProfileIds: stringList(approvalInput.allowIdentityDriftProfileIds, "allowIdentityDriftProfileIds"),
+    allowMissingProviderKeyProfileIds: stringList(approvalInput.allowMissingProviderKeyProfileIds, "allowMissingProviderKeyProfileIds"),
+    allowExistingRankedCollision: approvalInput.allowExistingRankedCollision === true,
   };
   const report = input.report;
   if (!report) throw new TournamentError("Recovery report is required.");
@@ -94,6 +96,7 @@ export async function preflightTournamentRecovery(
   const usedCrossTeam = new Set<string>();
   const usedRepeat = new Set<string>();
   const usedIdentityDrift = new Set<string>();
+  const usedMissingProviderKey = new Set<string>();
 
   const registrations = await db.tournamentRegistration.findMany({
     where: { tournamentId: event.id, profileId: { in: input.payload.players.filter((player) => !player.guestSubstitute).map((player) => player.profileId) } },
@@ -116,7 +119,12 @@ export async function preflightTournamentRecovery(
     }
     const openId = registration.profile.openId?.trim() ?? "";
     if (!openId || registration.gameIdentityKey !== `1:${openId}`) {
-      blockers.push("A registered lineup identity is missing its verified provider key.");
+      if (allows(recovery.approval.allowMissingProviderKeyProfileIds, player.profileId)) {
+        usedMissingProviderKey.add(player.profileId);
+        warnings.push("An explicitly approved tournament snapshot will be used without changing the profile's missing provider key.");
+      } else {
+        blockers.push("A registered lineup identity is missing its verified provider key.");
+      }
     }
     const snapshot = tournamentIdentity(registration);
     const current = `${registration.profile.riotName}#${registration.profile.riotTag.replace(/^#+/, "")}`;
@@ -210,6 +218,9 @@ export async function preflightTournamentRecovery(
   for (const profileId of recovery.approval.allowIdentityDriftProfileIds) {
     if (!usedIdentityDrift.has(profileId)) blockers.push("An identity-drift approval is broader than the current profile state requires.");
   }
+  for (const profileId of recovery.approval.allowMissingProviderKeyProfileIds) {
+    if (!usedMissingProviderKey.has(profileId)) blockers.push("A missing-provider-key approval is broader than the current profile state requires.");
+  }
 
   const externalGameId = input.leagueGameId ?? input.providerId!;
   const numericGameId = input.leagueGameId ? Number(input.leagueGameId) : Number.NaN;
@@ -248,9 +259,17 @@ export async function preflightTournamentRecovery(
     }),
   ]);
   if (tournamentReports.length) blockers.push("The fixture slot or external game identity already exists in tournament reports.");
-  if (reportJob) blockers.push("The external game identity already exists in a non-cancelled ranked report job.");
-  if (legacyGame) blockers.push("The external game identity already exists in legacy/ranked MatchGame data.");
-  if (inhouseSession) blockers.push("The external game identity already exists on an inhouse session.");
+  const rankedCollision = Boolean(reportJob || legacyGame || inhouseSession);
+  if (rankedCollision && recovery.approval.allowExistingRankedCollision) {
+    warnings.push("The owner approved tournament publication while preserving the existing ranked/inhouse rows unchanged.");
+  } else {
+    if (reportJob) blockers.push("The external game identity already exists in a non-cancelled ranked report job.");
+    if (legacyGame) blockers.push("The external game identity already exists in legacy/ranked MatchGame data.");
+    if (inhouseSession) blockers.push("The external game identity already exists on an inhouse session.");
+  }
+  if (!rankedCollision && recovery.approval.allowExistingRankedCollision) {
+    blockers.push("An existing-ranked-collision approval is broader than the current database state requires.");
+  }
 
   if (!input.payload.players.some((player) => player.mvp)) warnings.push("No MVP was supplied; the optional field will remain empty.");
   if (input.payload.players.some((player) => player.items === undefined)) {
@@ -322,6 +341,7 @@ export async function preflightTournamentRecovery(
       rankedLp: false,
       inhouseWrite: false,
       durableRiotIdentityWrite: false,
+      existingRankedRowsPreserved: recovery.approval.allowExistingRankedCollision,
     },
   };
 }
