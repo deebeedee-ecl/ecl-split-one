@@ -34,7 +34,7 @@ export type ChinaStatsLiveProfile = {
 };
 
 export type ChinaStatsLiveMatch = {
-  providerGameId: string;
+  matchHandle: string;
   queue: ChinaStatsLiveQueue;
   championId: string | null;
   champion: string;
@@ -348,15 +348,15 @@ export function normalizeChinaStatsLiveHistory(
 
   return rows.flatMap((entry): ChinaStatsLiveMatch[] => {
     const game = asRecord(entry);
-    const providerGameId = clean(game?.gameId);
-    if (!game || !providerGameId || seen.has(providerGameId)) return [];
-    seen.add(providerGameId);
+    const matchHandle = clean(game?.gameId);
+    if (!game || !matchHandle || seen.has(matchHandle)) return [];
+    seen.add(matchHandle);
     const championId = game.championId === undefined || game.championId === null
       ? null
       : clean(String(game.championId));
 
     return [{
-      providerGameId,
+      matchHandle,
       queue,
       championId: championId || null,
       champion: championId ? championName(championId, championNames) : "Champion unavailable",

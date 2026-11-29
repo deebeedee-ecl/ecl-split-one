@@ -1,0 +1,469 @@
+"use strict";
+
+const crypto = require("crypto");
+
+const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
+const ALLOWED_AREA_IDS = new Set([1, 31]);
+const MAX_RIOT_ID_LENGTH = 160;
+const MAX_SUBJECT_LENGTH = 128;
+
+class ChinaStatsBrokerError extends Error {
+  constructor(message, { status = 500, code = "broker_error", retryAfterSeconds = 0 } = {}) {
+    super(message);
+    this.name = "ChinaStatsBrokerError";
+    this.status = status;
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function clean(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+
+function finiteNumber(value) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function optionalScalar(value) {
+  return ["string", "number", "boolean"].includes(typeof value) ? value : null;
+}
+
+function normalizeRiotPart(value) {
+  return clean(value).normalize("NFKC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/[\s\p{Zs}\u1160\uFFA0]+/gu, "").toLowerCase();
+}
+
+function riotIdKey(value) {
+  const normalized = clean(value).normalize("NFKC").replace(/[\p{Cc}\p{Cf}]/gu, "");
+  const index = normalized.lastIndexOf("#");
+  if (index <= 0 || index !== normalized.indexOf("#")) return "";
+  const name = normalizeRiotPart(normalized.slice(0, index));
+  const tag = normalizeRiotPart(normalized.slice(index + 1)).replace(/^#+/, "");
+  return name && tag ? `${name}#${tag}` : "";
+}
+
+function parseLookupInput(value) {
+  const body = asRecord(value);
+  const riotId = clean(body?.riotId);
+  const areaId = Number(body?.areaId);
+  if (!riotId || riotId.length > MAX_RIOT_ID_LENGTH || !riotIdKey(riotId)) {
+    throw new ChinaStatsBrokerError("A valid full Riot ID is required.", { status: 400, code: "invalid_identity" });
+  }
+  if (!Number.isInteger(areaId) || !ALLOWED_AREA_IDS.has(areaId)) {
+    throw new ChinaStatsBrokerError("Select Ionia or Super Server.", { status: 400, code: "invalid_server" });
+  }
+  return { riotId, areaId };
+}
+
+function parseDetailInput(value) {
+  const body = asRecord(value);
+  const capability = clean(body?.capability);
+  const matchHandle = clean(body?.matchHandle);
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(capability)) {
+    throw new ChinaStatsBrokerError("The lookup capability is invalid.", { status: 400, code: "invalid_capability" });
+  }
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(matchHandle)) {
+    throw new ChinaStatsBrokerError("The match handle is invalid.", { status: 400, code: "invalid_match" });
+  }
+  return { capability, matchHandle };
+}
+
+function requireSubject(value) {
+  const subject = clean(value);
+  if (!subject || subject.length > MAX_SUBJECT_LENGTH || !/^[A-Za-z0-9:_-]+$/.test(subject)) {
+    throw new ChinaStatsBrokerError("The caller subject is invalid.", { status: 401, code: "unauthorized" });
+  }
+  return subject;
+}
+
+function secretMatches(expected, authorization) {
+  const provided = clean(authorization).replace(/^Bearer\s+/i, "");
+  if (!clean(expected) || !provided) return false;
+  const expectedDigest = crypto.createHash("sha256").update(clean(expected)).digest();
+  const providedDigest = crypto.createHash("sha256").update(provided).digest();
+  return crypto.timingSafeEqual(expectedDigest, providedDigest);
+}
+
+function consumeRate(store, key, { now, limit, windowMs }) {
+  const current = store.get(key);
+  const bucket = !current || now - current.startedAt >= windowMs
+    ? { startedAt: now, used: 0 }
+    : current;
+  if (bucket.used >= limit) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.startedAt + windowMs - now) / 1000)),
+    };
+  }
+  bucket.used += 1;
+  store.set(key, bucket);
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function projectRankRow(value) {
+  const row = asRecord(value);
+  if (!row) return null;
+  return {
+    wins: finiteNumber(row.wins),
+    total: finiteNumber(row.total),
+    tier: clean(row.tier),
+    rate: finiteNumber(row.rate),
+    losses: finiteNumber(row.losses),
+    type: clean(row.type),
+    winPoint: finiteNumber(row.winPoint),
+  };
+}
+
+function projectProfile(value) {
+  const root = asRecord(value);
+  const battleInfo = asRecord(root?.battleInfo);
+  if (!battleInfo) {
+    throw new ChinaStatsBrokerError("The provider profile response is incomplete.", { status: 502, code: "provider_malformed" });
+  }
+  const rankRows = Array.isArray(battleInfo.mapOneInfoList)
+    ? battleInfo.mapOneInfoList.map(projectRankRow).filter(Boolean).slice(0, 8)
+    : [];
+  return {
+    battleInfo: {
+      nameInfoNew: clean(battleInfo.nameInfoNew),
+      areaId: finiteNumber(battleInfo.areaId ?? battleInfo.area ?? battleInfo.translateAreaId),
+      level: finiteNumber(battleInfo.level),
+      mapOneInfoList: rankRows,
+    },
+  };
+}
+
+function projectRecent(value) {
+  const recent = asRecord(asRecord(asRecord(value)?.data)?.recentState);
+  if (!recent) return null;
+  const champions = Array.isArray(recent.common_use_champions)
+    ? recent.common_use_champions.flatMap((entry) => {
+        const row = asRecord(entry);
+        const key = finiteNumber(row?.key);
+        const games = finiteNumber(row?.value);
+        return key && games ? [{ key, value: games }] : [];
+      }).slice(0, 5)
+    : [];
+  return {
+    data: {
+      recentState: {
+        kda: finiteNumber(recent.kda),
+        play_times: finiteNumber(recent.play_times),
+        win_times: finiteNumber(recent.win_times),
+        kill_30days: finiteNumber(recent.kill_30days),
+        death_30days: finiteNumber(recent.death_30days),
+        assist_30days: finiteNumber(recent.assist_30days),
+        common_use_champions: champions,
+      },
+    },
+  };
+}
+
+function projectHistoryRow(value, matchHandle) {
+  const row = asRecord(value);
+  if (!row) return null;
+  return {
+    gameId: matchHandle,
+    championId: optionalScalar(row.championId),
+    isWin: optionalScalar(row.isWin),
+    win: optionalScalar(row.win),
+    title: clean(row.title),
+    titleTime: clean(row.titleTime),
+    wasMvp: optionalScalar(row.wasMvp),
+    wasSvp: optionalScalar(row.wasSvp),
+  };
+}
+
+function projectHistory(value, state, randomToken) {
+  const root = asRecord(value);
+  const rows = Array.isArray(root?.data) ? root.data : [];
+  const projected = [];
+  for (const entry of rows) {
+    const row = asRecord(entry);
+    const providerGameId = clean(row?.gameId);
+    if (!providerGameId) continue;
+    let matchHandle = state.providerToHandle.get(providerGameId);
+    if (!matchHandle) {
+      matchHandle = randomToken(18);
+      state.providerToHandle.set(providerGameId, matchHandle);
+      state.matches.set(matchHandle, providerGameId);
+    }
+    const safe = projectHistoryRow(row, matchHandle);
+    if (safe) projected.push(safe);
+    if (projected.length >= 20) break;
+  }
+  return { data: projected };
+}
+
+function projectQueue(outcome, state, randomToken) {
+  if (!outcome || outcome.status !== "available") {
+    return { status: "unavailable", reason: "provider-unavailable" };
+  }
+  return { status: "available", value: projectHistory(outcome.value, state, randomToken) };
+}
+
+function resolvedAreaId(profile) {
+  const battleInfo = asRecord(asRecord(profile)?.battleInfo);
+  return Number(battleInfo?.areaId ?? battleInfo?.area ?? battleInfo?.translateAreaId);
+}
+
+function validateLookupResult(expected, result) {
+  const profile = asRecord(result?.profile);
+  const battleInfo = asRecord(profile?.battleInfo);
+  const resolvedRiotId = clean(result?.resolvedRiotId || battleInfo?.nameInfoNew);
+  const openId = clean(result?.openId || battleInfo?.openId);
+  const areaId = Number(result?.areaId ?? resolvedAreaId(profile));
+  if (!profile || !battleInfo || !openId || riotIdKey(resolvedRiotId) !== riotIdKey(expected.riotId)) {
+    throw new ChinaStatsBrokerError("The provider could not verify the exact Riot ID.", { status: 404, code: "identity_not_found" });
+  }
+  if (areaId !== expected.areaId || resolvedAreaId(profile) !== expected.areaId) {
+    throw new ChinaStatsBrokerError("The provider resolved a different China server.", { status: 409, code: "identity_mismatch" });
+  }
+  if (clean(battleInfo.openId) !== openId) {
+    throw new ChinaStatsBrokerError("The provider resolved a different player identity.", { status: 409, code: "identity_mismatch" });
+  }
+  return { profile, resolvedRiotId, openId, areaId };
+}
+
+function detailParticipantAreaId(player) {
+  const value = player?.translateAreaId ?? player?.areaId ?? player?.area;
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function projectDetail(value, state) {
+  const root = asRecord(value);
+  const data = asRecord(root?.data);
+  const players = Array.isArray(data?.wgBattleDetailInfo) ? data.wgBattleDetailInfo : [];
+  const teams = Array.isArray(data?.teamDetails) ? data.teamDetails : [];
+  if (players.length !== 10 || teams.length !== 2) {
+    throw new ChinaStatsBrokerError("The provider match detail is incomplete.", { status: 502, code: "provider_malformed" });
+  }
+
+  const searched = players.filter((entry) => {
+    const player = asRecord(entry);
+    if (!player || clean(player.openIdNow) !== state.openId) return false;
+    const resolvedRiotId = clean(player.nickNameStr) || clean(player.nickName);
+    const areaId = detailParticipantAreaId(player);
+    return riotIdKey(resolvedRiotId) === riotIdKey(state.riotId)
+      && (areaId === null || areaId === state.areaId);
+  });
+  if (searched.length !== 1) {
+    throw new ChinaStatsBrokerError("The match detail did not contain the verified player identity.", { status: 409, code: "identity_mismatch" });
+  }
+  const searchedPlayer = searched[0];
+
+  const safePlayers = players.map((entry) => {
+    const player = asRecord(entry) || {};
+    const isSearched = player === searchedPlayer;
+    const chart = asRecord(player.echartsMap);
+    return {
+      nickNameStr: clean(player.nickNameStr) || clean(player.nickName),
+      openIdNow: isSearched ? SEARCHED_PLAYER_MARKER : "",
+      detailChampionId: optionalScalar(player.detailChampionId),
+      teamId: optionalScalar(player.teamId),
+      position: clean(player.position),
+      scoreInfo: clean(player.scoreInfo),
+      win: optionalScalar(player.win),
+      goldEarned: finiteNumber(player.goldEarned),
+      totalDamageDealt: finiteNumber(player.totalDamageDealt),
+      echartsMap: {
+        goldEarned: finiteNumber(chart?.goldEarned),
+        totalDamageDealt: finiteNumber(chart?.totalDamageDealt),
+      },
+    };
+  });
+  const safeTeams = teams.map((entry) => {
+    const team = asRecord(entry) || {};
+    return {
+      teamId: optionalScalar(team.teamId),
+      win: optionalScalar(team.win),
+      totalKills: finiteNumber(team.totalKills),
+      totalGoldEarned: finiteNumber(team.totalGoldEarned),
+      totalTurretsKilled: finiteNumber(team.totalTurretsKilled),
+      totalDragonKills: finiteNumber(team.totalDragonKills),
+      totalBaronKills: finiteNumber(team.totalBaronKills),
+    };
+  });
+  return {
+    data: {
+      gameType: clean(data.gameType),
+      gameMode: clean(data.gameMode),
+      gameTime: finiteNumber(data.gameTime ?? data.duration ?? data.gameDuration),
+      wgBattleDetailInfo: safePlayers,
+      teamDetails: safeTeams,
+    },
+  };
+}
+
+function defaultRandomToken(bytes) {
+  return crypto.randomBytes(bytes).toString("base64url");
+}
+
+function createChinaStatsBroker({
+  secret,
+  lookupPlayer,
+  fetchDetail,
+  now = () => Date.now(),
+  randomToken = defaultRandomToken,
+  capabilityTtlMs = 5 * 60_000,
+  maxUniqueDetails = 5,
+  lookupRateLimit = 6,
+  detailRateLimit = 20,
+  rateWindowMs = 60_000,
+} = {}) {
+  if (!clean(secret) || typeof lookupPlayer !== "function" || typeof fetchDetail !== "function") {
+    throw new TypeError("China Stats broker requires a secret and provider adapters.");
+  }
+  for (const [label, value] of [
+    ["capability TTL", capabilityTtlMs],
+    ["detail limit", maxUniqueDetails],
+    ["lookup rate limit", lookupRateLimit],
+    ["detail rate limit", detailRateLimit],
+    ["rate window", rateWindowMs],
+  ]) {
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new TypeError(`China Stats broker ${label} must be positive.`);
+    }
+  }
+  const capabilities = new Map();
+  const rateStore = new Map();
+
+  function authorize(authorization) {
+    if (!secretMatches(secret, authorization)) {
+      throw new ChinaStatsBrokerError("Unauthorized.", { status: 401, code: "unauthorized" });
+    }
+  }
+
+  function cleanup(timestamp) {
+    for (const [token, state] of capabilities) {
+      if (state.expiresAt <= timestamp) capabilities.delete(token);
+    }
+    for (const [key, bucket] of rateStore) {
+      if (timestamp - bucket.startedAt >= rateWindowMs) rateStore.delete(key);
+    }
+  }
+
+  function enforceRate(subject, kind, limit, timestamp) {
+    const outcome = consumeRate(rateStore, `${kind}:${subject}`, {
+      now: timestamp,
+      limit,
+      windowMs: rateWindowMs,
+    });
+    if (!outcome.allowed) {
+      throw new ChinaStatsBrokerError("Too many requests.", {
+        status: 429,
+        code: "rate_limited",
+        retryAfterSeconds: outcome.retryAfterSeconds,
+      });
+    }
+  }
+
+  async function lookup({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    const subject = requireSubject(rawSubject);
+    const input = parseLookupInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "lookup", lookupRateLimit, timestamp);
+
+    let providerResult;
+    try {
+      providerResult = await lookupPlayer(input);
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The provider lookup is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+    const identity = validateLookupResult(input, providerResult);
+    const capability = randomToken(32);
+    const state = {
+      subject,
+      riotId: identity.resolvedRiotId,
+      areaId: identity.areaId,
+      openId: identity.openId,
+      expiresAt: timestamp + capabilityTtlMs,
+      matches: new Map(),
+      providerToHandle: new Map(),
+      requestedDetails: new Set(),
+    };
+    const queues = providerResult?.queues || {};
+    const response = {
+      capability,
+      expiresAt: new Date(state.expiresAt).toISOString(),
+      resolvedRiotId: identity.resolvedRiotId,
+      areaId: identity.areaId,
+      profile: projectProfile(identity.profile),
+      recent: providerResult?.recent?.status === "available" ? projectRecent(providerResult.recent.value) : null,
+      queues: {
+        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken),
+        FLEX: projectQueue(queues.FLEX, state, randomToken),
+      },
+    };
+    capabilities.set(capability, state);
+    return response;
+  }
+
+  async function detail({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    const subject = requireSubject(rawSubject);
+    const input = parseDetailInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "detail", detailRateLimit, timestamp);
+    const state = capabilities.get(input.capability);
+    if (!state || state.expiresAt <= timestamp) {
+      capabilities.delete(input.capability);
+      throw new ChinaStatsBrokerError("The lookup capability expired.", { status: 410, code: "capability_expired" });
+    }
+    if (state.subject !== subject) {
+      throw new ChinaStatsBrokerError("The lookup capability belongs to another caller.", { status: 403, code: "capability_subject_mismatch" });
+    }
+    const providerGameId = state.matches.get(input.matchHandle);
+    if (!providerGameId) {
+      throw new ChinaStatsBrokerError("The match is not part of this lookup.", { status: 404, code: "match_not_found" });
+    }
+    if (!state.requestedDetails.has(input.matchHandle) && state.requestedDetails.size >= maxUniqueDetails) {
+      throw new ChinaStatsBrokerError("The five-match detail limit is used.", { status: 429, code: "detail_budget_exhausted" });
+    }
+    state.requestedDetails.add(input.matchHandle);
+
+    let rawDetail;
+    try {
+      rawDetail = await fetchDetail({
+        riotId: state.riotId,
+        areaId: state.areaId,
+        openId: state.openId,
+        gameId: providerGameId,
+      });
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The match detail is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+    return {
+      detail: projectDetail(rawDetail, state),
+      detailBudget: {
+        used: state.requestedDetails.size,
+        remaining: Math.max(0, maxUniqueDetails - state.requestedDetails.size),
+        maximum: maxUniqueDetails,
+      },
+    };
+  }
+
+  return { lookup, detail };
+}
+
+module.exports = {
+  ChinaStatsBrokerError,
+  SEARCHED_PLAYER_MARKER,
+  createChinaStatsBroker,
+  parseDetailInput,
+  parseLookupInput,
+  riotIdKey,
+  secretMatches,
+};

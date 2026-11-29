@@ -1,6 +1,6 @@
 # ECL architecture
 
-Last reviewed: 2026-11-26
+Last reviewed: 2026-11-29
 
 ## System boundary
 
@@ -15,6 +15,7 @@ flowchart LR
   Bot -->|shared-secret API| Web
   Web -->|report jobs| Worker[Report engine]
   Worker -->|claim / result| Web
+  Web -->|authenticated China Stats reads| Worker
   Web -->|signed browser request| Lzyumi[Lzyumi]
   Worker --> Lzyumi
   Companion[Optional Windows companion] --> Web
@@ -108,8 +109,39 @@ Private match evidence has a different lifecycle. Full report/job evidence is cu
    row. Stale and same-time conflicting uploads fail closed.
 5. The allowlisted leaderboard API derives the source from the stored collector
    version, verifies the content hash and 24-hour freshness, and returns only
-   the public projection. Player clicks enter the separate Lzyumi signed-browser
-   lookup.
+   the public projection. Player clicks enter the separate bounded live lookup.
+
+### China Stats live lookup broker
+
+The allowlisted China Stats demo uses a separate read-only lookup boundary; it
+does not reuse the profile-refresh persistence flow or Issue #62 viewer
+snapshot work.
+
+1. The authenticated browser POSTs an exact full Riot ID and Ionia or Super
+   Server to the ECL web API. The API repeats preview authorization and derives
+   an HMAC subject from the stable account ID.
+2. The web API calls the opt-in `report-engine` broker over HTTPS with a
+   dedicated service secret. The provider account token remains only in the
+   worker environment and is never returned to the web runtime or browser.
+3. The worker uses the authenticated `l.lzyumi.top` contract. It tries the bare
+   Riot name before the full ID, then requires the resolved full Riot ID,
+   selected China server, and `openId` to match before returning data.
+4. A successful lookup creates a five-minute, caller-bound in-memory capability.
+   Provider game IDs are replaced with random match handles. Profile, history,
+   optional recent statistics, and detail responses are reduced to an explicit
+   display projection before crossing the broker boundary.
+5. Detail reads must name a handle from that capability. The worker rechecks the
+   searched participant's full Riot ID, server when supplied, and `openId`, and
+   permits no more than five unique detail handles. Retrying one of those five
+   handles does not consume a sixth slot.
+6. Web and worker limits are fail-closed and warm-instance scoped for this small
+   allowlisted demo. The flow performs no database write, provider write,
+   profile snapshot save, report, LP change, or tournament action.
+
+The capability is not a provider-issued credential and does not authorize a
+browser request to Lzyumi. It is an opaque ECL handle for the worker's bounded
+in-memory state. A worker restart or TTL expiry invalidates it and requires a
+new search. See ADR 0004.
 
 ### KOOK inhouse lifecycle
 

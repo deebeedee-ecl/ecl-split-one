@@ -13,9 +13,13 @@ const {
   LzyumiResponseError,
   assertLzyumiDetailResponse,
   assertLzyumiHistoryResponse,
+  assertLzyumiRecentResponse,
   lzyumiDetailUrl: buildLzyumiDetailUrl,
   lzyumiInfoUrl: buildLzyumiInfoUrl,
+  lzyumiRecentUrl: buildLzyumiRecentUrl,
 } = require("./lzyumi-client.cjs");
+const { startChinaStatsBrokerServer } = require("./china-stats-broker-server.cjs");
+const { ChinaStatsBrokerError, createChinaStatsBroker } = require("./china-stats-broker.cjs");
 const {
   mapWithConcurrency,
   retryProviderCode,
@@ -104,6 +108,14 @@ const LZYUMI_DISCOVERY_MODE = clean(process.env.REPORT_ENGINE_LZYUMI_DISCOVERY_M
 const LZYUMI_HISTORY_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_HISTORY_REQUEST_LIMIT || 8);
 const LZYUMI_DETAIL_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_DETAIL_REQUEST_LIMIT || 4);
 const LZYUMI_PRESSURE_COOLDOWN_MS = Number(process.env.REPORT_ENGINE_LZYUMI_PRESSURE_COOLDOWN_MS || 60_000);
+const CHINA_STATS_BROKER_ENABLED = ["1", "true", "yes", "on"].includes(
+  clean(process.env.CHINA_STATS_BROKER_ENABLED).toLowerCase(),
+);
+const CHINA_STATS_BROKER_SECRET = clean(process.env.CHINA_STATS_BROKER_SECRET);
+const CHINA_STATS_BROKER_PORT = Number(process.env.PORT || process.env.CHINA_STATS_BROKER_PORT || 3000);
+const CHINA_STATS_BROKER_TTL_MS = Number(process.env.CHINA_STATS_BROKER_TTL_MS || 5 * 60_000);
+const CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT || 6);
+const CHINA_STATS_BROKER_DETAIL_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_DETAIL_RATE_LIMIT || 20);
 const REPORT_CANDIDATE_LIMIT = Number(process.env.REPORT_ENGINE_CANDIDATE_LIMIT || 24);
 const REQUIRED_MATCHES = Number(process.env.REPORT_ENGINE_REQUIRED_MATCHES || 8);
 const REPORT_GAME_EARLY_GRACE_MS = Number(process.env.REPORT_ENGINE_EARLY_GRACE_MINUTES || 10) * 60 * 1000;
@@ -1181,6 +1193,9 @@ async function fetchRecentGamesForPlayerViaLzyumi(player, {
   filters = LZYUMI_FILTERS,
   requestBudget = null,
   strictIdentity = false,
+  allowEmptyGames = false,
+  verifiedProfile = null,
+  lookupByOpenIdOnly = false,
   onProviderPressure = () => {},
 } = {}) {
   if (!LZYUMI_TOKENSTR && FETCH_MODE === "direct") {
@@ -1192,7 +1207,9 @@ async function fetchRecentGamesForPlayerViaLzyumi(player, {
   const areaId = player.chinaServerId || 1;
   const savedOpenId = clean(player.openId);
   const lookupNames = [clean(player.riotName), riotId(player)].filter(Boolean);
-  const attempts = savedOpenId
+  const attempts = lookupByOpenIdOnly && savedOpenId
+    ? [{ nickname: "", openId: savedOpenId }]
+    : savedOpenId
     ? [
         ...lookupNames.map((nickname) => ({ nickname, openId: "" })),
         // Lzyumi's own browser page searches by nickname first, then uses the resolved openId.
@@ -1305,9 +1322,9 @@ async function fetchRecentGamesForPlayerViaLzyumi(player, {
     }
     const hasData = responses.some(
       (response) => response?.battleInfo?.openId || response?.data?.length,
-    );
+    ) || Boolean(allowEmptyGames && clean(attempt.openId) && verifiedProfile && responses.length > 0);
 
-    if (!hasData && responses.some((response) => isEmptyLzyumiInfoResponse("", response))) {
+    if (!hasData && !allowEmptyGames && responses.some((response) => isEmptyLzyumiInfoResponse("", response))) {
       await resetBrowserSession("empty-player-attempt");
       responses = usingPageFlow ? await runBrowserAttempt() : await runAttempt(false);
       debugLzyumi("player-attempt-retry", {
@@ -1318,9 +1335,9 @@ async function fetchRecentGamesForPlayerViaLzyumi(player, {
       });
     }
 
-    if (!responses.some((response) => response?.battleInfo?.openId || response?.data?.length)) continue;
+    if (!hasData) continue;
 
-    const profile = responses.find((response) => response?.battleInfo?.openId) || null;
+    const profile = responses.find((response) => response?.battleInfo?.openId) || verifiedProfile || null;
     const expectedRiotKey = riotIdKey(player.riotName, player.riotTag);
     const resolvedName = clean(profile?.battleInfo?.nameInfoNew);
 
@@ -1359,7 +1376,7 @@ async function fetchRecentGamesForPlayerViaLzyumi(player, {
       }
     }
 
-    if (openId && gamesById.size > 0) {
+    if (openId && (gamesById.size > 0 || allowEmptyGames)) {
       return {
         player,
         areaId,
@@ -1646,6 +1663,177 @@ async function fetchDetailForSource(source, game, {
     );
     return fetchBrowserDetail();
   }
+}
+
+async function fetchChinaStatsRecent(openId, areaId) {
+  const url = buildLzyumiRecentUrl({
+    baseUrl: LZYUMI_BASE,
+    openId,
+    areaId,
+    sessionToken: LZYUMI_TOKENSTR,
+  });
+  return retryProviderCode(
+    () => lzyumiFetch(url).then(assertLzyumiRecentResponse),
+    {
+      code: "7",
+      retries: LZYUMI_CODE_7_RETRIES,
+      baseDelayMs: LZYUMI_CODE_7_BACKOFF_MS,
+      isMatch: (error) => error instanceof LzyumiResponseError && error.code === "7",
+    },
+  );
+}
+
+async function chinaStatsBrokerLookupProvider({ riotId: requestedRiotId, areaId }) {
+  const { name, tag } = parseRiotId(requestedRiotId);
+  const requestedPlayer = {
+    displayName: name,
+    riotName: name,
+    riotTag: tag,
+    chinaServerId: areaId,
+    openId: null,
+  };
+  const profileSource = await fetchRecentGamesForPlayerViaLzyumi(requestedPlayer, {
+    filters: [1],
+    allCount: 20,
+    allowEmptyGames: true,
+  });
+  if (!profileSource?.profile || !profileSource.openId) {
+    throw new ChinaStatsBrokerError("The provider could not verify the exact Riot ID.", {
+      status: 404,
+      code: "identity_not_found",
+    });
+  }
+
+  const verifiedPlayer = { ...requestedPlayer, openId: profileSource.openId };
+  if (!sourceMatchesExpectedIdentity({
+    player: verifiedPlayer,
+    profile: profileSource.profile,
+    openId: profileSource.openId,
+    areaId,
+    resolvedRiotIdMatches,
+  })) {
+    throw new ChinaStatsBrokerError("The provider resolved a different China Stats identity.", {
+      status: 409,
+      code: "identity_mismatch",
+    });
+  }
+
+  const fetchQueue = async (filter) => {
+    const source = await fetchRecentGamesForPlayerViaLzyumi(verifiedPlayer, {
+      filters: [filter],
+      allCount: 20,
+      strictIdentity: true,
+      allowEmptyGames: true,
+      verifiedProfile: profileSource.profile,
+      lookupByOpenIdOnly: true,
+    });
+    if (!source) throw new LzyumiResponseError("Lzyumi queue history could not be verified.", null, { reason: "identity-mismatch" });
+    return { code: 1, data: source.games };
+  };
+  const [solo, flex, recent] = await Promise.allSettled([
+    fetchQueue(2),
+    fetchQueue(3),
+    fetchChinaStatsRecent(profileSource.openId, areaId),
+  ]);
+  const queueOutcome = (outcome) => outcome.status === "fulfilled"
+    ? { status: "available", value: outcome.value }
+    : { status: "unavailable" };
+
+  return {
+    resolvedRiotId: clean(profileSource.profile.battleInfo?.nameInfoNew),
+    areaId,
+    openId: profileSource.openId,
+    profile: profileSource.profile,
+    recent: recent.status === "fulfilled"
+      ? { status: "available", value: recent.value }
+      : { status: "unavailable" },
+    queues: {
+      SOLO_DUO: queueOutcome(solo),
+      FLEX: queueOutcome(flex),
+    },
+  };
+}
+
+async function chinaStatsBrokerFetchDetail({ riotId: requestedRiotId, areaId, openId, gameId }) {
+  const { name, tag } = parseRiotId(requestedRiotId);
+  return fetchDetailForSource({
+    player: {
+      displayName: name,
+      riotName: name,
+      riotTag: tag,
+      chinaServerId: areaId,
+      openId,
+    },
+    areaId,
+    openId,
+  }, { gameId });
+}
+
+function startChinaStatsBrokerIfEnabled() {
+  if (!CHINA_STATS_BROKER_ENABLED) return null;
+  if (!CHINA_STATS_BROKER_SECRET) {
+    throw new Error("CHINA_STATS_BROKER_SECRET is required when the China Stats broker is enabled.");
+  }
+  if (!Number.isInteger(CHINA_STATS_BROKER_PORT) || CHINA_STATS_BROKER_PORT < 1 || CHINA_STATS_BROKER_PORT > 65_535) {
+    throw new Error("China Stats broker port is invalid.");
+  }
+  return startChinaStatsBrokerServer({
+    port: CHINA_STATS_BROKER_PORT,
+    secret: CHINA_STATS_BROKER_SECRET,
+    lookupPlayer: chinaStatsBrokerLookupProvider,
+    fetchDetail: chinaStatsBrokerFetchDetail,
+    capabilityTtlMs: CHINA_STATS_BROKER_TTL_MS,
+    maxUniqueDetails: 5,
+    lookupRateLimit: CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT,
+    detailRateLimit: CHINA_STATS_BROKER_DETAIL_RATE_LIMIT,
+  });
+}
+
+function serveChinaStatsBrokerOnly() {
+  if (!CHINA_STATS_BROKER_ENABLED) {
+    throw new Error("CHINA_STATS_BROKER_ENABLED must be true in broker-only mode.");
+  }
+  startChinaStatsBrokerIfEnabled();
+}
+
+async function debugCheckChinaStatsBroker() {
+  const requestedRiotId = cliValue("--check-china-stats-broker");
+  const areaId = Number(cliValue("--area-id", "1")) || 1;
+  if (!requestedRiotId) {
+    throw new Error('Usage: node worker.js --check-china-stats-broker "Name#Tag" --area-id 1');
+  }
+  const broker = createChinaStatsBroker({
+    secret: "diagnostic-only",
+    lookupPlayer: chinaStatsBrokerLookupProvider,
+    fetchDetail: chinaStatsBrokerFetchDetail,
+  });
+  const lookup = await broker.lookup({
+    authorization: "Bearer diagnostic-only",
+    subject: "diagnostic:approved-player",
+    body: { riotId: requestedRiotId, areaId },
+  });
+  const matches = [
+    ...(lookup.queues.SOLO_DUO.status === "available" ? lookup.queues.SOLO_DUO.value.data : []),
+    ...(lookup.queues.FLEX.status === "available" ? lookup.queues.FLEX.value.data : []),
+  ];
+  let detailSucceeded = false;
+  if (matches[0]?.gameId) {
+    await broker.detail({
+      authorization: "Bearer diagnostic-only",
+      subject: "diagnostic:approved-player",
+      body: { capability: lookup.capability, matchHandle: matches[0].gameId },
+    });
+    detailSucceeded = true;
+  }
+  console.log(JSON.stringify({
+    identityVerified: true,
+    areaId: lookup.areaId,
+    soloRows: lookup.queues.SOLO_DUO.status === "available" ? lookup.queues.SOLO_DUO.value.data.length : null,
+    flexRows: lookup.queues.FLEX.status === "available" ? lookup.queues.FLEX.value.data.length : null,
+    recentAvailable: Boolean(lookup.recent),
+    detailAttempted: matches.length > 0,
+    detailSucceeded,
+  }));
 }
 
 function findDetailPlayerForSource(source, detail) {
@@ -2378,6 +2566,8 @@ async function main() {
     throw new Error("REPORT_ENGINE_LZYUMI_DISCOVERY_MODE must be legacy or bounded.");
   }
 
+  startChinaStatsBrokerIfEnabled();
+
   console.log(
     `ECL Report Engine polling ${SITE_URL} using ${MATCH_SOURCE} match source ` +
     `(Lzyumi discovery: ${LZYUMI_DISCOVERY_MODE}) with ${proxyLabel(reportEngineProxy())}`,
@@ -2418,6 +2608,18 @@ if (process.argv.includes("--probe-network")) {
   });
 } else if (process.argv.includes("--lzyumi-login")) {
   lzyumiLogin().catch((error) => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+} else if (process.argv.includes("--check-china-stats-broker")) {
+  debugCheckChinaStatsBroker().finally(
+    () => resetBrowserSession("china-stats-broker-check-complete"),
+  ).catch((error) => {
+    console.error(error.message || error);
+    process.exitCode = 1;
+  });
+} else if (process.argv.includes("--serve-china-stats-broker")) {
+  Promise.resolve().then(serveChinaStatsBrokerOnly).catch((error) => {
     console.error(error.message || error);
     process.exitCode = 1;
   });

@@ -131,10 +131,11 @@ test("remote preview verifier fails closed without leaking tokens to malformed o
   assert.equal(requested, false);
 });
 
-test("page access and signer share the same server-side allowlist boundary", async () => {
-  const [accessRoute, signerRoute, runtime, layout, gate] = await Promise.all([
+test("page access and broker routes share the same server-side allowlist boundary", async () => {
+  const [accessRoute, lookupRoute, detailRoute, runtime, layout, gate] = await Promise.all([
     readFile("app/api/china-stats/access/route.ts", "utf8"),
-    readFile("app/api/china-stats/sign/route.ts", "utf8"),
+    readFile("app/api/china-stats/lookup/route.ts", "utf8"),
+    readFile("app/api/china-stats/detail/route.ts", "utf8"),
     readFile("lib/china-stats-preview-access-runtime.ts", "utf8"),
     readFile("app/labs/china-stats/layout.tsx", "utf8"),
     readFile("app/labs/china-stats/ChinaStatsPreviewAccessGate.tsx", "utf8"),
@@ -143,13 +144,15 @@ test("page access and signer share the same server-side allowlist boundary", asy
   assert.match(accessRoute, /getAccountFromRequest/);
   assert.match(accessRoute, /hasChinaStatsPreviewAccess/);
   assert.match(accessRoute, /status: 403/);
-  assert.match(signerRoute, /hasChinaStatsPreviewAccess/);
-  assert.match(signerRoute, /status: 403/);
+  assert.match(lookupRoute, /hasChinaStatsPreviewAccess/);
+  assert.match(lookupRoute, /status: 403/);
+  assert.match(detailRoute, /hasChinaStatsPreviewAccess/);
+  assert.match(detailRoute, /status: 403/);
   assert.match(runtime, /resolveChinaStatsPreviewAccess/);
   assert.match(runtime, /authorization/);
   assert.match(layout, /ChinaStatsPreviewAccessGate/);
   assert.match(layout, /HubAccessGate allowProfileSetup=\{usesRemoteAccessVerification\}/);
   assert.match(layout, /CHINA_STATS_PREVIEW_ACCESS_ORIGIN/);
   assert.match(gate, /\/api\/china-stats\/access/);
-  assert.doesNotMatch(`${accessRoute}${signerRoute}${gate}`, /Kasper|deebeedee/);
+  assert.doesNotMatch(`${accessRoute}${lookupRoute}${detailRoute}${gate}`, /Kasper|deebeedee/);
 });

@@ -1,6 +1,6 @@
 # ECL integration contracts
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-29
 
 This document records responsibilities and invariants, not credentials. Supported variable names live in `.env.example`; real values stay outside version control.
 
@@ -57,16 +57,22 @@ failures, and non-2xx responses fail closed. Player data and the ladder
 snapshot remain in the isolated preview database, and the canonical deployment
 does not expose account records to preview.
 
-`/labs/china-stats/live` is a read-only browser lookup for one exact full Riot
-ID on Ionia (`areaId=1`) or Super Server (`areaId=31`). It uses the dedicated
-authenticated POST signer at `/api/china-stats/sign` and the residential-browser
-flow. The signer accepts only profile, Solo/Duo, Flex, optional recent-stat, and
-match-detail reads with fixed bounds; it does not expose a general provider URL
-signer. The lookup tries the bare name before the full Riot ID and accepts the
-result only after full Riot ID, server, and `openId` verification. A failed
-queue or recent-stat section is shown as unavailable rather than replaced with
-stale data. Match detail is lazy and capped at five unique requests per lookup.
-The preview does not persist provider data, expose signed URLs, `openId`, opaque
+`/labs/china-stats/live` is a read-only lookup for one exact full Riot ID on
+Ionia (`areaId=1`) or Super Server (`areaId=31`). The browser calls the
+authenticated `/api/china-stats/lookup` and `/api/china-stats/detail` POST
+boundaries; it does not receive or call a provider URL. Those routes repeat the
+preview allowlist check and call the opt-in `report-engine` broker with a
+dedicated service secret and an HMAC caller subject. The broker uses the
+authenticated `l.lzyumi.top` token already confined to the worker environment.
+
+Lookup tries the bare name before the full Riot ID and accepts the result only
+after full Riot ID, server, and `openId` verification. It returns a five-minute
+caller-bound opaque capability plus random match handles and an explicit safe
+projection. A failed queue or optional recent-stat section is shown as
+unavailable rather than replaced with stale data. Match detail is lazy, must
+belong to the capability's lookup result, revalidates the searched participant,
+and is capped at five unique handles per lookup. The preview does not persist
+provider data, expose the provider account token, signed URLs, `openId`, opaque
 provider game IDs, or raw payloads, and has no result-write action.
 Client-local history filters must consume only the already normalized in-tab rows and
 must not call the signer or provider. A detail participant may become a profile
@@ -84,16 +90,18 @@ team objectives, and optional unambiguous jungle context may be rendered. The
 projection must not infer lane phase, lane-at-15, gank attribution, build order,
 or any timeline event, and it adds no database save or provider write.
 
-The dedicated signer has a best-effort per-account warm-instance request
-ceiling. A small authenticated preview must also use the deployment platform's
-request controls; a broader public launch requires a durable cross-instance
-rate-limit contract. The legacy `/api/lzyumi-sign` contract remains unchanged
-for existing ECL flows and is not used by this preview.
+The broker has separate per-subject lookup and detail ceilings in addition to
+the five-unique-detail capability limit. These in-memory controls are suitable
+only for the small authenticated preview; a broader public launch requires a
+durable cross-instance rate-limit contract. The legacy `/api/lzyumi-sign`
+contract remains unchanged for existing ECL profile/admin flows and is not used
+by this preview. The withdrawn China Stats-specific
+`/api/china-stats/sign` contract is removed.
 
 Knowing the direct URL is never an access grant. In deployed environments, the
 page calls the authenticated `/api/china-stats/access` boundary and renders the
-preview only for an active, verified allowlisted profile. The signer repeats
-the same server-side profile check and returns `403` for every other account,
+preview only for an active, verified allowlisted profile. The lookup and detail
+routes repeat the same server-side profile check and return `403` for every other account,
 so bypassing the client gate does not grant provider access. Change the
 allowlist only through deployment configuration; never commit real profile IDs.
 
