@@ -18,6 +18,8 @@ test("China Stats lookup and detail routes are authenticated read-only broker bo
     assert.doesNotMatch(source, /prisma|create\(|update\(|delete\(|upsert\(/);
     assert.doesNotMatch(source, /REPORT_ENGINE_LZYUMI_TOKENSTR|lzyumitokenstr|openId|a\.2025lol\.top|l\.lzyumi\.top/i);
   }
+  assert.match(lookup, /maxDuration = 60/);
+  assert.match(detail, /maxDuration = 30/);
   assert.match(lookup, /lookupChinaStatsThroughBroker/);
   assert.match(detail, /loadChinaStatsDetailThroughBroker/);
 });
@@ -33,6 +35,9 @@ test("web broker client keeps its shared secret server-only and returns normaliz
   assert.match(source, /normalizeChinaStatsLiveProfile/);
   assert.match(source, /normalizeChinaStatsLiveHistory/);
   assert.match(source, /normalizeChinaStatsLiveDetail/);
+  assert.match(source, /BROKER_LOOKUP_TIMEOUT_MS = 50_000/);
+  assert.match(source, /BROKER_DETAIL_TIMEOUT_MS = 25_000/);
+  assert.match(source, /AbortSignal\.timeout\(timeoutMs\)/);
   assert.match(source, /url\.protocol !== "https:"/);
   assert.doesNotMatch(source, /NEXT_PUBLIC_/);
   assert.doesNotMatch(source, /a\.2025lol\.top|l\.lzyumi\.top|REPORT_ENGINE_LZYUMI_TOKENSTR|lzyumitokenstr/i);

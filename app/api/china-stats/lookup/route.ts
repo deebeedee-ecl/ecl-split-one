@@ -12,6 +12,7 @@ import { splitRiotId } from "@/lib/riot-id";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const preferredRegion = "icn1";
+export const maxDuration = 60;
 
 const responseHeaders = {
   "Cache-Control": "no-store, max-age=0",

@@ -576,6 +576,8 @@ The endpoint accepts only the dedicated report-engine/job secret, a fixed operat
 
 The China Stats broker is a separate, disabled-by-default read path. It does
 not save snapshots and is not Issue #62 item 6b.
+The web lookup allows up to 50 seconds for an isolated browser cold start
+inside a 60-second route limit; match detail remains capped at 25 seconds.
 
 1. Run `npm test` in `report-engine/`, the focused root China Stats tests,
    TypeScript, targeted lint, and the production build.

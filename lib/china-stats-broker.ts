@@ -16,7 +16,8 @@ import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "./china-stats-ser
 import { riotIdKey, splitRiotId } from "./riot-id.ts";
 
 const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
-const BROKER_TIMEOUT_MS = 25_000;
+const BROKER_LOOKUP_TIMEOUT_MS = 50_000;
+const BROKER_DETAIL_TIMEOUT_MS = 25_000;
 
 type BrokerQueue =
   | { status: "available"; value: unknown }
@@ -144,11 +145,13 @@ async function brokerRequest<T>({
   pathName,
   subject,
   body,
+  timeoutMs,
   fetchImpl = fetch,
 }: {
   pathName: "china-stats/lookup" | "china-stats/detail";
   subject: string;
   body: unknown;
+  timeoutMs: number;
   fetchImpl?: typeof fetch;
 }) {
   const configuration = brokerConfiguration();
@@ -164,7 +167,7 @@ async function brokerRequest<T>({
       },
       body: JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(BROKER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new ChinaStatsBrokerClientError(
@@ -205,6 +208,7 @@ export async function lookupChinaStatsThroughBroker({
     pathName: "china-stats/lookup",
     subject,
     body: { riotId, areaId: serverInfo.areaId },
+    timeoutMs: BROKER_LOOKUP_TIMEOUT_MS,
     fetchImpl,
   });
   const requestedIdentity = splitRiotId(riotId);
@@ -252,6 +256,7 @@ export async function loadChinaStatsDetailThroughBroker({
     pathName: "china-stats/detail",
     subject,
     body: { capability, matchHandle },
+    timeoutMs: BROKER_DETAIL_TIMEOUT_MS,
     fetchImpl,
   });
   const championNames = await loadChampionNames();

@@ -10,6 +10,7 @@ import { hasChinaStatsPreviewAccess } from "@/lib/china-stats-preview-access-run
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const preferredRegion = "icn1";
+export const maxDuration = 30;
 
 const responseHeaders = {
   "Cache-Control": "no-store, max-age=0",
