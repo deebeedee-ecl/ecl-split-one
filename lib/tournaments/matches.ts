@@ -15,6 +15,8 @@ export type TournamentRecoveryApproval = {
   allowCrossTeamProfileIds: string[];
   allowRepeatAppearanceProfileIds: string[];
   allowIdentityDriftProfileIds: string[];
+  allowMissingProviderKeyProfileIds: string[];
+  allowExistingRankedCollision: boolean;
 };
 type TournamentRecoveryOptions = { recoveryApproval?: TournamentRecoveryApproval };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -291,7 +293,7 @@ export async function reviewTournamentReport(db:PrismaClient,reportId:string,dec
       const legacy=await tx.inhouseReportJob.findFirst({where:{status:{notIn:['CANCELLED','FAILED','DESKTOP_CANCELLED','DESKTOP_EXPIRED','DESKTOP_REJECTED']},OR:variants.flatMap(id=>[{rawMatchData:{path:['gameId'],equals:id}},{rawMatchData:{path:['raw','gameId'],equals:id}},{rawMatchData:{path:['recentMatch','gameId'],equals:id}},{rawMatchData:{path:['raw','recentMatch','gameId'],equals:id}}])},select:{id:true}});
       const legacyGame=await tx.matchGame.findFirst({where:{OR:variants.flatMap(id=>[{ocrRawJson:{path:['gameId'],equals:id}},{ocrRawJson:{path:['raw','gameId'],equals:id}},{ocrRawJson:{path:['recentMatch','gameId'],equals:id}},{ocrRawJson:{path:['raw','recentMatch','gameId'],equals:id}}])},select:{id:true}});
       const legacySession=await tx.inhouseSession.findFirst({where:{lzyumiGameId:externalGameId},select:{id:true}});
-      if(legacy||legacyGame||legacySession)throw new TournamentError("This League game is already in an inhouse/legacy report. Resolve that assignment first.",409);
+      if((legacy||legacyGame||legacySession)&&!recoveryApproval?.allowExistingRankedCollision)throw new TournamentError("This League game is already in an inhouse/legacy report. Resolve that assignment first.",409);
       const duplicate=report.leagueGameId
         ? await tx.tournamentReport.findFirst({where:{platform:report.platform,leagueGameId:report.leagueGameId,status:'APPROVED',...(report.replacesId?{id:{not:report.replacesId}}:{})},select:{id:true}})
         : await tx.tournamentReport.findFirst({where:{status:'APPROVED',raw:{path:['providerGameId'],equals:providerId!},...(report.replacesId?{id:{not:report.replacesId}}:{})},select:{id:true}});
