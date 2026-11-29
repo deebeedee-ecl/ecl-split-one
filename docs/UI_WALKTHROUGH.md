@@ -153,6 +153,12 @@ only detail-confirmed `CUSTOM_GAME` candidates with sanitized participant rows
 and the private provider game ID. It has no submit, approve, publish, ranked,
 LP, or tournament write action.
 
+For isolated pre-production verification, Vercel preview deployments also
+expose the same read-only client at `/preview/game-finder`. That route requires
+`VERCEL_ENV=preview`, is marked `noindex`, and remains behind Vercel Deployment
+Protection; production builds return 404. It does not bypass `/admin`, expose
+an admin API, or add a write action.
+
 ### China Stats preview
 
 The bounded product objective, first-demo Definition of Done, stop rule, and

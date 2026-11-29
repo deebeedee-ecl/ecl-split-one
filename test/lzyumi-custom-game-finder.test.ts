@@ -104,20 +104,26 @@ test("admin finder stays on the signed read-only provider flow", async () => {
   assert.doesNotMatch(source, /\/api\/admin|report-match|publishSemifinals/);
 });
 
-test("custom-game finder is exposed only through the protected admin surface", async () => {
-  const [adminPage, legacyPage, hubShell, hubScaffold, middlewareSource] = await Promise.all([
+test("custom-game finder keeps production admin protection and a preview-only verification surface", async () => {
+  const [adminPage, previewPage, legacyPage, hubShell, hubScaffold, middlewareSource] = await Promise.all([
     readFile("app/(public)/admin/game-finder/page.tsx", "utf8"),
+    readFile("app/(public)/preview/game-finder/page.tsx", "utf8"),
     readFile("app/(hub)/hub/search-engine/page.tsx", "utf8"),
     readFile("app/(hub)/hub/_components/HubShell.tsx", "utf8"),
     readFile("app/(hub)/hub/_components/HubScaffold.tsx", "utf8"),
     readFile("middleware.ts", "utf8"),
   ]);
 
-  assert.match(adminPage, /CustomGameFinderClient/);
+  assert.match(adminPage, /GameFinderPageContent/);
+  assert.match(previewPage, /process\.env\.VERCEL_ENV !== "preview"/);
+  assert.match(previewPage, /notFound\(\)/);
+  assert.match(previewPage, /GameFinderPageContent/);
+  assert.match(previewPage, /index:\s*false/);
   assert.match(legacyPage, /redirect\("\/admin\/game-finder"\)/);
   assert.doesNotMatch(hubShell, /Game Finder|\/hub\/search-engine/);
   assert.doesNotMatch(hubScaffold, /Search Engine|\/hub\/search-engine/);
   assert.match(middlewareSource, /"\/admin\/:path\*"/);
+  assert.doesNotMatch(middlewareSource, /preview\/game-finder/);
 });
 
 test("admin game finder redirects an unauthenticated request to admin login", () => {
