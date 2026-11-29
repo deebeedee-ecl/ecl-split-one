@@ -1683,15 +1683,19 @@ async function fetchChinaStatsRecent(openId, areaId) {
   );
 }
 
-async function chinaStatsBrokerLookupProvider({ riotId: requestedRiotId, areaId }) {
+function chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId, openId = null) {
   const { name, tag } = parseRiotId(requestedRiotId);
-  const requestedPlayer = {
+  return {
     displayName: name,
     riotName: name,
     riotTag: tag,
     chinaServerId: areaId,
-    openId: null,
+    openId,
   };
+}
+
+async function chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId }) {
+  const requestedPlayer = chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId);
   const profileSource = await fetchRecentGamesForPlayerViaLzyumi(requestedPlayer, {
     filters: [1],
     allCount: 20,
@@ -1718,32 +1722,73 @@ async function chinaStatsBrokerLookupProvider({ riotId: requestedRiotId, areaId 
     });
   }
 
+  return {
+    resolvedRiotId: clean(profileSource.profile.battleInfo?.nameInfoNew),
+    areaId,
+    openId: profileSource.openId,
+    profile: profileSource.profile,
+  };
+}
+
+async function chinaStatsBrokerTimedProviderRead(operation) {
+  const startedAt = performance.now();
+  try {
+    const value = await operation();
+    return {
+      durationMs: Math.max(0, performance.now() - startedAt),
+      outcome: { status: "fulfilled", value },
+    };
+  } catch (reason) {
+    return {
+      durationMs: Math.max(0, performance.now() - startedAt),
+      outcome: { status: "rejected", reason },
+    };
+  }
+}
+
+async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, openId, profile }) {
+  const verifiedPlayer = chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId, openId);
+  if (!sourceMatchesExpectedIdentity({
+    player: verifiedPlayer,
+    profile,
+    openId,
+    areaId,
+    resolvedRiotIdMatches,
+  })) {
+    throw new ChinaStatsBrokerError("The provider resolved a different China Stats identity.", {
+      status: 409,
+      code: "identity_mismatch",
+    });
+  }
+
   const fetchQueue = async (filter) => {
     const source = await fetchRecentGamesForPlayerViaLzyumi(verifiedPlayer, {
       filters: [filter],
       allCount: 20,
       strictIdentity: true,
       allowEmptyGames: true,
-      verifiedProfile: profileSource.profile,
+      verifiedProfile: profile,
       lookupByOpenIdOnly: true,
     });
     if (!source) throw new LzyumiResponseError("Lzyumi queue history could not be verified.", null, { reason: "identity-mismatch" });
     return { code: 1, data: source.games };
   };
-  const [solo, flex, recent] = await Promise.allSettled([
-    fetchQueue(2),
-    fetchQueue(3),
-    fetchChinaStatsRecent(profileSource.openId, areaId),
+  const [soloTimed, flexTimed, recentTimed] = await Promise.all([
+    chinaStatsBrokerTimedProviderRead(() => fetchQueue(2)),
+    chinaStatsBrokerTimedProviderRead(() => fetchQueue(3)),
+    chinaStatsBrokerTimedProviderRead(() => fetchChinaStatsRecent(openId, areaId)),
   ]);
+  const solo = soloTimed.outcome;
+  const flex = flexTimed.outcome;
+  const recent = recentTimed.outcome;
   const queueOutcome = (outcome) => outcome.status === "fulfilled"
     ? { status: "available", value: outcome.value }
     : { status: "unavailable" };
 
   return {
-    resolvedRiotId: clean(profileSource.profile.battleInfo?.nameInfoNew),
+    resolvedRiotId: clean(profile.battleInfo?.nameInfoNew),
     areaId,
-    openId: profileSource.openId,
-    profile: profileSource.profile,
+    openId,
     recent: recent.status === "fulfilled"
       ? { status: "available", value: recent.value }
       : { status: "unavailable" },
@@ -1751,7 +1796,23 @@ async function chinaStatsBrokerLookupProvider({ riotId: requestedRiotId, areaId 
       SOLO_DUO: queueOutcome(solo),
       FLEX: queueOutcome(flex),
     },
+    timings: {
+      soloMs: soloTimed.durationMs,
+      flexMs: flexTimed.durationMs,
+      recentMs: recentTimed.durationMs,
+    },
   };
+}
+
+async function chinaStatsBrokerLookupProvider(input) {
+  const profile = await chinaStatsBrokerLookupProfile(input);
+  const history = await chinaStatsBrokerLoadHistory({
+    riotId: profile.resolvedRiotId,
+    areaId: profile.areaId,
+    openId: profile.openId,
+    profile: profile.profile,
+  });
+  return { ...profile, ...history, profile: profile.profile };
 }
 
 async function chinaStatsBrokerFetchDetail({ riotId: requestedRiotId, areaId, openId, gameId }) {
@@ -1781,6 +1842,8 @@ function startChinaStatsBrokerIfEnabled() {
     port: CHINA_STATS_BROKER_PORT,
     secret: CHINA_STATS_BROKER_SECRET,
     lookupPlayer: chinaStatsBrokerLookupProvider,
+    lookupProfile: chinaStatsBrokerLookupProfile,
+    loadHistory: chinaStatsBrokerLoadHistory,
     fetchDetail: chinaStatsBrokerFetchDetail,
     capabilityTtlMs: CHINA_STATS_BROKER_TTL_MS,
     maxUniqueDetails: 5,

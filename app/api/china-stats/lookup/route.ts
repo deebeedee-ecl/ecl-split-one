@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import {
   ChinaStatsBrokerClientError,
+  chinaStatsBrokerServerTiming,
   chinaStatsBrokerSubject,
-  lookupChinaStatsThroughBroker,
+  lookupChinaStatsProfileThroughBroker,
 } from "@/lib/china-stats-broker";
 import { hasChinaStatsPreviewAccess } from "@/lib/china-stats-preview-access-runtime";
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "@/lib/china-stats-servers";
@@ -26,6 +27,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   const account = await getAccountFromRequest(request);
   const developmentBypass = process.env.NODE_ENV === "development";
   if (!account && !developmentBypass) {
@@ -56,12 +58,19 @@ export async function POST(request: Request) {
     }
     const callerKey = account?.id
       ?? `development:${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"}`;
-    const result = await lookupChinaStatsThroughBroker({
+    const result = await lookupChinaStatsProfileThroughBroker({
       riotId: `${parsed.riotName}#${parsed.riotTag}`,
       server,
       subject: chinaStatsBrokerSubject(callerKey),
     });
-    return NextResponse.json(result, { headers: responseHeaders });
+    const upstreamTiming = chinaStatsBrokerServerTiming(result);
+    const webTiming = `web_total;dur=${Math.max(0, performance.now() - startedAt).toFixed(1)}`;
+    return NextResponse.json(result, {
+      headers: {
+        ...responseHeaders,
+        "Server-Timing": [upstreamTiming, webTiming].filter(Boolean).join(", "),
+      },
+    });
   } catch (error) {
     const known = error instanceof ChinaStatsBrokerClientError;
     const status = known ? error.status : 503;

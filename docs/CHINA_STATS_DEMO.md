@@ -1,8 +1,8 @@
 # China Stats demo brief
 
-Last reviewed: 2026-11-28
+Last reviewed: 2026-11-29
 
-Status: active, allowlisted product demo; authenticated lookup-broker rollout pending
+Status: active, allowlisted product demo; authenticated read-only broker live
 
 ## Product decision
 
@@ -63,10 +63,10 @@ or production demo:
   history.
 - A match row can lazily load a complete 5v5 scoreboard, with a maximum of five
   unique detail requests per lookup.
-- The last deployed player lookup used the residential-browser signed request
-  path. The approved replacement is an opt-in ECL-owned read-only broker in
-  `report-engine`; it was locally verified on 2026-11-29 but has not been
-  deployed or configured.
+- Player lookup uses the opt-in ECL-owned read-only broker in `report-engine`.
+  The authenticated production flow was verified on 2026-11-29 without
+  exposing the provider account token or restoring the withdrawn anonymous
+  endpoint.
 - Ladder snapshots are collected from an official logged-in League/WeGame
   boundary, sanitized locally, revalidated by ECL, and stored as one coherent
   snapshot per server.

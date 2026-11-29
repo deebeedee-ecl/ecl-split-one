@@ -32,6 +32,7 @@ import {
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "@/lib/china-stats-servers";
 
 type QueueState =
+  | { status: "loading" }
   | { status: "available"; matches: ChinaStatsLiveMatch[] }
   | { status: "unavailable"; message: string };
 
@@ -39,11 +40,16 @@ type LiveSnapshot = {
   profile: ChinaStatsLiveProfile;
   queues: Record<ChinaStatsLiveQueue, QueueState>;
   target: ChinaStatsLookupTarget;
+  historyStatus: "loading" | "ready";
 };
 
-type BrokerLookupResponse = {
+type BrokerProfileResponse = {
   capability: string;
   expiresAt: string;
+  profile: ChinaStatsLiveProfile;
+};
+
+type BrokerHistoryResponse = {
   profile: ChinaStatsLiveProfile;
   queues: Record<ChinaStatsLiveQueue, QueueState>;
 };
@@ -62,6 +68,7 @@ type LookupError = {
   message: string;
   target: ChinaStatsLookupTarget;
   retryable: boolean;
+  scope: "profile" | "history";
 };
 
 type LoadingStage = "finding-player" | "loading-ranked-data";
@@ -109,6 +116,9 @@ function selectQueueState(
   if (available.length > 0) {
     return { status: "available", matches: available.flatMap((state) => state.matches) };
   }
+  if ((Object.values(queues) as QueueState[]).some((state) => state.status === "loading")) {
+    return { status: "loading" };
+  }
   return {
     status: "unavailable",
     message: "Solo / Duo and Flex history are currently unavailable.",
@@ -145,6 +155,7 @@ export function ChinaStatsLiveLookupClient({
         message: "Enter the exact full Riot ID, including #tag.",
         target: { riotId: targetRiotId, server: targetServer },
         retryable: false,
+        scope: "profile",
       });
       return;
     }
@@ -170,11 +181,11 @@ export function ChinaStatsLiveLookupClient({
     }
 
     try {
-      const result = await authenticatedPost<BrokerLookupResponse>("/api/china-stats/lookup", {
+      const result = await authenticatedPost<BrokerProfileResponse>("/api/china-stats/lookup", {
         riotId: target.riotId,
         server: target.server,
       });
-      if (!result.capability || !result.profile || !result.queues) {
+      if (!result.capability || !result.profile) {
         throw new Error("Some player data was incomplete. Try again shortly.");
       }
       lookupCapability.current = result.capability;
@@ -185,10 +196,40 @@ export function ChinaStatsLiveLookupClient({
       setSnapshot({
         profile: result.profile,
         target,
-        queues: result.queues,
+        historyStatus: "loading",
+        queues: {
+          SOLO_DUO: { status: "loading" },
+          FLEX: { status: "loading" },
+        },
       });
+      try {
+        const history = await authenticatedPost<BrokerHistoryResponse>("/api/china-stats/history", {
+          capability: result.capability,
+        });
+        if (!history.profile || !history.queues) {
+          throw new Error("Some ranked history was incomplete. Try again shortly.");
+        }
+        setSnapshot({
+          profile: history.profile,
+          target,
+          historyStatus: "ready",
+          queues: history.queues,
+        });
+      } catch (caught) {
+        setSnapshot((current) => current && shouldRetainChinaStatsResult(current.target, target)
+          ? {
+              ...current,
+              historyStatus: "ready",
+              queues: {
+                SOLO_DUO: { status: "unavailable", message: "Solo / Duo history is temporarily unavailable." },
+                FLEX: { status: "unavailable", message: "Flex history is temporarily unavailable." },
+              },
+            }
+          : current);
+        setError({ message: failureMessage(caught), target, retryable: true, scope: "history" });
+      }
     } catch (caught) {
-      setError({ message: failureMessage(caught), target, retryable: true });
+      setError({ message: failureMessage(caught), target, retryable: true, scope: "profile" });
     } finally {
       lookupInFlight.current = false;
       setLoading(false);
@@ -297,15 +338,17 @@ export function ChinaStatsLiveLookupClient({
       {loading && snapshot ? (
         <LookupStatusNotice
           icon={<Loader2 size={18} className="animate-spin" />}
-          title="Refreshing this player"
-          message={`${loadingMessage} The last complete result stays visible until the refresh finishes.`}
+          title={loadingStage === "finding-player" ? "Refreshing this player" : "Profile and rank ready"}
+          message={loadingMessage}
           tone="loading"
         />
       ) : null}
       {error ? (
         <LookupStatusNotice
           icon={<AlertTriangle size={18} />}
-          title={snapshot ? "Refresh unsuccessful" : "Player lookup unsuccessful"}
+          title={error.scope === "history"
+            ? "Profile loaded, but history is unavailable"
+            : snapshot ? "Refresh unsuccessful" : "Player lookup unsuccessful"}
           message={error.message}
           tone="error"
           action={error.retryable ? (
@@ -417,7 +460,7 @@ function LiveResult({
       ? selectedQueueState.matches.length
       : 0;
   const unavailableSections = [
-    profile.recentStatus === "unavailable" ? "recent performance" : null,
+    snapshot.historyStatus === "ready" && profile.recentStatus === "unavailable" ? "recent performance" : null,
     snapshot.queues.SOLO_DUO.status === "unavailable" ? "Solo / Duo history" : null,
     snapshot.queues.FLEX.status === "unavailable" ? "Flex history" : null,
   ].filter((value): value is string => value !== null);
@@ -425,7 +468,7 @@ function LiveResult({
   return <div className="space-y-4">
     {unavailableSections.length > 0 ? <section role="status" className="flex flex-col gap-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><AlertTriangle size={18} className="mt-0.5 shrink-0" /><div><p className="text-sm font-black">Some player data is unavailable</p><p className="mt-1 text-xs font-semibold leading-5 text-amber-100/75">Available sections are still complete. Retry to load {unavailableSections.join(", ")}.</p></div></div><button type="button" onClick={retryLookup} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-amber-100/25 px-4 text-xs font-black transition hover:bg-amber-100/10"><RefreshCw size={15} /> Retry player data</button></section> : null}
     <section className="rounded-3xl border border-emerald-300/15 bg-[#0d131d] p-5 sm:p-6"><div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between"><div><p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.13em] text-emerald-300"><ShieldCheck size={14} /> Player found</p><h2 className="mt-2 text-3xl font-black tracking-[-0.04em] text-white sm:text-4xl">{profile.riotId}</h2><p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[#7f8ea3]"><Server size={14} />{profile.serverName}{profile.level !== null ? ` · Level ${profile.level}` : ""}</p></div><div className="rounded-xl border border-white/[0.08] bg-black/20 px-4 py-3 text-xs font-bold text-[#8290a4]"><span className="block text-[10px] font-black uppercase tracking-[0.1em] text-[#36d7ff]">Last updated</span><span className="mt-1 block">{chinaDateTime(profile.fetchedAt)}</span></div></div></section>
-    <section className="grid gap-4 lg:grid-cols-3"><LiveRankCard label="Solo / Duo" rank={profile.ranks.solo} /><LiveRankCard label="Flex" rank={profile.ranks.flex} />{profile.recent ? <div className="rounded-2xl border border-white/[0.08] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><div className="mt-4 flex items-end justify-between"><div><p className="text-3xl font-black text-white">{profile.recent.kda?.toFixed(2) ?? "—"}</p><p className="mt-1 text-xs font-bold text-[#718096]">Summary KDA</p></div><div className="text-right text-xs font-bold text-[#8290a4]">{profile.recent.games ?? "—"} games in summary<br /><span className="text-emerald-300">{profile.recent.wins ?? "—"} wins in summary</span></div></div><div className="mt-4 flex gap-2">{profile.recent.champions.slice(0, 3).map((champion) => <div key={champion.championId} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-white/[0.035] p-2"><Image src={`/lol/champions/${champion.championId}.png`} alt={champion.champion} width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /><span className="min-w-0"><span className="block truncate text-[11px] font-black text-white">{champion.champion}</span><span className="text-[10px] font-bold text-[#718096]">{champion.games} summary games</span></span></div>)}</div><p className="mt-3 text-[11px] font-semibold leading-4 text-[#64748b]">This optional summary may cover a different sample from the loaded match history.</p></div> : <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><p className="mt-4 text-sm font-black text-white">Recent stats unavailable</p><p className="mt-2 text-xs font-semibold leading-5 text-[#718096]">Rank and match history are still available for this player.</p></div>}</section>
+    <section className="grid gap-4 lg:grid-cols-3"><LiveRankCard label="Solo / Duo" rank={profile.ranks.solo} /><LiveRankCard label="Flex" rank={profile.ranks.flex} />{snapshot.historyStatus === "loading" ? <div role="status" className="rounded-2xl border border-cyan-300/15 bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><p className="mt-4 flex items-center gap-2 text-sm font-black text-cyan-100"><Loader2 size={16} className="animate-spin" /> Loading recent performance</p><p className="mt-2 text-xs font-semibold leading-5 text-[#718096]">Rank is ready. Match history and optional recent stats are loading separately.</p></div> : profile.recent ? <div className="rounded-2xl border border-white/[0.08] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><div className="mt-4 flex items-end justify-between"><div><p className="text-3xl font-black text-white">{profile.recent.kda?.toFixed(2) ?? "—"}</p><p className="mt-1 text-xs font-bold text-[#718096]">Summary KDA</p></div><div className="text-right text-xs font-bold text-[#8290a4]">{profile.recent.games ?? "—"} games in summary<br /><span className="text-emerald-300">{profile.recent.wins ?? "—"} wins in summary</span></div></div><div className="mt-4 flex gap-2">{profile.recent.champions.slice(0, 3).map((champion) => <div key={champion.championId} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-white/[0.035] p-2"><Image src={`/lol/champions/${champion.championId}.png`} alt={champion.champion} width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /><span className="min-w-0"><span className="block truncate text-[11px] font-black text-white">{champion.champion}</span><span className="text-[10px] font-bold text-[#718096]">{champion.games} summary games</span></span></div>)}</div><p className="mt-3 text-[11px] font-semibold leading-4 text-[#64748b]">This optional summary may cover a different sample from the loaded match history.</p></div> : <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><p className="mt-4 text-sm font-black text-white">Recent stats unavailable</p><p className="mt-2 text-xs font-semibold leading-5 text-[#718096]">Rank and match history are still available for this player.</p></div>}</section>
     <div role="tablist" aria-label="Player data views" className="grid grid-cols-2 gap-1 rounded-2xl border border-white/[0.08] bg-[#080d14] p-1">
       {([
         ["history", "Match history"],
@@ -608,7 +651,12 @@ function LiveMatchHistory({
     </div>
 
     {visibleQueue?.status === "available" && filteredMatches.length > 0 ? <LiveQueueOverview matches={filteredMatches} /> : null}
-    {visibleQueue?.status === "unavailable" ? (
+    {visibleQueue?.status === "loading" ? (
+      <div role="status" className="m-5 flex items-center gap-3 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.05] p-4 text-cyan-100">
+        <Loader2 size={17} className="animate-spin" />
+        <p className="text-sm font-bold">Rank is ready. Loading Solo / Duo and Flex history…</p>
+      </div>
+    ) : visibleQueue?.status === "unavailable" ? (
       <div role="status" className="m-5 flex flex-col gap-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-start gap-2 text-sm font-bold"><AlertTriangle size={17} className="mt-0.5 shrink-0" />{visibleQueue.message}</p>
         <button type="button" onClick={retryLookup} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-amber-100/25 px-3 text-xs font-black"><RefreshCw size={14} /> Retry</button>
@@ -655,7 +703,7 @@ function LiveMatchups({
       <p className="max-w-lg text-xs font-semibold leading-5 text-[#718096]">Final scoreboard data only. A comparison appears only when the detail contains one unambiguous opponent on the same normalized role. No lane phase, gank attribution, or timeline inference.</p>
     </div>
 
-    {matches.length === 0 ? <div role="status" className="p-10 text-center"><Swords size={24} className="mx-auto text-[#64748b]" /><p className="mt-3 text-sm font-black text-white">No ranked matches available for Matchups</p><p className="mt-1 text-xs font-semibold text-[#718096]">A successfully loaded Solo / Duo or Flex row is required before a final-state comparison can be requested.</p></div> : <div className="divide-y divide-white/[0.06]">
+    {snapshot.historyStatus === "loading" ? <div role="status" className="p-10 text-center"><Loader2 size={24} className="mx-auto animate-spin text-cyan-200" /><p className="mt-3 text-sm font-black text-white">Loading ranked matches</p><p className="mt-1 text-xs font-semibold text-[#718096]">Rank is already visible while Matchups waits for the same bounded history rows.</p></div> : matches.length === 0 ? <div role="status" className="p-10 text-center"><Swords size={24} className="mx-auto text-[#64748b]" /><p className="mt-3 text-sm font-black text-white">No ranked matches available for Matchups</p><p className="mt-1 text-xs font-semibold text-[#718096]">A successfully loaded Solo / Duo or Flex row is required before a final-state comparison can be requested.</p></div> : <div className="divide-y divide-white/[0.06]">
       {matches.map((match) => <LiveMatchupRow
         key={`${match.queue}-${match.matchHandle}`}
         match={match}

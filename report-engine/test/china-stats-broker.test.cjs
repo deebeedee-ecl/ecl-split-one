@@ -1,14 +1,21 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const http = require("node:http");
 const test = require("node:test");
 const {
   ChinaStatsBrokerError,
   SEARCHED_PLAYER_MARKER,
   createChinaStatsBroker,
+  getBrokerTiming,
+  parseHistoryInput,
   parseLookupInput,
   secretMatches,
 } = require("../china-stats-broker.cjs");
+const {
+  createChinaStatsBrokerRequestHandler,
+  serverTimingHeader,
+} = require("../china-stats-broker-server.cjs");
 
 const SECRET = "synthetic-broker-secret";
 const AUTHORIZATION = `Bearer ${SECRET}`;
@@ -106,6 +113,18 @@ function createFixture(overrides = {}) {
   const broker = createChinaStatsBroker({
     secret: SECRET,
     lookupPlayer: async () => providerLookup(),
+    lookupProfile: async () => providerLookup(),
+    loadHistory: async ({ riotId, areaId, openId }) => {
+      const result = providerLookup({ riotId, areaId, openId });
+      return {
+        resolvedRiotId: result.resolvedRiotId,
+        areaId: result.areaId,
+        openId: result.openId,
+        recent: result.recent,
+        queues: result.queues,
+        timings: { soloMs: 12, flexMs: 8, recentMs: 4 },
+      };
+    },
     fetchDetail: async (input) => {
       detailCalls.push(input);
       return providerDetail();
@@ -130,6 +149,211 @@ test("broker accepts only full Riot IDs and supported China servers", () => {
   assert.throws(() => parseLookupInput({ riotId: "Synthetic Player#LAB", areaId: 14 }), /Ionia or Super Server/);
   assert.equal(secretMatches(SECRET, AUTHORIZATION), true);
   assert.equal(secretMatches(SECRET, "Bearer wrong"), false);
+  assert.deepEqual(parseHistoryInput({ capability: Buffer.alloc(32, 1).toString("base64url") }), {
+    capability: Buffer.alloc(32, 1).toString("base64url"),
+  });
+});
+
+test("progressive profile returns before history and preserves the bounded capability contract", async () => {
+  let profileCalls = 0;
+  let historyCalls = 0;
+  const { broker } = createFixture({
+    lookupProfile: async () => {
+      profileCalls += 1;
+      return providerLookup();
+    },
+    loadHistory: async ({ riotId, areaId, openId }) => {
+      historyCalls += 1;
+      const result = providerLookup({ riotId, areaId, openId });
+      return {
+        resolvedRiotId: result.resolvedRiotId,
+        areaId: result.areaId,
+        openId: result.openId,
+        recent: result.recent,
+        queues: result.queues,
+        timings: { soloMs: 12, flexMs: 8, recentMs: 4 },
+      };
+    },
+  });
+  const profile = await broker.profile({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { riotId: "Synthetic Player#LAB", areaId: 1 },
+  });
+  assert.equal(profileCalls, 1);
+  assert.equal(historyCalls, 0);
+  assert.equal(profile.resolvedRiotId, "Synthetic Player#LAB");
+  assert.equal("queues" in profile, false);
+  assert.equal("recent" in profile, false);
+  assert.doesNotMatch(JSON.stringify(profile), /private-open-id|private-game-|openId/i);
+
+  const history = await broker.history({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { capability: profile.capability },
+  });
+  assert.equal(historyCalls, 1);
+  assert.equal(history.queues.SOLO_DUO.status, "available");
+  assert.equal(history.queues.SOLO_DUO.value.data.length, 6);
+  assert.notEqual(history.queues.SOLO_DUO.value.data[0].gameId, "private-game-1");
+  assert.doesNotMatch(JSON.stringify(history), /private-open-id|private-game-|openId/i);
+  assert.deepEqual(getBrokerTiming(history).map((entry) => entry.name), [
+    "solo_provider",
+    "flex_provider",
+    "recent_provider",
+    "history_cache",
+    "broker_total",
+  ]);
+  const serverTiming = serverTimingHeader(getBrokerTiming(history));
+  assert.match(serverTiming, /solo_provider;dur=/);
+  assert.match(serverTiming, /history_cache;desc="miss"/);
+  assert.doesNotMatch(serverTiming, /Synthetic|private|openId|game/i);
+});
+
+test("progressive HTTP routes keep authorization, projection, and sanitized timing boundaries", async (t) => {
+  const handler = createChinaStatsBrokerRequestHandler({
+    secret: SECRET,
+    lookupProfile: async () => providerLookup(),
+    loadHistory: async ({ riotId, areaId, openId }) => {
+      const result = providerLookup({ riotId, areaId, openId });
+      return {
+        resolvedRiotId: riotId,
+        areaId,
+        openId,
+        recent: result.recent,
+        queues: result.queues,
+        timings: { soloMs: 12, flexMs: 8, recentMs: 4 },
+      };
+    },
+    fetchDetail: async () => providerDetail(),
+    randomToken: deterministicTokens(),
+  });
+  const server = http.createServer(handler);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const port = server.address().port;
+  const post = (path, body) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: AUTHORIZATION,
+      "Content-Type": "application/json",
+      "X-ECL-Subject": SUBJECT,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const profileResponse = await post("/china-stats/profile", { riotId: "Synthetic Player#LAB", areaId: 1 });
+  assert.equal(profileResponse.status, 200);
+  assert.match(profileResponse.headers.get("server-timing"), /profile_phase;dur=/);
+  const profile = await profileResponse.json();
+  assert.doesNotMatch(JSON.stringify(profile), /private-open-id|private-game-|openId/i);
+
+  const historyResponse = await post("/china-stats/history", { capability: profile.capability });
+  assert.equal(historyResponse.status, 200);
+  assert.match(historyResponse.headers.get("server-timing"), /solo_provider;dur=/);
+  const history = await historyResponse.json();
+  assert.doesNotMatch(JSON.stringify(history), /private-open-id|private-game-|openId/i);
+});
+
+test("progressive lookup cache is short-lived and issues fresh caller-bound capabilities", async () => {
+  let currentTime = 1_000;
+  let profileCalls = 0;
+  let historyCalls = 0;
+  const { broker } = createFixture({
+    now: () => currentTime,
+    lookupCacheTtlMs: 100,
+    lookupProfile: async () => {
+      profileCalls += 1;
+      return providerLookup();
+    },
+    loadHistory: async ({ riotId, areaId, openId }) => {
+      historyCalls += 1;
+      const result = providerLookup({ riotId, areaId, openId });
+      return { ...result, profile: undefined };
+    },
+  });
+  const first = await broker.profile({ authorization: AUTHORIZATION, subject: SUBJECT, body: { riotId: "Synthetic Player#LAB", areaId: 1 } });
+  const second = await broker.profile({ authorization: AUTHORIZATION, subject: SUBJECT, body: { riotId: "Synthetic Player#LAB", areaId: 1 } });
+  assert.equal(profileCalls, 1);
+  assert.notEqual(first.capability, second.capability);
+  assert.equal(getBrokerTiming(second).find((entry) => entry.name === "profile_cache")?.description, "hit");
+
+  const firstHistory = await broker.history({ authorization: AUTHORIZATION, subject: SUBJECT, body: { capability: first.capability } });
+  const secondHistory = await broker.history({ authorization: AUTHORIZATION, subject: SUBJECT, body: { capability: second.capability } });
+  assert.equal(historyCalls, 1);
+  assert.notEqual(firstHistory.queues.SOLO_DUO.value.data[0].gameId, secondHistory.queues.SOLO_DUO.value.data[0].gameId);
+  assert.equal(getBrokerTiming(secondHistory).some((entry) => entry.name.endsWith("_provider")), false);
+  assert.equal(getBrokerTiming(secondHistory).find((entry) => entry.name === "history_cache")?.description, "hit");
+  await assert.rejects(
+    broker.history({ authorization: AUTHORIZATION, subject: "account:other", body: { capability: first.capability } }),
+    (error) => error instanceof ChinaStatsBrokerError && error.code === "capability_subject_mismatch",
+  );
+
+  currentTime = 1_101;
+  await broker.profile({ authorization: AUTHORIZATION, subject: SUBJECT, body: { riotId: "Synthetic Player#LAB", areaId: 1 } });
+  assert.equal(profileCalls, 2);
+});
+
+test("progressive profile cache evicts entries at its configured bound", async () => {
+  let profileCalls = 0;
+  const { broker } = createFixture({
+    lookupCacheMaxEntries: 1,
+    lookupProfile: async ({ riotId, areaId }) => {
+      profileCalls += 1;
+      return providerLookup({ riotId, areaId, openId: `private-open-id-${riotId}` });
+    },
+  });
+
+  for (const riotId of ["First Player#LAB", "Second Player#LAB", "First Player#LAB"]) {
+    await broker.profile({ authorization: AUTHORIZATION, subject: SUBJECT, body: { riotId, areaId: 1 } });
+  }
+  assert.equal(profileCalls, 3);
+});
+
+test("progressive cache never retains an identity-mismatched provider response", async () => {
+  let profileCalls = 0;
+  let historyCalls = 0;
+  const { broker } = createFixture({
+    lookupProfile: async () => {
+      profileCalls += 1;
+      return providerLookup({ riotId: profileCalls === 1 ? "Other#LAB" : "Synthetic Player#LAB" });
+    },
+    loadHistory: async ({ riotId, areaId, openId }) => {
+      historyCalls += 1;
+      const result = providerLookup({
+        riotId,
+        areaId,
+        openId: historyCalls === 1 ? "different-open-id" : openId,
+      });
+      return { ...result, profile: undefined };
+    },
+  });
+
+  await assert.rejects(
+    broker.profile({ authorization: AUTHORIZATION, subject: SUBJECT, body: { riotId: "Synthetic Player#LAB", areaId: 1 } }),
+    (error) => error instanceof ChinaStatsBrokerError && error.code === "identity_not_found",
+  );
+  const firstProfile = await broker.profile({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { riotId: "Synthetic Player#LAB", areaId: 1 },
+  });
+  assert.equal(profileCalls, 2);
+
+  await assert.rejects(
+    broker.history({ authorization: AUTHORIZATION, subject: SUBJECT, body: { capability: firstProfile.capability } }),
+    (error) => error instanceof ChinaStatsBrokerError && error.code === "identity_mismatch",
+  );
+  const secondProfile = await broker.profile({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { riotId: "Synthetic Player#LAB", areaId: 1 },
+  });
+  await broker.history({ authorization: AUTHORIZATION, subject: SUBJECT, body: { capability: secondProfile.capability } });
+  assert.equal(historyCalls, 2);
 });
 
 test("lookup verifies identity and returns only an opaque bounded projection", async () => {
