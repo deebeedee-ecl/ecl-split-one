@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildLzyumiEndpointUrl,
   fetchLzyumiBrowserResponse,
+  lzyumiBrowserErrorMessage,
   LzyumiBrowserContractError,
   validateLzyumiDetailResponse,
   validateLzyumiHistoryResponse,
@@ -93,6 +94,29 @@ test("rejects an HTTP error before response-shape validation", async () => {
       error.kind === "http-error" &&
       error.httpStatus === 503,
   );
+});
+
+test("maps provider failures to operator-safe lookup messages", () => {
+  assert.equal(
+    lzyumiBrowserErrorMessage(new LzyumiBrowserContractError(
+      "provider code 7",
+      "profile",
+      "throttled",
+      7,
+    )),
+    "Too many lookups right now. Try again in a moment.",
+  );
+  assert.equal(
+    lzyumiBrowserErrorMessage(new LzyumiBrowserContractError(
+      "provider code 8",
+      "history",
+      "network-rejected",
+      8,
+    )),
+    "Player data could not be reached from this network.",
+  );
+  assert.equal(lzyumiBrowserErrorMessage(new Error("exact identity mismatch")), "exact identity mismatch");
+  assert.equal(lzyumiBrowserErrorMessage(null, "safe fallback"), "safe fallback");
 });
 
 test("rejects malformed JSON and incomplete successful payloads", async () => {

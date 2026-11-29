@@ -97,6 +97,9 @@ test("admin finder stays on the signed read-only provider flow", async () => {
   const source = await readFile("app/(public)/admin/game-finder/CustomGameFinderClient.tsx", "utf8");
   assert.match(source, /\/api\/lzyumi-sign/);
   assert.match(source, /fetchLzyumiBrowserResponse/);
+  assert.match(source, /lastIdentityError/);
+  assert.match(source, /lzyumiBrowserErrorMessage/);
+  assert.match(source, /historyFailures\.length === historyOutcomes\.length/);
   assert.doesNotMatch(source, /method:\s*["']POST["']/);
   assert.doesNotMatch(source, /\/api\/admin|report-match|publishSemifinals/);
 });

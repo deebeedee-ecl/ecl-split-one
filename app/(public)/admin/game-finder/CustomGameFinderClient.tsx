@@ -2,7 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Search } from "lucide-react";
-import { fetchLzyumiBrowserResponse } from "@/lib/lzyumi-browser-contract";
+import {
+  fetchLzyumiBrowserResponse,
+  lzyumiBrowserErrorMessage,
+  LzyumiBrowserContractError,
+} from "@/lib/lzyumi-browser-contract";
 import {
   evaluateFinderCandidate,
   LZYUMI_FINDER_FILTERS,
@@ -104,31 +108,49 @@ export default function CustomGameFinderClient() {
     try {
       const attempts = [expected.riotName, `${expected.riotName}#${expected.riotTag}`];
       let verified: ReturnType<typeof verifyFinderIdentity> | null = null;
+      let lastIdentityError: unknown = null;
       for (const nickname of attempts) {
         try {
           const url = await signedUrl(new URLSearchParams({ nickname, areaId: String(areaId), filter: "1", allCount: "20" }));
           const response = await fetchLzyumiBrowserResponse(url, "profile") as LookupResponse;
           verified = verifyFinderIdentity(response, riotId, areaId);
           break;
-        } catch {
+        } catch (caught) {
+          lastIdentityError = caught;
           // Bare-name and full-ID attempts are deliberately separate and bounded.
         }
       }
-      if (!verified) throw new Error("Lzyumi could not verify that exact Riot ID on the selected server. Check spelling, tag, and server.");
+      if (!verified) {
+        if (lastIdentityError instanceof LzyumiBrowserContractError) {
+          throw new Error(lzyumiBrowserErrorMessage(lastIdentityError));
+        }
+        throw new Error("Lzyumi could not verify that exact Riot ID on the selected server. Check spelling, tag, and server.");
+      }
 
-      const historyResponses = await mapWithConcurrency(
+      const historyOutcomes = await mapWithConcurrency(
         LZYUMI_FINDER_FILTERS.filter(filter => filter !== 1),
         2,
         async filter => {
           try {
             const url = await signedUrl(new URLSearchParams({ openId: verified!.openId, areaId: String(areaId), filter: String(filter), allCount: "20" }));
-            return await fetchLzyumiBrowserResponse(url, "history") as LookupResponse;
-          } catch {
-            return null;
+            return {
+              response: await fetchLzyumiBrowserResponse(url, "history") as LookupResponse,
+              error: null,
+            };
+          } catch (caught) {
+            return { response: null, error: caught };
           }
         },
       );
-      const history = [verified.history, ...historyResponses.map(response => response?.data ?? [])].flat();
+      const history = [verified.history, ...historyOutcomes.map(outcome => outcome.response?.data ?? [])].flat();
+      const historyFailures = historyOutcomes.map(outcome => outcome.error).filter(Boolean);
+      if (!history.length && historyFailures.length === historyOutcomes.length) {
+        const providerFailure = historyFailures.find(error => error instanceof LzyumiBrowserContractError);
+        throw new Error(lzyumiBrowserErrorMessage(
+          providerFailure ?? historyFailures[0],
+          "Lzyumi history filters are temporarily unavailable. Try again shortly.",
+        ));
+      }
       const candidates = selectFinderHistoryCandidates(history, targetDate, dayWindow);
       if (!candidates.length) throw new Error("No dated Lzyumi history rows were found in that window. Widen the date window or verify the server.");
 
