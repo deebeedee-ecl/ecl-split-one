@@ -182,6 +182,15 @@ Tournament routes and library modules own registrations, identity checks, roster
 
 Approved last-minute guest substitutes are represented inside the tournament report payload with a deterministic tournament-only key derived from platform and normalized full Riot ID. They are never silently mapped to an `AccountProfile`. When a numeric League Game ID is unavailable, an opaque Lzyumi provider ID is retained only in private report evidence and used for locking, duplicate detection, and ranked/legacy collision checks.
 
+Exceptional historical tournament lineups remain behind a separate admin-only recovery boundary. A recovery request names the exact fixture and stable profiles allowed for cross-team, repeated-appearance, or identity-snapshot exceptions; the server rejects unused/broader approvals, checks tournament and ranked/legacy collisions, and fingerprints the live state plus proposal. Apply recomputes that dry run, uses the normal submit/review functions, stores the approval in private report evidence, forces notifications off, and leaves durable profile identities and ranked data unchanged.
+
+Split II playoff fixtures use two event-locked, fingerprinted release
+boundaries. The semifinal release derives `SF01`/`SF02` from the completed
+round-robin standings. The final release derives only `F01` from the two
+approved semifinal winners and fixes its format at Bo5. Neither operation
+publishes a result or queues KOOK; results still pass through the tournament
+submit/review or explicitly authorized recovery workflow.
+
 ## Trust boundaries
 
 - Browser input, KOOK messages, provider payloads, and companion uploads are untrusted until validated.

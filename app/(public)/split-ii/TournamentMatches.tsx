@@ -27,11 +27,17 @@ function FixtureRows({data,fixtures}:{data:TournamentData;fixtures:Fixture[]}){
 export function LiveFixtures({data}:{data:TournamentData}){
   const roundRobin=data.fixtures.filter(f=>f.stage==='ROUND_ROBIN');
   const semifinals=data.fixtures.filter(f=>f.stage==='SEMIFINAL').sort((a,b)=>a.code.localeCompare(b.code));
+  const finals=data.fixtures.filter(f=>f.stage==='FINAL').sort((a,b)=>a.code.localeCompare(b.code));
   const weeks=[...new Set(roundRobin.map(f=>f.week))].sort((a,b)=>a-b);
   return <section aria-labelledby="live-fixtures-heading">
     <div className={styles.sectionHeading}><div><p>ECL SPLIT II / FIXTURES</p><h3 id="live-fixtures-heading">Fixtures &amp; playoffs.</h3></div></div>
-    <p className={styles.fixturesIntro}>Semifinals are Bo3. Round-robin fixtures remain below as the completed league record. All scheduled times are China time.</p>
+    <p className={styles.fixturesIntro}>Semifinals are Bo3 and the final is Bo5. Round-robin fixtures remain below as the completed league record. All scheduled times are China time.</p>
     <div className={styles.fixtureWeeks}>
+      {finals.length>0&&<section className={styles.fixtureWeek} aria-labelledby="live-fixtures-final">
+        <div className={styles.fixtureWeekHeading}><div><h4 id="live-fixtures-final">Final</h4><p>Championship series / first to three wins</p></div><span>Bo5</span></div>
+        <FixtureRows data={data} fixtures={finals}/>
+        <p className={styles.fixtureRule}>{SPLIT_II_SEMIFINAL_SIDE_RULE}</p>
+      </section>}
       {semifinals.length>0&&<section className={styles.fixtureWeek} aria-labelledby="live-fixtures-semifinals">
         <div className={styles.fixtureWeekHeading}><div><h4 id="live-fixtures-semifinals">Semifinals</h4><p>{semifinals.length} series / first to two wins</p></div><span>Bo3</span></div>
         <FixtureRows data={data} fixtures={semifinals}/>

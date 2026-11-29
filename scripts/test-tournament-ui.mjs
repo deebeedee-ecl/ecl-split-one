@@ -119,7 +119,7 @@ try {
   assert.ok(!button('Preview controls'));
   assert.equal(document.querySelector('[aria-label="Split II registration capacity"]'),null);
   assert.equal(document.querySelector('[aria-label="Registration capacity"]'),null);
-  assert.deepEqual([...document.querySelectorAll('[aria-label="Tournament dates and draft status"] strong')].map(el=>el.textContent),['23 October','24 October','20 November','Draft complete']);
+  assert.deepEqual([...document.querySelectorAll('[aria-label="Tournament dates and draft status"] strong')].map(el=>el.textContent),['23 October','24 October','29 November','Draft complete']);
   const tabs = [...document.querySelectorAll('[role="tablist"] [role="tab"]')];
   assert.deepEqual(tabs.map(tab=>tab.textContent.replace(/\s+/g,' ').trim()),['Team rosters 5','Season details','Tournament format','Fixtures','Results','Player stats','Standings']);
   const teamCards = [...document.querySelectorAll('[aria-label="Split II team rosters"] article')];
@@ -168,7 +168,7 @@ try {
   assert.equal(format.querySelectorAll('[aria-label="Participating teams"] li').length,5);
   assert.ok(!format.textContent.includes('RouteOne'));
   assert.ok(format.textContent.includes('5th place is eliminated'));
-  assert.ok(format.textContent.includes('Both semifinals and the final are best of three'));
+  assert.ok(format.textContent.includes('Semifinals are best of three; the final is best of five'));
   assert.ok(format.textContent.includes('lower total winning time receives the higher seed'));
   assert.ok(format.textContent.includes('1. BallBreakersvs4. Phoenix'));
   assert.ok(format.textContent.includes('2. Zerovs3. Exodus'));
@@ -208,7 +208,7 @@ try {
   await mount();
   await act(async()=>button('Team rosters').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));
   await until(()=>!document.getElementById('fixtures-heading'));
-  console.log('PASS: format tab beside season details, five teams without R1, ten Bo1 games, top four and Bo3 playoffs');
+  console.log('PASS: format tab beside season details, five teams without R1, ten Bo1 games, Bo3 semifinals and Bo5 final');
   await click(button('Sign in to claim'));
   assert.equal(document.querySelector('[role="dialog"] a').getAttribute('href'), '/login');
   assert.ok(!document.body.textContent.includes('Continue as demo player'));
@@ -321,12 +321,15 @@ try {
   assert.equal(posts,beforeRejectedPost+1,'Registration writes must not be automatically retried');
   console.log('PASS: scheduled opening, full capacity, unavailable roster, retry recovery and rejected signup has no false confirmation');
   const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:[]},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
-  matchState={teams:[home,away],fixtures:[{id:'f1',code:'RR01',stage:'ROUND_ROBIN',week:1,bestOf:1,homeTeamId:'home',awayTeamId:'away',homeScore:1,awayScore:0,schedule:{at:'2026-10-26T12:00:00Z',state:'CONFIRMED'}},{id:'sf1',code:'SF01',stage:'SEMIFINAL',week:3,bestOf:3,homeTeamId:'home',awayTeamId:'away',homeScore:0,awayScore:0,schedule:null}],standings:[{id:'home',name:'BallBreakers',played:1,wins:1,losses:0,winTimeSeconds:1800,tied:false},{id:'away',name:'Phoenix',played:1,wins:0,losses:1,winTimeSeconds:0,tied:false}],reports:[{id:'r1',fixtureId:'f1',gameNumber:1,leagueGameId:'100001',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-24T12:00:00Z',note:'Approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}},{id:'r0',fixtureId:'f1',gameNumber:1,leagueGameId:'100000',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-23T12:00:00Z',note:'Earlier approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}}],leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]}};
+  matchState={teams:[home,away],fixtures:[{id:'f1',code:'RR01',stage:'ROUND_ROBIN',week:1,bestOf:1,homeTeamId:'home',awayTeamId:'away',homeScore:1,awayScore:0,schedule:{at:'2026-10-26T12:00:00Z',state:'CONFIRMED'}},{id:'sf1',code:'SF01',stage:'SEMIFINAL',week:3,bestOf:3,homeTeamId:'home',awayTeamId:'away',homeScore:0,awayScore:0,schedule:null},{id:'final1',code:'F01',stage:'FINAL',week:4,bestOf:5,homeTeamId:'home',awayTeamId:'away',homeScore:3,awayScore:1,schedule:null}],standings:[{id:'home',name:'BallBreakers',played:1,wins:1,losses:0,winTimeSeconds:1800,tied:false},{id:'away',name:'Phoenix',played:1,wins:0,losses:1,winTimeSeconds:0,tied:false}],reports:[{id:'r1',fixtureId:'f1',gameNumber:1,leagueGameId:'100001',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-24T12:00:00Z',note:'Approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}},{id:'r0',fixtureId:'f1',gameNumber:1,leagueGameId:'100000',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-23T12:00:00Z',note:'Earlier approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}}],leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]}};
   state=structuredClone(config);await mount();
   const activate=async label=>{await act(async()=>button(label).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));await flush();};
   await activate('Fixtures');assert.ok(!container.textContent.includes('26 Oct, 20:00 CST'));assert.ok(!container.textContent.includes('Confirmed'));assert.ok(container.textContent.includes('1 : 0'));
-  assert.equal(container.querySelectorAll('.fixtureWeek').length,2);
-  assert.equal(container.querySelectorAll('.liveFixtureList > li').length,2);
+  assert.equal(container.querySelectorAll('.fixtureWeek').length,3);
+  assert.equal(container.querySelectorAll('.liveFixtureList > li').length,3);
+  assert.ok(container.textContent.includes('Championship series / first to three wins'));
+  assert.ok(container.textContent.includes('Bo5'));
+  assert.ok(container.textContent.includes('3 : 1'));
   assert.ok(container.textContent.includes('Semifinals'));
   assert.ok(container.textContent.includes('Game 1 side selection: BallBreakers'));
   assert.ok(container.textContent.includes('losing team receives side selection'));

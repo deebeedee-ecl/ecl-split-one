@@ -340,6 +340,16 @@ tournament API immediately. The CLI and admin page share this inspection and
 publication implementation so their safety checks cannot drift. The same
 recovery boundary above applies.
 
+After both semifinals have approved series winners, use the authenticated admin
+page's **Confirmed final fixture** control. Review the generated `F01` matchup,
+Bo5 format, blockers, and complete fingerprint before choosing **Publish
+reviewed F01 plan**. Apply locks the event, recomputes the semifinal winners and
+fingerprint, tolerates an already-correct `F01`, and inserts no other fixture.
+It never publishes a result or sends KOOK. If an existing final differs in team,
+format, stage, schedule, or revision, stop and review it rather than overwriting
+history. Import final games only after `F01` exists, in chronological series
+order, through the same fingerprinted result recovery below.
+
 ### Release evidence
 
 Every production handoff should state:
@@ -655,6 +665,10 @@ Before an approved data operation, capture a read-only preflight, affected-row e
 
 Use this recovery workflow when a completed Split II tournament match cannot be collected automatically and the operator wants Codex to publish it manually. This is a tournament-result operation, not a ranked-inhouse import: it must never create ranked sessions, match games, player LP changes, or legacy inhouse rows.
 
+For playoff completion, publish and verify all semifinal games first, release
+the final fixture from their approved winners, then publish final games in
+order. Split II semifinals are Bo3; the final is Bo5.
+
 ### What the operator should provide
 
 - Fixture code, such as `RR02`, and game number for a multi-game series.
@@ -680,6 +694,8 @@ If provider evidence and the registered full Riot ID disagree, stop and reconcil
 8. Default Codex recovery operations to `{ notify: false }`. Sending a KOOK result message requires separate explicit authorization. Tournament approval must report `lpApplied: false`.
 9. Write an ignored local audit containing the fingerprint, old/new report IDs, before/after standings, identity reconciliation, duplicate checks, notification result, and recovery instructions.
 10. Verify the public `/api/tournaments/split-ii/matches` response: exactly one `APPROVED` report for the game, correct fixture/result/player fields, substitute labels where applicable, no private provider ID, and no stale approved predecessor. Independently confirm that no KOOK notification or ranked/legacy row was created.
+
+When verified evidence contains an intentional lineup that the normal rules reject, do not relabel a registered player as an unregistered guest and do not weaken the ordinary submit/review route. Use the admin structured-JSON recovery controls with an approval object scoped to the exact fixture and only the stable profile IDs that require `allowCrossTeamProfileIds`, `allowRepeatAppearanceProfileIds`, or `allowIdentityDriftProfileIds`. Run **Dry-run authorized recovery**, review its bounded blockers/warnings, duplicate checks, invariants and full fingerprint, then use **Apply fingerprinted recovery** only after explicit production authorization. The server rejects unused approval entries, rechecks the fingerprint immediately before the standard submit/review flow, stores the approval only in private report evidence, and forces `notify:false`. Run and apply games in series order.
 
 ### Reusable read-only preflight
 

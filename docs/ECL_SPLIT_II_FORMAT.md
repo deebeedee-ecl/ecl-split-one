@@ -10,7 +10,7 @@ after Season details. It uses the existing UI components and Hub colours.
 - The top four qualify; fifth place is eliminated after applying the standings
   tie-break rule.
 - Semifinals: first versus fourth and second versus third. Both are Bo3.
-- Final: the two semifinal winners, Bo3, on November 20.
+- Final: the two semifinal winners, Bo5, played on November 29.
 - Ties on wins are ranked by total duration of the games each team won; the
   lower total winning time receives the higher seed. Loss durations are not
   counted. If two or more teams have the same wins and exactly the same total
@@ -38,10 +38,11 @@ in `SF01` and Zero in `SF02`. After each game, the losing team receives side
 selection for the next game. The final fixture is created only after both
 semifinal winners are known.
 
-The owner explicitly confirmed Bo3 for both playoff stages, overriding the
-reference file's default Bo1 selectors. The six-team reference's fifteen-game
-count and two-team elimination were adapted to five teams. The display explains
-the format; it does not create results or assign seeds.
+The owner corrected the final to Bo5 on November 30 after the series was
+played; semifinals remain Bo3. This supersedes the earlier Bo3-final plan and
+November 20 display date. The six-team reference's fifteen-game count and
+two-team elimination were adapted to five teams. The display explains the
+format; it does not create results or assign seeds.
 
 ## Round-robin fixtures (October 23)
 

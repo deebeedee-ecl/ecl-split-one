@@ -46,4 +46,11 @@ export const SPLIT_II_SEMIFINALS = [
   gameOneSideSelection: SplitTwoTeam;
 }[];
 
+export const SPLIT_II_FINAL = {
+  code: "F01",
+  stage: "FINAL",
+  week: 4,
+  bestOf: 5,
+} as const;
+
 export const SPLIT_II_SEMIFINAL_SIDE_RULE = "After each game, the losing team receives side selection for the next game.";
