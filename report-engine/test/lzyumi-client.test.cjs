@@ -7,10 +7,12 @@ const {
   LzyumiResponseError,
   assertLzyumiDetailResponse,
   assertLzyumiHistoryResponse,
+  assertLzyumiRecentResponse,
   createLzyumiSignature,
   lzyumiDetailUrl,
   lzyumiEndpoints,
   lzyumiInfoUrl,
+  lzyumiRecentUrl,
   lzyumiResponseShape,
 } = require("../lzyumi-client.cjs");
 
@@ -28,8 +30,10 @@ test("endpoint resolution accepts either the API root or the history URL", () =>
   const history = lzyumiEndpoints("https://provider.example/lzyumi/lol/info");
 
   assert.equal(root.info.toString(), "https://provider.example/lzyumi/lol/info");
+  assert.equal(root.recent.toString(), "https://provider.example/lzyumi/lol/info/getPlayerRecentStat");
   assert.equal(root.detail.toString(), "https://provider.example/lzyumi/lol/info/findOrderDetailInfoAll");
   assert.equal(history.info.toString(), root.info.toString());
+  assert.equal(history.recent.toString(), root.recent.toString());
   assert.equal(history.detail.toString(), root.detail.toString());
 });
 
@@ -77,6 +81,20 @@ test("match-details URL preserves opaque IDs and includes the authorized session
   assert.throws(() => lzyumiDetailUrl({ openId: "open-id" }), /openId and provider gameId/);
 });
 
+test("recent-stat URL contains the authorized session", () => {
+  const url = new URL(lzyumiRecentUrl({
+    baseUrl: "https://provider.example/lzyumi/lol",
+    openId: "opaque-player",
+    areaId: 31,
+    sessionToken: "session-value",
+    timestamp: CAPTURE_TIME,
+  }));
+  assert.equal(url.pathname, "/lzyumi/lol/info/getPlayerRecentStat");
+  assert.equal(url.searchParams.get("openId"), "opaque-player");
+  assert.equal(url.searchParams.get("areaId"), "31");
+  assert.equal(url.searchParams.get("lzyumitokenstr"), "session-value");
+});
+
 test("response validation accepts complete payloads and rejects provider failures", () => {
   const history = { code: 1, battleInfo: { openId: "open-id" }, data: [] };
   const detail = {
@@ -90,6 +108,8 @@ test("response validation accepts complete payloads and rejects provider failure
 
   assert.equal(assertLzyumiHistoryResponse(history), history);
   assert.equal(assertLzyumiDetailResponse(detail), detail);
+  const recent = { code: 1, data: { recentState: { kda: 3.2 } } };
+  assert.equal(assertLzyumiRecentResponse(recent), recent);
   assert.throws(
     () => assertLzyumiHistoryResponse({ code: 2, data: [] }),
     (error) => error instanceof LzyumiResponseError && error.code === "2",
@@ -117,6 +137,7 @@ test("response validation accepts complete payloads and rejects provider failure
     () => assertLzyumiDetailResponse({ code: 1, data: { wgBattleDetailInfo: Array(9).fill({}) } }),
     /9\/10 players/,
   );
+  assert.throws(() => assertLzyumiRecentResponse({ code: 1, data: null }), /missing its summary/);
 });
 
 test("response shape diagnostics never include provider values", () => {

@@ -164,7 +164,7 @@ possible standalone China-server analytics experience. Its root redirects to
 the apex leaderboard. The surface is absent from Hub navigation and uses the
 authenticated Hub gate in deployed environments. It then checks the stable active/verified
 profile against the server-side preview allowlist. Non-invited accounts see a
-preview-access message, and the signer independently returns `403`; knowing the
+preview-access message, and the lookup/detail APIs independently return `403`; knowing the
 URL is not sufficient.
 
 `/labs/china-stats/leaderboard` presents the latest validated client snapshot
@@ -179,16 +179,19 @@ authorization and never exposes client credentials, PUUIDs, summoner IDs, or
 raw payloads.
 
 `/labs/china-stats/live` requests one exact full Riot ID and either Ionia or
-Super Server, then uses the authenticated, fixed-scope
-`/api/china-stats/sign` POST contract and the residential-browser flow.
-Identity resolution is bounded to bare-name/full-ID attempts and must prove the
-full ID, selected server, and `openId`. Filters `1`, `2`, and `3` plus optional
-recent stats are normalized only in the current browser tab; partial Solo/Flex
-provider failure is labelled unavailable rather than empty. Match detail is
-lazy, limited to five user-triggered requests per lookup, and never renders the
-provider game ID. Queue record, win rate, form, streak, role mix, and champion
-pool are derived locally from the bounded history rows. The route performs no
-profile snapshot save, database write, report, LP, or tournament action.
+Super Server, then uses authenticated `/api/china-stats/lookup` and
+`/api/china-stats/detail` POST contracts. The browser never receives a provider
+URL or account token. The ECL API calls the opt-in `report-engine` broker, which
+uses the authenticated provider session and binds the result to a five-minute
+opaque capability. Identity resolution is bounded to bare-name/full-ID attempts
+and must prove the full ID, selected server, and `openId`. Filters `1`, `2`, and
+`3` plus optional recent stats are normalized into a safe display projection;
+partial Solo/Flex provider failure is labelled unavailable rather than empty.
+Match detail is lazy, limited to five unique user-triggered handles per lookup,
+and never renders the provider game ID. Queue record, win rate, form, streak,
+role mix, and champion pool are derived from the bounded history rows. The route
+performs no profile snapshot save, database write, report, LP, or tournament
+action.
 
 The live lookup has explicit presentation states: a profile-shaped first-load
 skeleton; progress copy for identity and ranked-data loading; same-target
@@ -204,7 +207,7 @@ The production match-history usability implementation renders compact rows
 with separate result, champion, role, queue, timestamp, and
 verified MVP/SVP treatment. Its queue, champion, role, and result filters are
 purely local projections of already loaded history and provide both reset and
-intentional zero-results states; they do not sign or send another provider
+intentional zero-results states; they do not send another provider
 request. History K/D/A remains absent because the normalized history contract
 does not supply it, while a loaded detail scoreboard may show its normalized
 `scoreInfo`. A scoreboard identity becomes a profile link only after validating

@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-11-28
 
-Status: active, allowlisted product demo
+Status: active, allowlisted product demo; authenticated lookup-broker rollout pending
 
 ## Product decision
 
@@ -63,8 +63,10 @@ or production demo:
   history.
 - A match row can lazily load a complete 5v5 scoreboard, with a maximum of five
   unique detail requests per lookup.
-- Player lookup uses the residential-browser signed request path; the server
-  does not expose a general provider proxy.
+- The last deployed player lookup used the residential-browser signed request
+  path. The approved replacement is an opt-in ECL-owned read-only broker in
+  `report-engine`; it was locally verified on 2026-11-29 but has not been
+  deployed or configured.
 - Ladder snapshots are collected from an official logged-in League/WeGame
   boundary, sanitized locally, revalidated by ECL, and stored as one coherent
   snapshot per server.
@@ -333,9 +335,11 @@ These ideas are valuable but must not delay the first external demonstrations:
 
 - WeGame ladder snapshots do not provide W/L records. Display unavailable, not
   `0W / 0L` or an inferred record.
-- Viewer-triggered public-scale refresh remains unresolved. The allowlisted demo
-  may use the current residential-browser path; a public product needs durable
-  cross-instance pressure controls and a reviewed trust model.
+- Viewer-triggered public-scale refresh remains unresolved. The approved broker
+  is bounded for the allowlisted demo with caller-bound TTL capabilities,
+  per-subject warm-instance limits, and five unique details. A public product
+  still needs durable cross-instance pressure controls and a reviewed trust
+  model.
 - The exact long-term legality, licensing, and commercial durability of every
   upstream source remains an open business risk, not a UI assumption.
 

@@ -91,6 +91,7 @@ function lzyumiEndpoints(baseUrl = DEFAULT_LZYUMI_BASE_URL) {
 
   return {
     info: endpoint("info"),
+    recent: endpoint("info/getPlayerRecentStat"),
     detail: endpoint("info/findOrderDetailInfoAll"),
   };
 }
@@ -148,6 +149,22 @@ function lzyumiDetailUrl({
   detail.searchParams.set("gameId", clean(gameId));
   addSignedParameters(detail, { areaId, sessionToken, timestamp });
   return detail.toString();
+}
+
+function lzyumiRecentUrl({
+  baseUrl = DEFAULT_LZYUMI_BASE_URL,
+  openId,
+  areaId = 1,
+  sessionToken = "",
+  timestamp = new Date(),
+} = {}) {
+  if (!clean(openId)) {
+    throw new TypeError("Lzyumi recent statistics require openId.");
+  }
+  const { recent } = lzyumiEndpoints(baseUrl);
+  recent.searchParams.set("openId", clean(openId));
+  addSignedParameters(recent, { areaId, sessionToken, timestamp });
+  return recent.toString();
 }
 
 function assertObject(value, label) {
@@ -221,15 +238,26 @@ function assertLzyumiDetailResponse(value) {
   return value;
 }
 
+function assertLzyumiRecentResponse(value) {
+  assertApplicationSuccess(value, "recent-stat");
+  if (!value.data || typeof value.data !== "object" || Array.isArray(value.data) ||
+      !value.data.recentState || typeof value.data.recentState !== "object" || Array.isArray(value.data.recentState)) {
+    throw new LzyumiResponseError("Lzyumi recent-stat response is missing its summary.");
+  }
+  return value;
+}
+
 module.exports = {
   DEFAULT_LZYUMI_BASE_URL,
   LzyumiResponseError,
   RIOT_TAG_SEPARATOR,
   assertLzyumiDetailResponse,
   assertLzyumiHistoryResponse,
+  assertLzyumiRecentResponse,
   createLzyumiSignature,
   lzyumiResponseShape,
   lzyumiDetailUrl,
   lzyumiEndpoints,
   lzyumiInfoUrl,
+  lzyumiRecentUrl,
 };

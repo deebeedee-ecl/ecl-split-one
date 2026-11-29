@@ -73,7 +73,7 @@ test("live history normalization deduplicates provider IDs and enforces the twen
   rows.splice(1, 0, { ...rows[0] });
   const matches = normalizeChinaStatsLiveHistory({ data: rows }, "SOLO_DUO", championNames, 99);
   assert.equal(matches.length, 20);
-  assert.equal(new Set(matches.map((match) => match.providerGameId)).size, 20);
+  assert.equal(new Set(matches.map((match) => match.matchHandle)).size, 20);
   assert.equal(matches[0].champion, "Ahri");
   assert.equal(matches[0].role, "Middle");
   assert.equal(matches[0].result, "W");
@@ -152,19 +152,19 @@ test("local match filters combine queue, champion, role, and result without netw
       champion: ahriKey,
       role: "Middle",
       result: "W",
-    }).map((match) => match.providerGameId), ["solo-ahri-win"]);
+    }).map((match) => match.matchHandle), ["solo-ahri-win"]);
     assert.deepEqual(filterChinaStatsLiveMatches(matches, {
       queue: "FLEX",
       champion: ahriKey,
       role: "Support",
       result: "L",
-    }).map((match) => match.providerGameId), ["flex-ahri-loss"]);
+    }).map((match) => match.matchHandle), ["flex-ahri-loss"]);
     assert.deepEqual(filterChinaStatsLiveMatches(matches, {
       queue: "ALL",
       champion: "ALL",
       role: "UNAVAILABLE",
       result: "UNAVAILABLE",
-    }).map((match) => match.providerGameId), ["flex-unknown"]);
+    }).map((match) => match.matchHandle), ["flex-unknown"]);
     assert.equal(filterChinaStatsLiveMatches(matches, {
       ...DEFAULT_CHINA_STATS_MATCH_FILTERS,
       champion: "id:999",
@@ -316,16 +316,18 @@ test("scoreboard participant links require a full Riot ID and retain the selecte
   assert.doesNotMatch(href ?? "", /openId|gameId|signed|provider/i);
 });
 
-test("live lookup stays on the authenticated signed browser read-only contract", async () => {
+test("live lookup stays on the authenticated broker read-only contract", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
-  assert.match(source, /\/api\/china-stats\/sign/);
-  assert.match(source, /fetchLzyumiBrowserResponse/);
-  assert.match(source, /type: "profile"/);
-  assert.match(source, /historyRequest\(2\)/);
-  assert.match(source, /historyRequest\(3\)/);
+  assert.match(source, /\/api\/china-stats\/lookup/);
+  assert.match(source, /\/api\/china-stats\/detail/);
+  assert.match(source, /lookupCapability/);
+  assert.match(source, /matchHandle/);
   assert.match(source, /MAX_DETAIL_REQUESTS = 5/);
   assert.match(source, /method:\s*["']POST["']/);
   assert.match(source, /Authorization/);
+  assert.doesNotMatch(source, /fetchLzyumiBrowserResponse|signedUrl|verifiedOpenId/);
+  assert.doesNotMatch(source, /openId|lzyumitokenstr|a\.2025lol\.top|l\.lzyumi\.top/i);
+  assert.doesNotMatch(source, /providerGameId/);
   assert.doesNotMatch(source, /\/api\/lzyumi-sign/);
   assert.doesNotMatch(source, /\/api\/admin|refresh-my-profile|save-lzyumi|report-match/);
 });
@@ -383,7 +385,7 @@ test("live lookup renders intentional loading, partial, empty, retry, and budget
   assert.match(source, /Detail limit reached/);
   assert.match(source, /canRequestChinaStatsDetail/);
   assert.match(source, /shouldRetainChinaStatsResult/);
-  assert.match(source, /CHINA_STATS_SERVERS\[snapshot\.target\.server\]/);
+  assert.match(source, /profile\.serverName/);
 });
 
 test("live lookup renders local filters, reset, zero results, and safe participant navigation", async () => {

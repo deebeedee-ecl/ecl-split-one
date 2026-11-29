@@ -11,9 +11,6 @@ import {
   type ChinaStatsDetailBudget,
   type ChinaStatsLookupTarget,
 } from "@/lib/china-stats-demo-states";
-import { fetchLzyumiBrowserResponse, LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
-import { verifyFinderIdentity } from "@/lib/lzyumi-custom-game-finder";
-import { loadChampionNames } from "@/lib/lzyumi-display";
 import { splitRiotId } from "@/lib/riot-id";
 import {
   CHINA_STATS_ALL_MATCH_FILTER,
@@ -23,9 +20,6 @@ import {
   chinaStatsParticipantProfileHref,
   deriveChinaStatsLiveMatchup,
   filterChinaStatsLiveMatches,
-  normalizeChinaStatsLiveDetail,
-  normalizeChinaStatsLiveHistory,
-  normalizeChinaStatsLiveProfile,
   summarizeChinaStatsLiveMatches,
   type ChinaStatsLiveDetail,
   type ChinaStatsLiveMatch,
@@ -36,12 +30,6 @@ import {
   type ChinaStatsLiveRank,
 } from "@/lib/china-stats-live";
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "@/lib/china-stats-servers";
-import type { ChinaStatsSigningInput } from "@/lib/china-stats-signing";
-
-type LookupResponse = {
-  battleInfo?: { nameInfoNew?: string; openId?: string; areaId?: number } | null;
-  data?: Array<{ gameId: string; title?: string; titleTime?: string; [key: string]: unknown }> | null;
-};
 
 type QueueState =
   | { status: "available"; matches: ChinaStatsLiveMatch[] }
@@ -51,6 +39,18 @@ type LiveSnapshot = {
   profile: ChinaStatsLiveProfile;
   queues: Record<ChinaStatsLiveQueue, QueueState>;
   target: ChinaStatsLookupTarget;
+};
+
+type BrokerLookupResponse = {
+  capability: string;
+  expiresAt: string;
+  profile: ChinaStatsLiveProfile;
+  queues: Record<ChinaStatsLiveQueue, QueueState>;
+};
+
+type BrokerDetailResponse = {
+  detail: ChinaStatsLiveDetail;
+  detailBudget: { used: number; remaining: number; maximum: number };
 };
 
 type DetailState =
@@ -69,7 +69,7 @@ type ProfileView = "history" | "matchups";
 
 const MAX_DETAIL_REQUESTS = 5;
 
-async function signedUrl(input: ChinaStatsSigningInput) {
+async function authenticatedPost<T>(path: string, input: unknown) {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (process.env.NODE_ENV !== "development") {
     const { supabase } = await import("@/lib/supabase");
@@ -79,34 +79,22 @@ async function signedUrl(input: ChinaStatsSigningInput) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  const response = await fetch("/api/china-stats/sign", {
+  const response = await fetch(path, {
     method: "POST",
     headers,
     body: JSON.stringify(input),
     cache: "no-store",
   });
-  const body = await response.json().catch(() => null) as { url?: unknown; message?: unknown } | null;
-  if (!response.ok || typeof body?.url !== "string") {
+  const body = await response.json().catch(() => null) as ({ message?: unknown } & T) | null;
+  if (!response.ok || !body) {
     throw new Error(typeof body?.message === "string"
       ? body.message
       : "Player data is temporarily unavailable. Try again shortly.");
   }
-  return body.url;
+  return body;
 }
 
 function failureMessage(error: unknown) {
-  if (error instanceof LzyumiBrowserContractError) {
-    const messages: Record<LzyumiBrowserContractError["kind"], string> = {
-      authentication: "Player data is temporarily unavailable. Try again shortly.",
-      throttled: "Too many lookups right now. Try again in a moment.",
-      "network-rejected": "Player data could not be reached from this network.",
-      "not-found": "That player could not be found on the selected server.",
-      "http-error": "Player data could not be loaded.",
-      malformed: "Some player data was incomplete. Try again shortly.",
-      "provider-error": "The lookup could not be completed. Try again later.",
-    };
-    return messages[error.kind];
-  }
   return error instanceof Error ? error.message : "The player lookup failed.";
 }
 
@@ -144,8 +132,7 @@ export function ChinaStatsLiveLookupClient({
   const [expandedMatch, setExpandedMatch] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [profileView, setProfileView] = useState<ProfileView>("history");
-  const verifiedOpenId = useRef("");
-  const championNames = useRef<ReadonlyMap<string, string>>(new Map());
+  const lookupCapability = useRef("");
   const requestedDetails = useRef(new Set<string>());
   const autoSearched = useRef("");
   const lookupInFlight = useRef(false);
@@ -166,10 +153,8 @@ export function ChinaStatsLiveLookupClient({
       riotId: `${expected.riotName}#${expected.riotTag}`,
       server: targetServer,
     };
-    const serverInfo = CHINA_STATS_SERVERS[targetServer];
     const retainSnapshot = snapshot !== null
       && shouldRetainChinaStatsResult(snapshot.target, target);
-    const retainedOpenId = retainSnapshot ? verifiedOpenId.current : "";
     lookupInFlight.current = true;
     setLoading(true);
     setLoadingStage("finding-player");
@@ -178,93 +163,31 @@ export function ChinaStatsLiveLookupClient({
       setSnapshot(null);
       setMatchFilters(DEFAULT_CHINA_STATS_MATCH_FILTERS);
       setProfileView("history");
+      setDetails({});
+      setExpandedMatch(null);
+      requestedDetails.current.clear();
+      lookupCapability.current = "";
     }
-    setDetails({});
-    setExpandedMatch(null);
-    requestedDetails.current.clear();
-    verifiedOpenId.current = "";
 
     try {
-      const attempts = [...new Set([expected.riotName, `${expected.riotName}#${expected.riotTag}`])];
-      let profileResponse: LookupResponse | null = null;
-      let verified: ReturnType<typeof verifyFinderIdentity> | null = null;
-      let lastIdentityError: unknown = null;
-
-      for (const nickname of attempts) {
-        try {
-          const url = await signedUrl({
-            type: "profile",
-            nickname,
-            areaId: serverInfo.areaId,
-          });
-          const response = await fetchLzyumiBrowserResponse(url, "profile") as LookupResponse;
-          verified = verifyFinderIdentity(response, `${expected.riotName}#${expected.riotTag}`, serverInfo.areaId);
-          profileResponse = response;
-          break;
-        } catch (caught) {
-          lastIdentityError = caught;
-        }
-      }
-
-      if (!verified || !profileResponse) {
-        throw new Error(lastIdentityError instanceof LzyumiBrowserContractError
-          ? failureMessage(lastIdentityError)
-          : "That exact Riot ID could not be found on the selected server.");
-      }
-
-      verifiedOpenId.current = verified.openId;
-      championNames.current = await loadChampionNames().catch(() => new Map<string, string>());
-      setLoadingStage("loading-ranked-data");
-
-      const historyRequest = async (filter: 2 | 3) => {
-        const url = await signedUrl({
-          type: "history",
-          openId: verified!.openId,
-          areaId: serverInfo.areaId,
-          filter,
-        });
-        return fetchLzyumiBrowserResponse(url, "history");
-      };
-      const recentRequest = async () => {
-        const url = await signedUrl({
-          type: "recent",
-          openId: verified!.openId,
-          areaId: serverInfo.areaId,
-        });
-        return fetchLzyumiBrowserResponse(url, "recent");
-      };
-
-      const [solo, flex, recent] = await Promise.allSettled([
-        historyRequest(2),
-        historyRequest(3),
-        recentRequest(),
-      ]);
-      const resolvedRiotId = verified.resolvedRiotId;
-      const profile = normalizeChinaStatsLiveProfile({
-        profileResponse,
-        recentResponse: recent.status === "fulfilled" ? recent.value : null,
-        riotId: resolvedRiotId,
-        serverName: serverInfo.name,
-        areaId: serverInfo.areaId,
-        championNames: championNames.current,
+      const result = await authenticatedPost<BrokerLookupResponse>("/api/china-stats/lookup", {
+        riotId: target.riotId,
+        server: target.server,
       });
-      const queueState = (
-        outcome: PromiseSettledResult<unknown>,
-        targetQueue: ChinaStatsLiveQueue,
-      ): QueueState => outcome.status === "fulfilled"
-        ? { status: "available", matches: normalizeChinaStatsLiveHistory(outcome.value, targetQueue, championNames.current) }
-        : { status: "unavailable", message: failureMessage(outcome.reason) };
-
+      if (!result.capability || !result.profile || !result.queues) {
+        throw new Error("Some player data was incomplete. Try again shortly.");
+      }
+      lookupCapability.current = result.capability;
+      setDetails({});
+      setExpandedMatch(null);
+      requestedDetails.current.clear();
+      setLoadingStage("loading-ranked-data");
       setSnapshot({
-        profile,
+        profile: result.profile,
         target,
-        queues: {
-          SOLO_DUO: queueState(solo, "SOLO_DUO"),
-          FLEX: queueState(flex, "FLEX"),
-        },
+        queues: result.queues,
       });
     } catch (caught) {
-      verifiedOpenId.current = retainedOpenId;
       setError({ message: failureMessage(caught), target, retryable: true });
     } finally {
       lookupInFlight.current = false;
@@ -284,11 +207,11 @@ export function ChinaStatsLiveLookupClient({
   }, [initialRiotId, initialServer]);
 
   async function loadDetail(match: ChinaStatsLiveMatch) {
-    if (!verifiedOpenId.current || !snapshot) return;
-    if (!canRequestChinaStatsDetail(requestedDetails.current, match.providerGameId, MAX_DETAIL_REQUESTS)) {
+    if (!lookupCapability.current || !snapshot) return;
+    if (!canRequestChinaStatsDetail(requestedDetails.current, match.matchHandle, MAX_DETAIL_REQUESTS)) {
       setDetails((current) => ({
         ...current,
-        [match.providerGameId]: {
+        [match.matchHandle]: {
           status: "unavailable",
           message: "The five-match detail limit is used. Start another player search to open more scoreboards.",
           retryable: false,
@@ -297,27 +220,18 @@ export function ChinaStatsLiveLookupClient({
       return;
     }
 
-    requestedDetails.current.add(match.providerGameId);
-    setDetails((current) => ({ ...current, [match.providerGameId]: { status: "loading" } }));
+    requestedDetails.current.add(match.matchHandle);
+    setDetails((current) => ({ ...current, [match.matchHandle]: { status: "loading" } }));
     try {
-      const serverInfo = CHINA_STATS_SERVERS[snapshot.target.server];
-      const url = await signedUrl({
-        type: "detail",
-        openId: verifiedOpenId.current,
-        gameId: match.providerGameId,
-        areaId: serverInfo.areaId,
+      const response = await authenticatedPost<BrokerDetailResponse>("/api/china-stats/detail", {
+        capability: lookupCapability.current,
+        matchHandle: match.matchHandle,
       });
-      const response = await fetchLzyumiBrowserResponse(url, "detail");
-      const detail = normalizeChinaStatsLiveDetail({
-        value: response,
-        searchedOpenId: verifiedOpenId.current,
-        championNames: championNames.current,
-      });
-      setDetails((current) => ({ ...current, [match.providerGameId]: { status: "available", detail } }));
+      setDetails((current) => ({ ...current, [match.matchHandle]: { status: "available", detail: response.detail } }));
     } catch (caught) {
       setDetails((current) => ({
         ...current,
-        [match.providerGameId]: {
+        [match.matchHandle]: {
           status: "unavailable",
           message: failureMessage(caught),
           retryable: true,
@@ -327,18 +241,18 @@ export function ChinaStatsLiveLookupClient({
   }
 
   async function toggleDetail(match: ChinaStatsLiveMatch) {
-    if (!verifiedOpenId.current) return;
-    if (expandedMatch === match.providerGameId) {
+    if (!lookupCapability.current) return;
+    if (expandedMatch === match.matchHandle) {
       setExpandedMatch(null);
       return;
     }
-    setExpandedMatch(match.providerGameId);
-    if (details[match.providerGameId]) return;
+    setExpandedMatch(match.matchHandle);
+    if (details[match.matchHandle]) return;
     await loadDetail(match);
   }
 
   async function retryDetail(match: ChinaStatsLiveMatch) {
-    setExpandedMatch(match.providerGameId);
+    setExpandedMatch(match.matchHandle);
     await loadDetail(match);
   }
 
@@ -701,7 +615,7 @@ function LiveMatchHistory({
       </div>
     ) : (
       <div className="divide-y divide-white/[0.06]">
-        {filteredMatches.map((match) => <LiveMatchRow key={match.providerGameId} match={match} server={snapshot.target.server} expanded={expandedMatch === match.providerGameId} detail={details[match.providerGameId]} onToggle={() => void toggleDetail(match)} onRetry={() => void retryDetail(match)} />)}
+        {filteredMatches.map((match) => <LiveMatchRow key={match.matchHandle} match={match} server={snapshot.target.server} expanded={expandedMatch === match.matchHandle} detail={details[match.matchHandle]} onToggle={() => void toggleDetail(match)} onRetry={() => void retryDetail(match)} />)}
         {visibleQueue?.status === "available" && selectedQueueMatchCount === 0 ? (
           <div role="status" className="p-10 text-center"><Search size={24} className="mx-auto text-[#64748b]" /><p className="mt-3 text-sm font-black text-white">No recent matches in this queue</p><p className="mt-1 text-xs font-semibold text-[#718096]">The queue loaded successfully but returned no ranked history.</p></div>
         ) : null}
@@ -743,10 +657,10 @@ function LiveMatchups({
 
     {matches.length === 0 ? <div role="status" className="p-10 text-center"><Swords size={24} className="mx-auto text-[#64748b]" /><p className="mt-3 text-sm font-black text-white">No ranked matches available for Matchups</p><p className="mt-1 text-xs font-semibold text-[#718096]">A successfully loaded Solo / Duo or Flex row is required before a final-state comparison can be requested.</p></div> : <div className="divide-y divide-white/[0.06]">
       {matches.map((match) => <LiveMatchupRow
-        key={`${match.queue}-${match.providerGameId}`}
+        key={`${match.queue}-${match.matchHandle}`}
         match={match}
         server={snapshot.target.server}
-        detail={details[match.providerGameId]}
+        detail={details[match.matchHandle]}
         detailBudget={detailBudget}
         onLoad={() => void loadMatchup(match)}
         onRetry={() => void loadMatchup(match)}

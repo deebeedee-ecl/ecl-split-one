@@ -572,6 +572,42 @@ The endpoint accepts only the dedicated report-engine/job secret, a fixed operat
 - For a confirmation-flow release, deploy backward-compatible worker support before enabling web code that queues the new confirmation state.
 - Before production, run report-engine tests and a read-only known-player probe. Do not use a real `!yes` or shared-database mutation as the first smoke test.
 
+#### China Stats read-only broker rollout
+
+The China Stats broker is a separate, disabled-by-default read path. It does
+not save snapshots and is not Issue #62 item 6b.
+
+1. Run `npm test` in `report-engine/`, the focused root China Stats tests,
+   TypeScript, targeted lint, and the production build.
+2. With an explicitly approved test identity, run
+   `node worker.js --check-china-stats-broker "Name#Tag" --area-id 1` inside
+   the intended worker environment. The command prints only identity success,
+   server, bounded queue counts, optional-recent availability, and one detail
+   success flag. It must not print provider tokens, `openId`, game IDs, raw
+   payloads, login data, or browser-profile data.
+3. Deploy backward-compatible worker code with
+   `CHINA_STATS_BROKER_ENABLED=false` first. Do not configure or expose the
+   broker without separate explicit approval.
+4. In an isolated preview, set one new random `CHINA_STATS_BROKER_SECRET` on
+   both web and worker runtimes, expose the worker only over HTTPS, set the web
+   `CHINA_STATS_BROKER_URL`, then enable `CHINA_STATS_BROKER_ENABLED` on both.
+   Do not reuse the provider token, report-confirmation secret, collector
+   secret, or a user credential.
+5. Verify an allowed exact player, wrong tag, wrong server, optional recent-stat
+   failure, empty history, partial queue failure, capability expiry, account
+   binding, five unique details, same-detail retry, and sixth-detail rejection.
+   Confirm that browser/network payloads contain no provider token, `openId`,
+   provider game ID, signed URL, or raw provider envelope.
+6. Production activation still requires explicit approval after preview and CI.
+   Record the worker and web deployment IDs, the broker domain, sanitized
+   request counts, rollback target, and signed-out/uninvited access smokes.
+
+Rollback is to disable `CHINA_STATS_BROKER_ENABLED` on the web boundary first,
+then on the worker. If the player-search journey must remain available, roll
+back both deployments to the last mutually compatible version; do not restore
+the anonymous provider endpoint as an ad-hoc fallback. No database recovery is
+needed because this flow has no durable writes.
+
 ## High-risk operations
 
 The following require explicit approval naming the target environment and operation:
