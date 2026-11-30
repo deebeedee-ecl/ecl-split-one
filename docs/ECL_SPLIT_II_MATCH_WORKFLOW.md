@@ -34,7 +34,7 @@ or the KOOK token. Do not send test KOOK messages to real channels.
 
 - Website: `/hub/split-ii`, with shared data at `/api/tournaments/split-ii/matches`.
 - Admin: `/admin/split-ii`. Select the fixture and actual ten players, winner,
-  duration and optional K/D/A, MVP and private screenshot. Save for review,
+  duration and optional K/D/A, winning-team MVP, losing-team SVP, and private screenshot. Save for review,
   inspect the lineup/evidence, enter a review note and approve to publish.
 - Paste a complete LCU match JSON for the selected fixture, or a structured
   report JSON. Raw evidence never appears in public responses. Manual reports

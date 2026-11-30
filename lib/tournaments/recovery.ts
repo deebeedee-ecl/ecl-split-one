@@ -293,6 +293,7 @@ export async function preflightTournamentRecovery(
   }
 
   if (!input.payload.players.some((player) => player.mvp)) warnings.push("No MVP was supplied; the optional field will remain empty.");
+  if (!input.payload.players.some((player) => player.svp)) warnings.push("No SVP was supplied; the optional field will remain empty.");
   if (input.payload.players.some((player) => player.items === undefined)) {
     warnings.push("Optional item builds are not present and will remain empty.");
   }

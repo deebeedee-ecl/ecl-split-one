@@ -32,7 +32,7 @@ export async function POST(request:Request){
     }
     if(b.action==='review'){
       if(b.decision!=='approve'&&b.decision!=='reject')throw new TournamentError('Choose approve or reject.');
-      return tournamentJson(await reviewTournamentReport(prisma,text(b.reportId,100),b.decision,text(b.reason,2000),b.mvpProfileId===undefined?undefined:text(b.mvpProfileId,100)));
+      return tournamentJson(await reviewTournamentReport(prisma,text(b.reportId,100),b.decision,text(b.reason,2000),b.mvpProfileId===undefined?undefined:text(b.mvpProfileId,100),undefined,undefined,b.svpProfileId===undefined?undefined:text(b.svpProfileId,100)));
     }
     if(b.action==='schedule')return tournamentJson(await scheduleFixture(prisma,actor,{action:text(b.scheduleAction,20),fixtureId:text(b.fixtureId,150),revision:integer(b.revision,0,100000),at:b.at,channelId:b.channelId?text(b.channelId,30):undefined}));
     throw new TournamentError('Unknown tournament action.');

@@ -384,6 +384,7 @@
 .emptyItem { display:block; width:26px; height:26px; background:#0b1019; }
 .missingChampion { display:grid; place-items:center; width:38px; height:38px; background:#202a3d; }
 .mvpBadge { color:#efca76; background:#46371c; padding:4px 7px; border:1px solid #9b7940; border-radius:3px; font-size:11px; font-weight:800; }
+.svpBadge { color:#a9d8ff; background:#18344f; padding:4px 7px; border:1px solid #3976a8; border-radius:3px; font-size:11px; font-weight:800; }
 @media (max-width:560px) { .resultDialog { padding:20px 12px; } .resultTitle { font-size:18px; } .resultStageHeading h4 { font-size:19px; } .seriesGameHeading { align-items:flex-start; flex-direction:column; } }
 
 /* Results live above the fixed Hub shell (z-index 200). */

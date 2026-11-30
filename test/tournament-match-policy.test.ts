@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateTables, type MatchPayload } from '../lib/tournaments/match-policy';
+import { calculateTables, parseReport, type MatchPayload } from '../lib/tournaments/match-policy';
 
 const teams = [
   { id: 'ballbreakers', name: 'BallBreakers' },
@@ -56,4 +56,47 @@ test('an exact wins and winning-time tie stays provisional with deterministic na
     ['Zero', true],
     ['Exodus', false],
   ]);
+});
+
+function awardReport() {
+  return {
+    fixtureId: 'fixture',
+    gameNumber: 1,
+    platform: 'HN1',
+    leagueGameId: '123456',
+    source: 'MANUAL',
+    payload: {
+      winnerTeamId: 'home',
+      durationSeconds: 1800,
+      playedAt: '2026-11-29T18:19:00+08:00',
+      players: Array.from({ length: 10 }, (_, index) => ({
+        profileId: `player-${index}`,
+        teamId: index < 5 ? 'home' : 'away',
+        mvp: index === 0,
+        svp: index === 5,
+      })),
+    },
+  };
+}
+
+test('report parser preserves one winning-team MVP and one losing-team SVP', () => {
+  const parsed = parseReport(awardReport());
+  assert.equal(parsed.payload.players.filter(player => player.mvp).length, 1);
+  assert.equal(parsed.payload.players.filter(player => player.svp).length, 1);
+  assert.equal(parsed.payload.players.find(player => player.svp)?.teamId, 'away');
+});
+
+test('report parser rejects invalid SVP values, duplicates, and winner-side selections', () => {
+  const nonBoolean = awardReport();
+  (nonBoolean.payload.players[5] as Record<string, unknown>).svp = 'true';
+  assert.throws(() => parseReport(nonBoolean), /SVP must be a boolean/);
+
+  const duplicate = awardReport();
+  duplicate.payload.players[6].svp = true;
+  assert.throws(() => parseReport(duplicate), /at most one SVP/);
+
+  const winnerSide = awardReport();
+  winnerSide.payload.players[5].svp = false;
+  winnerSide.payload.players[1].svp = true;
+  assert.throws(() => parseReport(winnerSide), /SVP must be on the losing team/);
 });

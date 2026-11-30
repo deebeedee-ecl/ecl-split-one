@@ -323,8 +323,8 @@ try {
   const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:[]},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
   const resultPayload=(winnerTeamId,playedAt,note)=>({
     winnerTeamId,durationSeconds:1800,playedAt,note,players:[
-      {profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:winnerTeamId==='home',substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'},
-      {profileId:'p2',name:'Opponent',riotId:'Opponent#1234',teamId:'away',kills:2,deaths:5,assists:4,mvp:winnerTeamId==='away',champion:'54',items:[3075,3047,0],damage:30100,gold:15200,position:'TOP'},
+      {profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:winnerTeamId==='home',svp:winnerTeamId!=='home',substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'},
+      {profileId:'p2',name:'Opponent',riotId:'Opponent#1234',teamId:'away',kills:2,deaths:5,assists:4,mvp:winnerTeamId==='away',svp:winnerTeamId!=='away',champion:'54',items:[3075,3047,0],damage:30100,gold:15200,position:'TOP'},
     ],
   });
   matchState={
@@ -379,7 +379,7 @@ try {
   const finalButton=document.querySelector('[aria-label="View Final BallBreakers vs Phoenix series stats"]');assert.ok(finalButton);assert.ok(finalButton.textContent.includes('3–1'));assert.ok(finalButton.textContent.includes('4 games'));
   const resultButton=document.querySelector('[aria-label="View BallBreakers vs Phoenix match stats"]');assert.ok(resultButton);
   await click(resultButton);
-  const scoreboard=document.querySelector('[role="dialog"]');assert.ok(scoreboard.textContent.includes('MVP#1234'));assert.ok(scoreboard.textContent.includes('SUB'));assert.ok(scoreboard.textContent.includes('5 / 2 / 10'));assert.ok(scoreboard.textContent.includes('60,158'));assert.ok(scoreboard.textContent.includes('20,732'));assert.ok(scoreboard.querySelector('img[src="/lol/champions/51.png"]'));assert.ok(scoreboard.querySelector('img[src="/lol/items/3031.png"]'));
+  const scoreboard=document.querySelector('[role="dialog"]');assert.ok(scoreboard.textContent.includes('MVP#1234'));assert.ok(scoreboard.textContent.includes('MVP'));assert.ok(scoreboard.textContent.includes('SVP'));assert.ok(scoreboard.textContent.includes('SUB'));assert.ok(scoreboard.textContent.includes('5 / 2 / 10'));assert.ok(scoreboard.textContent.includes('60,158'));assert.ok(scoreboard.textContent.includes('20,732'));assert.ok(scoreboard.querySelector('img[src="/lol/champions/51.png"]'));assert.ok(scoreboard.querySelector('img[src="/lol/items/3031.png"]'));
   await click(scoreboard.querySelector('button'));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,resultButton);
   await click(finalButton);
   const seriesDialog=document.querySelector('[role="dialog"]');
@@ -408,7 +408,7 @@ try {
   assert.ok(container.querySelector('.fixtureTeam.fixtureWin').textContent.includes('Phoenix'));
   matchState=completed;
   const members=Array.from({length:10},(_,i)=>({profileId:`p${i}`,name:`Player ${i}`,riotId:`Player${i}#1234`,pot:i%5||null,captain:i%5===0}));
-  const adminData={...matchState,teams:[{...home,members:members.slice(0,5)},{...away,members:members.slice(5)}],floaters:[{profileId:'floater',name:'Substitute',role:'Support'}],notifications:[],reports:[{id:'pending',fixtureId:'f1',gameNumber:1,source:'HUB',status:'PENDING',payload:{...matchState.reports[0].payload,players:members.map((p,i)=>({...p,teamId:i<5?'home':'away',kills:5,deaths:2,assists:10,mvp:false}))}}]};
+  const adminData={...matchState,teams:[{...home,members:members.slice(0,5)},{...away,members:members.slice(5)}],floaters:[{profileId:'floater',name:'Substitute',role:'Support'}],notifications:[],reports:[{id:'pending',fixtureId:'f1',gameNumber:1,source:'HUB',status:'PENDING',payload:{...matchState.reports[0].payload,players:members.map((p,i)=>({...p,teamId:i<5?'home':'away',kills:5,deaths:2,assists:10,mvp:false,svp:false}))}}]};
   let adminPost=null;
   globalThis.fetch=async(url,options={})=>{
     assert.ok(String(url).startsWith('/api/admin/tournaments/split-ii'));
@@ -417,12 +417,13 @@ try {
   };
   await act(async()=>root.unmount());root=createRoot(container);await act(async()=>root.render(React.createElement(Admin)));await until(()=>container.textContent.includes('1. Choose a fixture'));
   const fixtureSelect=[...container.querySelectorAll('select')][0];await act(async()=>{fixtureSelect.value='f1';fixtureSelect.dispatchEvent(new Event('change',{bubbles:true}));});await flush();
-  assert.equal(container.querySelectorAll('[aria-label^="Actual player"]').length,10);assert.ok(container.textContent.includes('Floater: Substitute'));
+  assert.equal(container.querySelectorAll('[aria-label^="Actual player"]').length,10);assert.equal(container.querySelectorAll('[aria-label^="SVP "]').length,10);assert.ok(container.textContent.includes('Floater: Substitute'));assert.ok(container.textContent.includes('SVP / losing lineup'));
   await click(button('Save report for review'));assert.equal(adminPost.action,'submit');assert.equal(adminPost.report.payload.players.length,10);assert.equal(adminPost.report.source,'MANUAL');assert.ok(!JSON.stringify(adminPost).includes('lpChange'));
   const approve=button('Approve & publish');assert.ok(approve.disabled);
   const textarea=[...container.querySelectorAll('textarea')].find(e=>e.placeholder.includes('Confirm winner'));
   await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(textarea,'Checked winner, actual lineup and screenshot');textarea.dispatchEvent(new Event('input',{bubbles:true}));});await flush();
-  assert.equal(button('Approve & publish').disabled,false);await click(button('Approve & publish'));assert.equal(adminPost.action,'review');assert.equal(adminPost.reportId,'pending');assert.equal(adminPost.decision,'approve');
+  const svpReview=[...container.querySelectorAll('label')].find(label=>label.textContent.includes('SVP / losing lineup')).querySelector('select');await act(async()=>{svpReview.value='p5';svpReview.dispatchEvent(new Event('change',{bubbles:true}));});await flush();
+  assert.equal(button('Approve & publish').disabled,false);await click(button('Approve & publish'));assert.equal(adminPost.action,'review');assert.equal(adminPost.reportId,'pending');assert.equal(adminPost.decision,'approve');assert.equal(adminPost.svpProfileId,'p5');
   console.log('PASS: admin actual-lineup form, floater options, pending-only save and required review note before publication');
   const nativeRoot=document.createElement('div');nativeRoot.id='split2-content';document.body.append(nativeRoot);
   const carouselRoot=document.createElement('div');carouselRoot.id='split2-dashboard-carousel';document.body.append(carouselRoot);

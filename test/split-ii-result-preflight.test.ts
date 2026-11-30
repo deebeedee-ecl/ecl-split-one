@@ -28,6 +28,7 @@ function manifest() {
       gold: 1,
       position: ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"][index % 5],
       ...(index === 0 ? { mvp: true } : {}),
+      ...(index === 5 ? { svp: true } : {}),
     })),
   };
 }
@@ -39,6 +40,7 @@ test("manifest validation produces a bounded non-identity summary", () => {
   assert.equal(summary.playerCount, 10);
   assert.equal(summary.completeStatLines, 10);
   assert.equal(summary.mvpCount, 1);
+  assert.equal(summary.svpCount, 1);
   assert.equal(JSON.stringify(summary).includes("Player1"), false);
 });
 
@@ -46,6 +48,12 @@ test("manifest validation rejects a non-boolean MVP flag", () => {
   const value = manifest();
   (value.players[0] as Record<string, unknown>).mvp = "false";
   assert.throws(() => parseManifest(value), /mvp must be a boolean/);
+});
+
+test("manifest validation rejects a non-boolean SVP flag", () => {
+  const value = manifest();
+  (value.players[5] as Record<string, unknown>).svp = "false";
+  assert.throws(() => parseManifest(value), /svp must be a boolean/);
 });
 
 test("manifest validation accepts a provider-only guest substitute recovery", () => {

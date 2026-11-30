@@ -162,7 +162,7 @@ export async function runTournamentRecoveryCli(
       throw new Error("Post-apply tournament-only invariants failed.");
     }
     const payload = current[0].payload as unknown as {
-      players?: Array<{ items?: number[]; mvp?: boolean }>;
+      players?: Array<{ items?: number[]; mvp?: boolean; svp?: boolean }>;
     };
     const players = Array.isArray(payload.players) ? payload.players : [];
     const audit = {
@@ -185,6 +185,7 @@ export async function runTournamentRecoveryCli(
         playerCount: players.length,
         completeItemLines: players.filter((player) => player.items?.length === 7).length,
         mvpCount: players.filter((player) => player.mvp).length,
+        svpCount: players.filter((player) => player.svp).length,
       },
       duplicateChecks: preflight.duplicateChecks,
       invariants: {
@@ -208,6 +209,7 @@ export async function runTournamentRecoveryCli(
       lpApplied: false,
       itemLines: audit.after.completeItemLines,
       mvpCount: audit.after.mvpCount,
+      svpCount: audit.after.svpCount,
       auditPath: path.relative(process.cwd(), auditPath),
     };
     console.log(JSON.stringify(output, null, 2));
