@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import MobileNav from "@/components/MobileNav";
 
 const competitiveLinks = [
-  { href: "/split-ii", label: "Split II: Draft" },
+  { href: "/split-ii", label: "Split II: Champions" },
   { href: "/tournaments", label: "Past Tournaments" },
 ];
 
