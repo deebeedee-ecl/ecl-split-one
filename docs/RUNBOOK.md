@@ -699,6 +699,8 @@ When verified evidence contains an intentional lineup that the normal rules reje
 
 A missing provider key is not permission to rewrite a profile during tournament publication. When the lineup and tournament registration snapshot are independently verified, an owner-approved recovery may name only the affected stable profile IDs in `allowMissingProviderKeyProfileIds`. The dry run rejects unused IDs and records that the durable profile identity remains unchanged.
 
+An existing approved result that was originally retained from screenshot evidence without a League Game ID or Lzyumi provider ID may receive an SVP-only correction through the structured recovery workflow with `allowScreenshotOnlyAwardCorrection: true`. This exception is valid only when the current approved predecessor retains screenshot evidence, the replacement preserves its fixture, source, platform, winner, timestamp, duration, note, ten stable players, statistics, items and MVP byte-for-byte after normalization, and exactly one losing-team player changes from no SVP to SVP. It fails closed when an external identity exists, when the current result already has an SVP, or when any non-SVP payload field changes. It never permits a new result without an external game identity and does not bypass the fingerprint, replacement, audit, notification-off or ranked/inhouse invariants.
+
 ### Reusable read-only preflight
 
 `scripts/preflight-split-ii-result.ts` performs the reusable portion of steps 2–5 without calling Lzyumi and without exposing an apply mode. Start from the sanitized shape in `scripts/split-ii-result-manifest.example.json`, place the real manifest in an ignored local directory such as `.tmp/`, and validate its structure first:

@@ -112,7 +112,9 @@ export async function runTournamentRecoveryCli(
 ) {
   const value = JSON.parse(await readFile(path.resolve(options.input), "utf8"));
   const parsedRecovery = parseTournamentRecovery(value);
-  const parsedReport = parseReport(parsedRecovery.report);
+  const parsedReport = parseReport(parsedRecovery.report, {
+    allowMissingExternalGameIdentity: parsedRecovery.approval.allowScreenshotOnlyAwardCorrection,
+  });
   const db = dependencies?.db ?? new PrismaClient({ log: [] });
   const ownsDatabase = !dependencies?.db;
   try {
