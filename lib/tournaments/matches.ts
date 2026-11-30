@@ -267,7 +267,7 @@ export async function submitTournamentReport(db:PrismaClient,actor:TournamentAct
   },{maxWait:10000,timeout:20000});
 }
 
-export async function reviewTournamentReport(db:PrismaClient,reportId:string,decision:'approve'|'reject',reason:string,mvpProfileId?:string,delivery:{notify:boolean}={notify:true},recoveryApproval?:TournamentRecoveryApproval) {
+export async function reviewTournamentReport(db:PrismaClient,reportId:string,decision:'approve'|'reject',reason:string,mvpProfileId?:string,delivery:{notify:boolean}={notify:true},recoveryApproval?:TournamentRecoveryApproval,svpProfileId?:string) {
   const note=text(reason,2000);
   if(!note)throw new TournamentError("Record a review note before approving or rejecting.");
   return db.$transaction(async tx=>{
@@ -281,6 +281,10 @@ export async function reviewTournamentReport(db:PrismaClient,reportId:string,dec
     if(mvpProfileId!==undefined){
       if(mvpProfileId&&!input.payload.players.some(p=>p.profileId===mvpProfileId&&p.teamId===input.payload.winnerTeamId))throw new TournamentError('Select an MVP from the winning lineup.');
       for(const p of input.payload.players)p.mvp=p.profileId===mvpProfileId;
+    }
+    if(svpProfileId!==undefined){
+      if(svpProfileId&&!input.payload.players.some(p=>p.profileId===svpProfileId&&p.teamId!==input.payload.winnerTeamId))throw new TournamentError('Select an SVP from the losing lineup.');
+      for(const p of input.payload.players)p.svp=p.profileId===svpProfileId;
     }
     await normalizedReport(tx,eventId,input,recoveryApproval);
     const providerId=storedProviderId(report.raw);

@@ -20,6 +20,7 @@ type ManifestPlayer = {
   gold?: number;
   position?: string;
   mvp?: boolean;
+  svp?: boolean;
   guestSubstitute?: boolean;
 };
 
@@ -92,6 +93,9 @@ export function parseManifest(value: unknown): ResultManifest {
     if (player.mvp !== undefined && typeof player.mvp !== "boolean") {
       throw new Error(`players[${index}].mvp must be a boolean.`);
     }
+    if (player.svp !== undefined && typeof player.svp !== "boolean") {
+      throw new Error(`players[${index}].svp must be a boolean.`);
+    }
     if (player.guestSubstitute !== undefined && typeof player.guestSubstitute !== "boolean") {
       throw new Error(`players[${index}].guestSubstitute must be a boolean.`);
     }
@@ -115,6 +119,7 @@ export function parseManifest(value: unknown): ResultManifest {
       ...(optionalInteger(player.gold, `players[${index}].gold`) === undefined ? {} : { gold: Number(player.gold) }),
       ...(player.position === undefined ? {} : { position: text(player.position, `players[${index}].position`) }),
       ...(player.mvp === undefined ? {} : { mvp: player.mvp }),
+      ...(player.svp === undefined ? {} : { svp: player.svp }),
       ...(player.guestSubstitute === undefined ? {} : { guestSubstitute: player.guestSubstitute }),
     };
   });
@@ -213,6 +218,7 @@ export function publicManifestSummary(manifest: ResultManifest) {
       player.position !== undefined
     ).length,
     mvpCount: manifest.players.filter((player) => player.mvp).length,
+    svpCount: manifest.players.filter((player) => player.svp).length,
     guestSubstituteCount: manifest.players.filter((player) => player.guestSubstitute).length,
   };
 }
@@ -303,6 +309,7 @@ async function main() {
       deaths: number;
       assists: number;
       mvp: boolean;
+      svp: boolean;
     }> = [];
     for (const [index, player] of manifest.players.entries()) {
       const candidates = registrationByIdentity.get(normalizedRiotId(player.riotId)) ?? [];
@@ -320,6 +327,7 @@ async function main() {
           deaths: player.deaths,
           assists: player.assists,
           mvp: Boolean(player.mvp),
+          svp: Boolean(player.svp),
         });
         continue;
       }
@@ -368,6 +376,7 @@ async function main() {
         deaths: player.deaths,
         assists: player.assists,
         mvp: Boolean(player.mvp),
+        svp: Boolean(player.svp),
       });
     }
     if (new Set(resolvedPlayers.map((player) => player.profileId)).size !== resolvedPlayers.length) {
@@ -408,6 +417,12 @@ async function main() {
       blockers.push("MVP must belong to the winning team.");
     }
     if (!mvpPlayers.length) warnings.push("No MVP was supplied; review whether the evidence supports one.");
+    const svpPlayers = resolvedPlayers.filter((player) => player.svp);
+    if (svpPlayers.length > 1) blockers.push("At most one player may be marked SVP.");
+    if (svpPlayers.length === 1 && winner && svpPlayers[0].teamId === winner.id) {
+      blockers.push("SVP must belong to the losing team.");
+    }
+    if (!svpPlayers.length) warnings.push("No SVP was supplied; review whether the evidence supports one.");
     if (publicManifestSummary(manifest).completeStatLines !== 10) {
       warnings.push("One or more optional champion/item/damage/gold/position stat lines are incomplete.");
     }

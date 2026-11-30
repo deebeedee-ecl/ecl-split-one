@@ -4,7 +4,7 @@ export class TournamentError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 export type Schedule = { state: "PROPOSED" | "CONFIRMED"; at: string; byTeam: string; revision: number; channelId?: string; actor: string };
-export type MatchPlayer = { profileId: string; teamId: string; name: string; riotId: string; substitute: boolean; guestSubstitute?: boolean; champion?: string; items?: number[]; damage?: number; gold?: number; position?: string; kills?: number; deaths?: number; assists?: number; mvp: boolean };
+export type MatchPlayer = { profileId: string; teamId: string; name: string; riotId: string; substitute: boolean; guestSubstitute?: boolean; champion?: string; items?: number[]; damage?: number; gold?: number; position?: string; kills?: number; deaths?: number; assists?: number; mvp: boolean; svp: boolean };
 export type MatchPayload = { winnerTeamId: string; durationSeconds: number; playedAt: string; players: MatchPlayer[]; note: string; statsComplete: boolean };
 export type ReportInput = { fixtureId: string; gameNumber: number; platform: string; leagueGameId: string | null; providerId: string | null; source: "MANUAL" | "JSON" | "HUB"; payload: MatchPayload; raw?: unknown; evidence?: { name: string; dataUrl: string }; replacesId?: string };
 export function object(value: unknown): Record<string, unknown> {
@@ -62,6 +62,8 @@ export function parseReport(value: unknown): ReportInput {
     const stats = [row.kills, row.deaths, row.assists];
     if(row.items!==undefined&&(!Array.isArray(row.items)||row.items.length>7))throw new TournamentError('Items must contain at most seven item IDs.');
     if (stats.some(v => v !== undefined && v !== null) && !stats.every(v => typeof v === "number")) throw new TournamentError("Enter all three K/D/A values for a player, or leave all three blank.");
+    if (row.mvp !== undefined && typeof row.mvp !== "boolean") throw new TournamentError("MVP must be a boolean.");
+    if (row.svp !== undefined && typeof row.svp !== "boolean") throw new TournamentError("SVP must be a boolean.");
     const guest = row.guestSubstitute === undefined
       ? null
       : row.guestSubstitute === true
@@ -72,7 +74,7 @@ export function parseReport(value: unknown): ReportInput {
     const guestName = guestIdentity && guest ? (guest.displayName === undefined ? guestIdentity.name : text(guest.displayName, 80)) : "";
     return { profileId: guestIdentity ? guestParticipantId(platform, guestIdentity.riotId) : text(row.profileId, 100), teamId: text(row.teamId, 150),
       name: guestName, riotId: guestIdentity?.riotId ?? "",
-      substitute: Boolean(guestIdentity), ...(guestIdentity ? { guestSubstitute: true as const } : {}), mvp: row.mvp === true,
+      substitute: Boolean(guestIdentity), ...(guestIdentity ? { guestSubstitute: true as const } : {}), mvp: row.mvp === true, svp: row.svp === true,
       ...(stats.every(v => typeof v === "number") ? { kills: integer(row.kills, 0, 200), deaths: integer(row.deaths, 0, 200), assists: integer(row.assists, 0, 300) } : {}),
       ...(row.champion ? { champion: text(row.champion, 80) } : {}),
       ...(Array.isArray(row.items)?{items:row.items.map(id=>integer(id,0,100000))}:{}),
@@ -81,9 +83,11 @@ export function parseReport(value: unknown): ReportInput {
       ...(row.position?{position:text(row.position,30)}:{}) };
   });
   if (new Set(players.map(p => p.profileId)).size !== 10) throw new TournamentError("A player cannot appear twice in one game.");
-  if (players.filter(p => p.mvp).length > 1) throw new TournamentError("Choose at most one MVP.");
   const winnerTeamId = text(p.winnerTeamId, 150);
+  if (players.filter(p => p.mvp).length > 1) throw new TournamentError("Choose at most one MVP.");
+  if (players.filter(p => p.svp).length > 1) throw new TournamentError("Choose at most one SVP.");
   if (players.some(p => p.mvp && p.teamId !== winnerTeamId)) throw new TournamentError("The MVP must be on the winning team.");
+  if (players.some(p => p.svp && p.teamId === winnerTeamId)) throw new TournamentError("The SVP must be on the losing team.");
   const leagueGameId = b.leagueGameId ? text(b.leagueGameId, 20) : null;
   const providerId = b.providerId ? text(b.providerId, 200) : null;
   if (providerId && !/^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId)) throw new TournamentError("Provider ID has an invalid format.");

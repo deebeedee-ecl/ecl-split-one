@@ -292,8 +292,10 @@ confirmed China-time schedule. Tournament format shows the same seeded bracket
 and the final's actual November 29 date.
 
 The match-stat dialog labels registered floaters and approved last-minute guest
-players with a `SUB` badge. The same player, item, K/D/A, damage, gold, and MVP
-scoreboards are retained for each game inside a playoff-series dialog. Guest
+players with a `SUB` badge. Its Award column displays a gold `MVP` badge only
+for the verified winning-team standout and a blue `SVP` badge only for the
+verified losing-team standout. The same player, item, K/D/A, damage, gold, and
+award scoreboards are retained for each game inside a playoff-series dialog. Guest
 Riot IDs are result snapshots, not links to an ECL account.
 
 ### World Cup

@@ -123,7 +123,11 @@ export default function TournamentResultList({ data }: { data: TournamentData })
             <td>{player.items ? <div className={styles.scoreItems}>{player.items.map((item, index) => item ? <Image key={index} src={`/lol/items/${item}.png`} alt={`Item ${item}`} width={26} height={26} /> : <span key={index} className={styles.emptyItem} aria-label="Empty item slot" />)}</div> : <span className={styles.resultMeta}>Not reported</span>}</td>
             <td>{player.kills === undefined ? "Not reported" : `${player.kills} / ${player.deaths} / ${player.assists}`}</td>
             <td>{player.damage?.toLocaleString("en-GB") ?? "—"}</td><td>{player.gold?.toLocaleString("en-GB") ?? "—"}</td>
-            <td>{player.mvp && <span className={styles.mvpBadge}>MVP</span>}</td>
+            <td>{player.mvp
+              ? <span className={styles.mvpBadge}>MVP</span>
+              : player.svp
+                ? <span className={styles.svpBadge}>SVP</span>
+                : null}</td>
           </tr>)}</tbody>
         </table></div>
       </section>)}
