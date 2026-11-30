@@ -321,7 +321,33 @@ try {
   assert.equal(posts,beforeRejectedPost+1,'Registration writes must not be automatically retried');
   console.log('PASS: scheduled opening, full capacity, unavailable roster, retry recovery and rejected signup has no false confirmation');
   const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:[]},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
-  matchState={teams:[home,away],fixtures:[{id:'f1',code:'RR01',stage:'ROUND_ROBIN',week:1,bestOf:1,homeTeamId:'home',awayTeamId:'away',homeScore:1,awayScore:0,schedule:{at:'2026-10-26T12:00:00Z',state:'CONFIRMED'}},{id:'sf1',code:'SF01',stage:'SEMIFINAL',week:3,bestOf:3,homeTeamId:'home',awayTeamId:'away',homeScore:0,awayScore:0,schedule:null},{id:'final1',code:'F01',stage:'FINAL',week:4,bestOf:5,homeTeamId:'home',awayTeamId:'away',homeScore:3,awayScore:1,schedule:null}],standings:[{id:'home',name:'BallBreakers',played:1,wins:1,losses:0,winTimeSeconds:1800,tied:false},{id:'away',name:'Phoenix',played:1,wins:0,losses:1,winTimeSeconds:0,tied:false}],reports:[{id:'r1',fixtureId:'f1',gameNumber:1,leagueGameId:'100001',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-24T12:00:00Z',note:'Approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}},{id:'r0',fixtureId:'f1',gameNumber:1,leagueGameId:'100000',payload:{winnerTeamId:'home',durationSeconds:1800,playedAt:'2026-10-23T12:00:00Z',note:'Earlier approved fixture',players:[{profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:true,substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'}]}}],leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]}};
+  const resultPayload=(winnerTeamId,playedAt,note)=>({
+    winnerTeamId,durationSeconds:1800,playedAt,note,players:[
+      {profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:winnerTeamId==='home',substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'},
+      {profileId:'p2',name:'Opponent',riotId:'Opponent#1234',teamId:'away',kills:2,deaths:5,assists:4,mvp:winnerTeamId==='away',champion:'54',items:[3075,3047,0],damage:30100,gold:15200,position:'TOP'},
+    ],
+  });
+  matchState={
+    teams:[home,away],
+    fixtures:[
+      {id:'f1',code:'RR01',stage:'ROUND_ROBIN',week:1,bestOf:1,homeTeamId:'home',awayTeamId:'away',homeScore:1,awayScore:0,schedule:{at:'2026-10-26T12:00:00Z',state:'CONFIRMED'}},
+      {id:'sf1',code:'SF01',stage:'SEMIFINAL',week:3,bestOf:3,homeTeamId:'home',awayTeamId:'away',homeScore:2,awayScore:1,schedule:null},
+      {id:'final1',code:'F01',stage:'FINAL',week:4,bestOf:5,homeTeamId:'home',awayTeamId:'away',homeScore:3,awayScore:1,schedule:null},
+    ],
+    standings:[{id:'home',name:'BallBreakers',played:1,wins:1,losses:0,winTimeSeconds:1800,tied:false},{id:'away',name:'Phoenix',played:1,wins:0,losses:1,winTimeSeconds:0,tied:false}],
+    reports:[
+      {id:'r1',fixtureId:'f1',gameNumber:1,leagueGameId:'100001',payload:resultPayload('home','2026-10-24T12:00:00Z','Approved fixture')},
+      {id:'r0',fixtureId:'f1',gameNumber:1,leagueGameId:'100000',payload:resultPayload('home','2026-10-23T12:00:00Z','Earlier approved fixture')},
+      {id:'sf-game-1',fixtureId:'sf1',gameNumber:1,leagueGameId:'200001',payload:resultPayload('away','2026-11-15T13:00:00Z','Semifinal game 1')},
+      {id:'sf-game-2',fixtureId:'sf1',gameNumber:2,leagueGameId:'200002',payload:resultPayload('home','2026-11-15T14:00:00Z','Semifinal game 2')},
+      {id:'sf-game-3',fixtureId:'sf1',gameNumber:3,leagueGameId:'200003',payload:resultPayload('home','2026-11-15T15:00:00Z','Semifinal game 3')},
+      {id:'final-game-1',fixtureId:'final1',gameNumber:1,leagueGameId:'300001',payload:resultPayload('away','2026-11-29T10:19:00Z','Final game 1')},
+      {id:'final-game-2',fixtureId:'final1',gameNumber:2,leagueGameId:'300002',payload:resultPayload('home','2026-11-29T11:09:00Z','Final game 2')},
+      {id:'final-game-3',fixtureId:'final1',gameNumber:3,leagueGameId:'300003',payload:resultPayload('home','2026-11-29T12:20:00Z','Final game 3')},
+      {id:'final-game-4',fixtureId:'final1',gameNumber:4,leagueGameId:'300004',payload:resultPayload('home','2026-11-29T13:12:00Z','Final game 4')},
+    ],
+    leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]},
+  };
   state=structuredClone(config);await mount();
   const activate=async label=>{await act(async()=>button(label).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));await flush();};
   assert.deepEqual([...document.querySelectorAll('[aria-label="Tournament dates and draft status"] strong')].map(el=>el.textContent),['23 October','24 October','29 November','BallBreakers']);
@@ -336,7 +362,7 @@ try {
   assert.ok(container.textContent.includes('Bo5'));
   assert.ok(container.textContent.includes('3 : 1'));
   assert.ok(container.textContent.includes('Semifinals'));
-  assert.ok(container.textContent.includes('Game 1 side selection: BallBreakers'));
+  assert.ok(container.textContent.includes('2 : 1'));
   assert.ok(container.textContent.includes('losing team receives side selection'));
   assert.ok(container.querySelector('.fixtureTeam.fixtureWin').textContent.includes('BallBreakers'));
   assert.ok(container.querySelector('.fixtureTeam.fixtureLoss').textContent.includes('Phoenix'));
@@ -347,13 +373,22 @@ try {
   assert.ok(container.textContent.includes('Equal wins are ranked by lower total time'));
   assert.ok(!container.textContent.includes('MVP#1234'));
   await activate('Results');
-  assert.deepEqual([...container.querySelectorAll('.resultRow .resultMeta')].map(meta=>meta.textContent.slice(0,6)),['23 Oct','24 Oct']);
+  assert.deepEqual([...container.querySelectorAll('.resultStageHeading h4')].map(heading=>heading.textContent),['Round robin','Semifinals','Final']);
+  assert.deepEqual([...container.querySelectorAll('section[aria-labelledby="round-robin-results"] .matchCards .resultMeta')].map(meta=>meta.textContent.slice(0,6)),['23 Oct','24 Oct']);
+  assert.equal(container.querySelectorAll('[aria-label$="series stats"]').length,2);
+  const finalButton=document.querySelector('[aria-label="View Final BallBreakers vs Phoenix series stats"]');assert.ok(finalButton);assert.ok(finalButton.textContent.includes('3–1'));assert.ok(finalButton.textContent.includes('4 games'));
   const resultButton=document.querySelector('[aria-label="View BallBreakers vs Phoenix match stats"]');assert.ok(resultButton);
   await click(resultButton);
   const scoreboard=document.querySelector('[role="dialog"]');assert.ok(scoreboard.textContent.includes('MVP#1234'));assert.ok(scoreboard.textContent.includes('SUB'));assert.ok(scoreboard.textContent.includes('5 / 2 / 10'));assert.ok(scoreboard.textContent.includes('60,158'));assert.ok(scoreboard.textContent.includes('20,732'));assert.ok(scoreboard.querySelector('img[src="/lol/champions/51.png"]'));assert.ok(scoreboard.querySelector('img[src="/lol/items/3031.png"]'));
   await click(scoreboard.querySelector('button'));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,resultButton);
-  await click(resultButton);await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await until(()=>!document.querySelector('[role="dialog"]'));
-  console.log('PASS: results are chronological; popup shows champion, items, KDA, damage, gold and MVP; X/Escape close it and restore focus');
+  await click(finalButton);
+  const seriesDialog=document.querySelector('[role="dialog"]');
+  assert.ok(seriesDialog.textContent.includes('Final · BallBreakers 3–1 Phoenix · 4 games'));
+  assert.deepEqual([...seriesDialog.querySelectorAll('.seriesGameHeading p')].map(heading=>heading.textContent),['GAME 1','GAME 2','GAME 3','GAME 4']);
+  assert.deepEqual([...seriesDialog.querySelectorAll('.seriesGameHeading > span')].map(meta=>meta.textContent.slice(0,13)),['29 Nov, 18:19','29 Nov, 19:09','29 Nov, 20:20','29 Nov, 21:12']);
+  assert.equal(seriesDialog.querySelectorAll('.scoreboard').length,8);
+  await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,finalButton);
+  console.log('PASS: Results groups round robin, semifinals and final; playoff cards show aggregate scores and chronological multi-game scoreboards');
   await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Test MVP'));
   console.log('PASS: shared fixture data renders China time, approved results and match details, standings and Top 3 leaders');
   const completed=structuredClone(matchState);

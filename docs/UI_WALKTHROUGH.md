@@ -264,7 +264,14 @@ Settings loads an editable settings projection rather than the full account row.
 
 The current main dashboard and public navigation are centered on Split II. Event behavior is implemented by the Split II registration/dashboard components and event-specific admin routes.
 
-The Results tab presents approved matches in chronological order, oldest first. The ordering is derived from each report payload's `playedAt` timestamp, with game number and report ID used only as deterministic tie-breakers. After the final is complete, Tournament format resolves the live semifinal scores, finalists, final score, and champion from the same approved tournament feed instead of retaining winner placeholders.
+The Results tab separates Round robin, Semifinals, and Final. Round-robin games
+remain individual chronological result cards. Each completed playoff fixture is
+one series card with its aggregate score; opening it shows every approved game
+in that series chronologically. Ordering is derived from each report payload's
+`playedAt` timestamp, with game number and report ID used only as deterministic
+tie-breakers. After the final is complete, Tournament format resolves the live
+semifinal scores, finalists, final score, and champion from the same approved
+tournament feed instead of retaining winner placeholders.
 
 The Standings tab orders teams by wins and then by lower total duration of the
 games they won. It displays that `Win time` value; only teams equal on both
@@ -277,7 +284,10 @@ the rule that each game's loser selects side for the next game and any
 confirmed China-time schedule. Tournament format shows the same seeded bracket
 and the final's actual November 29 date.
 
-The match-stat dialog labels registered floaters and approved last-minute guest players with a `SUB` badge. Guest Riot IDs are result snapshots, not links to an ECL account.
+The match-stat dialog labels registered floaters and approved last-minute guest
+players with a `SUB` badge. The same player, item, K/D/A, damage, gold, and MVP
+scoreboards are retained for each game inside a playoff-series dialog. Guest
+Riot IDs are result snapshots, not links to an ECL account.
 
 ### World Cup
 

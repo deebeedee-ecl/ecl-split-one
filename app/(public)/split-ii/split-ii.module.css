@@ -349,6 +349,13 @@
 .leaderGrid li span { display:block; color:#dfbd73; margin-top:5px; }
 .leaderGrid small { color:#a4adbe; }
 
+.resultGroups { display:grid; gap:44px; margin-top:30px; }
+.resultStage { min-width:0; }
+.resultStageHeading { display:flex; align-items:end; justify-content:space-between; gap:20px; padding:0 2px 13px; border-bottom:1px solid #30394a; }
+.resultStageHeading p, .seriesGameHeading p { margin:0 0 5px; color:#7690ff; font-size:9px; font-weight:800; letter-spacing:.12em; }
+.resultStageHeading h4 { margin:0; color:#f5f7fb; font-size:22px; }
+.resultStageHeading > span { color:#a4adbe; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.resultStage .matchCards { margin-top:16px; }
 .resultRow { position:relative; display:grid; gap:12px; width:100%; text-align:left; background:#111927; border:1px solid #30394a; border-left:3px solid #254dff; padding:18px; cursor:pointer; }
 .resultRow:hover, .resultRow:focus-visible { background:#192237; outline:2px solid #7c96ff; outline-offset:2px; }
 .resultTeams { display:flex; align-items:center; gap:22px; flex-wrap:wrap; }
@@ -360,6 +367,12 @@
 .resultOverlay { background:rgba(0,0,0,.78); }
 .resultDialog { width:min(1080px,calc(100vw - 32px)); max-width:none; max-height:90dvh; overflow-y:auto; padding:28px; background:#101722; color:#f2f4fa; border:1px solid #3c4860; border-top:3px solid #254dff; border-radius:8px; }
 .resultTitle { padding-right:28px; font-size:23px; font-weight:800; }
+.resultSeriesSummary { color:#a4adbe; font-size:12px; line-height:1.7; }
+.seriesGame { min-width:0; }
+.seriesGame + .seriesGame { margin-top:44px; padding-top:34px; border-top:1px solid #3c4860; }
+.seriesGameHeading { display:flex; align-items:end; justify-content:space-between; gap:20px; margin:22px 0 16px; padding:14px 16px; border-left:3px solid #254dff; background:#151e2e; }
+.seriesGameHeading h3 { margin:0; font-size:18px; }
+.seriesGameHeading > span { color:#a4adbe; font-size:11px; white-space:nowrap; }
 .scoreTeamHeading { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:750; margin:14px 0 10px; }
 .scoreTeamHeading > span { margin-left:auto; font-size:11px; letter-spacing:.08em; }
 .scoreboard { min-width:780px; }
@@ -371,7 +384,7 @@
 .emptyItem { display:block; width:26px; height:26px; background:#0b1019; }
 .missingChampion { display:grid; place-items:center; width:38px; height:38px; background:#202a3d; }
 .mvpBadge { color:#efca76; background:#46371c; padding:4px 7px; border:1px solid #9b7940; border-radius:3px; font-size:11px; font-weight:800; }
-@media (max-width:560px) { .resultDialog { padding:20px 12px; } .resultTitle { font-size:18px; } }
+@media (max-width:560px) { .resultDialog { padding:20px 12px; } .resultTitle { font-size:18px; } .resultStageHeading h4 { font-size:19px; } .seriesGameHeading { align-items:flex-start; flex-direction:column; } }
 
 /* Results live above the fixed Hub shell (z-index 200). */
 .resultOverlay { z-index:1000; background:rgba(3,6,12,.85); backdrop-filter:blur(8px); }
