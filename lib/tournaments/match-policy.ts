@@ -50,7 +50,7 @@ export function storedProviderId(value: unknown) {
   return /^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId) ? providerId : null;
 }
 
-export function parseReport(value: unknown): ReportInput {
+export function parseReport(value: unknown, options: { allowMissingExternalGameIdentity?: boolean } = {}): ReportInput {
   const b = object(value), p = object(b.payload);
   if (!["MANUAL", "JSON", "HUB"].includes(String(b.source))) throw new TournamentError("Choose a report source.");
   const source = b.source as ReportInput["source"];
@@ -91,7 +91,7 @@ export function parseReport(value: unknown): ReportInput {
   const leagueGameId = b.leagueGameId ? text(b.leagueGameId, 20) : null;
   const providerId = b.providerId ? text(b.providerId, 200) : null;
   if (providerId && !/^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId)) throw new TournamentError("Provider ID has an invalid format.");
-  if (!leagueGameId && !providerId) throw new TournamentError("Provide an exact League Game ID or verified Lzyumi provider ID.");
+  if (!leagueGameId && !providerId && !options.allowMissingExternalGameIdentity) throw new TournamentError("Provide an exact League Game ID or verified Lzyumi provider ID.");
   if (leagueGameId && !/^\d{5,20}$/.test(leagueGameId)) throw new TournamentError("Game ID must contain 5–20 digits.");
   let evidence: ReportInput["evidence"];
   if (b.evidence) {
@@ -102,6 +102,87 @@ export function parseReport(value: unknown): ReportInput {
   return { fixtureId: text(b.fixtureId, 150), gameNumber: integer(b.gameNumber ?? 1, 1, 5), platform, leagueGameId, providerId, source,
     payload: { winnerTeamId, durationSeconds: integer(p.durationSeconds, 60, 14400), playedAt: instant(p.playedAt), players, note: text(p.note ?? "", 2000), statsComplete: players.every(p => p.kills !== undefined) },
     ...(b.raw !== undefined ? { raw: b.raw } : {}), ...(evidence ? { evidence } : {}), ...(b.replacesId ? { replacesId: text(b.replacesId, 100) } : {}) };
+}
+
+type ScreenshotAwardPredecessor = {
+  id: string;
+  platform: string;
+  source: string;
+  leagueGameId: string | null;
+  payload: unknown;
+  raw: unknown;
+  evidence?: unknown;
+};
+
+function containsEvidenceKey(value: unknown, key: string, depth = 0): boolean {
+  if (depth > 6 || !value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((entry) => containsEvidenceKey(entry, key, depth + 1));
+  const record = value as Record<string, unknown>;
+  return Object.prototype.hasOwnProperty.call(record, key)
+    || Object.values(record).some((entry) => containsEvidenceKey(entry, key, depth + 1));
+}
+
+function awardInvariantPayload(value: MatchPayload) {
+  return {
+    winnerTeamId: value.winnerTeamId,
+    durationSeconds: value.durationSeconds,
+    playedAt: instant(value.playedAt),
+    note: value.note ?? "",
+    statsComplete: value.statsComplete === true,
+    players: [...value.players].map((player) => ({
+      profileId: player.profileId,
+      teamId: player.teamId,
+      name: player.name ?? "",
+      riotId: player.riotId ?? "",
+      substitute: player.substitute === true,
+      guestSubstitute: player.guestSubstitute === true,
+      mvp: player.mvp === true,
+      champion: player.champion ?? null,
+      items: player.items ?? null,
+      damage: player.damage ?? null,
+      gold: player.gold ?? null,
+      position: player.position ?? null,
+      kills: player.kills ?? null,
+      deaths: player.deaths ?? null,
+      assists: player.assists ?? null,
+    })).sort((left, right) => left.profileId.localeCompare(right.profileId)),
+  };
+}
+
+export function screenshotOnlyAwardCorrectionBlockers(
+  input: ReturnType<typeof parseReport>,
+  predecessor: ScreenshotAwardPredecessor | undefined,
+) {
+  const blockers: string[] = [];
+  if (!input.replacesId || !predecessor || predecessor.id !== input.replacesId) {
+    blockers.push("A screenshot-only award correction must replace the current approved fixture game.");
+    return blockers;
+  }
+  if (input.leagueGameId || input.providerId || predecessor.leagueGameId || storedProviderId(predecessor.raw)) {
+    blockers.push("The screenshot-only award exception is broader than this result requires.");
+  }
+  if (input.platform !== predecessor.platform || input.source !== predecessor.source) {
+    blockers.push("A screenshot-only award correction must preserve the report platform and source.");
+  }
+  if (!predecessor.evidence && !containsEvidenceKey(predecessor.raw, "previousScreenshotDraft")) {
+    blockers.push("The current result has no retained screenshot evidence for an award-only correction.");
+  }
+  const current = predecessor.payload as MatchPayload;
+  if (!current || !Array.isArray(current.players) || current.players.length !== 10) {
+    blockers.push("The current result payload cannot support an award-only correction.");
+    return blockers;
+  }
+  if (JSON.stringify(awardInvariantPayload(current)) !== JSON.stringify(awardInvariantPayload(input.payload))) {
+    blockers.push("A screenshot-only award correction may change only the SVP flag.");
+  }
+  if (current.players.filter((player) => player.svp === true).length !== 0) {
+    blockers.push("The current result already has an SVP and requires a normal evidence-backed correction.");
+  }
+  const selected = input.payload.players.filter((player) => player.svp === true);
+  if (selected.length !== 1 || selected[0].teamId === input.payload.winnerTeamId) {
+    blockers.push("A screenshot-only award correction must select exactly one losing-team SVP.");
+  }
+  return [...new Set(blockers)];
 }
 
 export function calculateTables(teams: { id: string; name: string }[], fixtures: { id: string; stage: string; bestOf: number; homeTeamId: string; awayTeamId: string }[], reports: { fixtureId: string; payload: unknown }[]) {

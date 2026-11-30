@@ -4,6 +4,7 @@ import { tournamentIdentity } from "./identity";
 import {
   object,
   parseReport,
+  screenshotOnlyAwardCorrectionBlockers,
   text,
   TournamentError,
   type MatchPayload,
@@ -51,6 +52,7 @@ export function parseTournamentRecovery(value: unknown): RecoveryEnvelope {
     allowIdentityDriftProfileIds: stringList(approvalInput.allowIdentityDriftProfileIds, "allowIdentityDriftProfileIds"),
     allowMissingProviderKeyProfileIds: stringList(approvalInput.allowMissingProviderKeyProfileIds, "allowMissingProviderKeyProfileIds"),
     allowExistingRankedCollision: approvalInput.allowExistingRankedCollision === true,
+    allowScreenshotOnlyAwardCorrection: approvalInput.allowScreenshotOnlyAwardCorrection === true,
   };
   const report = input.report;
   if (!report) throw new TournamentError("Recovery report is required.");
@@ -76,7 +78,9 @@ export async function preflightTournamentRecovery(
 ) {
   if (!actor.admin) throw new TournamentError("Admin access required.", 403);
   const recovery = parseTournamentRecovery(value);
-  const input = parseReport(recovery.report);
+  const input = parseReport(recovery.report, {
+    allowMissingExternalGameIdentity: recovery.approval.allowScreenshotOnlyAwardCorrection,
+  });
   if (input.source === "HUB") throw new TournamentError("Recovery reports must use an administrator source.");
 
   const event = await db.tournament.findUnique({ where: { slug: SPLIT_II_SLUG }, select: { id: true } });
@@ -150,7 +154,17 @@ export async function preflightTournamentRecovery(
 
   const approvedFixtureReports = await db.tournamentReport.findMany({
     where: { fixtureId: fixture.id, status: "APPROVED" },
-    select: { id: true, gameNumber: true, payload: true, reviewedAt: true },
+    select: {
+      id: true,
+      gameNumber: true,
+      platform: true,
+      source: true,
+      leagueGameId: true,
+      payload: true,
+      raw: true,
+      evidence: true,
+      reviewedAt: true,
+    },
     orderBy: [{ gameNumber: "asc" }, { id: "asc" }],
   });
   const replacedReport = input.replacesId
@@ -162,6 +176,10 @@ export async function preflightTournamentRecovery(
     }
   } else if (approvedFixtureReports.some((report) => report.gameNumber === input.gameNumber)) {
     blockers.push("The fixture game already has an approved result. Submit a correction instead.");
+  }
+  if (recovery.approval.allowScreenshotOnlyAwardCorrection) {
+    blockers.push(...screenshotOnlyAwardCorrectionBlockers(input, replacedReport));
+    if (replacedReport) warnings.push("The owner approved an SVP-only correction from retained screenshot evidence without inventing an external game identity.");
   }
   const priorSeries = approvedFixtureReports.filter((report) => report.id !== input.replacesId);
   const projectedSeries = [
@@ -242,12 +260,12 @@ export async function preflightTournamentRecovery(
     if (!usedMissingProviderKey.has(profileId)) blockers.push("A missing-provider-key approval is broader than the current profile state requires.");
   }
 
-  const externalGameId = input.leagueGameId ?? input.providerId!;
+  const externalGameId = input.leagueGameId ?? input.providerId;
   const numericGameId = input.leagueGameId ? Number(input.leagueGameId) : Number.NaN;
-  const variants: Prisma.InputJsonValue[] = [externalGameId];
+  const variants: Prisma.InputJsonValue[] = externalGameId ? [externalGameId] : [];
   if (input.leagueGameId && Number.isSafeInteger(numericGameId)) variants.push(numericGameId);
   const jsonPaths = [["gameId"], ["raw", "gameId"], ["recentMatch", "gameId"], ["raw", "recentMatch", "gameId"]];
-  const [tournamentReports, reportJob, legacyGame, inhouseSession, allReports] = await Promise.all([
+  const [tournamentReports, allReports] = await Promise.all([
     db.tournamentReport.findMany({
       where: {
         tournamentId: event.id,
@@ -260,6 +278,13 @@ export async function preflightTournamentRecovery(
       select: { id: true, status: true, fixtureId: true, gameNumber: true, leagueGameId: true },
       orderBy: { id: "asc" },
     }),
+    db.tournamentReport.findMany({
+      where: { tournamentId: event.id },
+      select: { id: true, fixtureId: true, gameNumber: true, status: true, leagueGameId: true, reviewedAt: true },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  const [reportJob, legacyGame, inhouseSession] = externalGameId ? await Promise.all([
     db.inhouseReportJob.findFirst({
       where: {
         status: { notIn: [...cancelledJobStatuses] },
@@ -272,12 +297,7 @@ export async function preflightTournamentRecovery(
       select: { id: true },
     }),
     db.inhouseSession.findFirst({ where: { lzyumiGameId: externalGameId }, select: { id: true } }),
-    db.tournamentReport.findMany({
-      where: { tournamentId: event.id },
-      select: { id: true, fixtureId: true, gameNumber: true, status: true, leagueGameId: true, reviewedAt: true },
-      orderBy: { id: "asc" },
-    }),
-  ]);
+  ]) : [null, null, null];
   const conflictingTournamentReports = tournamentReports.filter((report) =>
     report.id !== input.replacesId && ["PENDING", "APPROVED"].includes(report.status),
   );
@@ -366,6 +386,7 @@ export async function preflightTournamentRecovery(
       inhouseWrite: false,
       durableRiotIdentityWrite: false,
       existingRankedRowsPreserved: recovery.approval.allowExistingRankedCollision,
+      screenshotOnlyAwardCorrection: recovery.approval.allowScreenshotOnlyAwardCorrection,
     },
   };
 }
