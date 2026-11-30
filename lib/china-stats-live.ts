@@ -94,6 +94,10 @@ export type ChinaStatsLiveDetailPlayer = {
   assists: number | null;
   gold: number | null;
   damage: number | null;
+  score: number | null;
+  wasMvp: boolean;
+  wasSvp: boolean;
+  items: Array<string | null>;
   searchedPlayer: boolean;
 };
 
@@ -470,6 +474,19 @@ function nonNegativeInteger(value: unknown) {
   return parsed !== null && parsed >= 0 ? parsed : null;
 }
 
+function detailFlag(value: unknown, label: "mvp" | "svp") {
+  if (value === true || value === 1) return true;
+  const normalized = clean(value).toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === label;
+}
+
+function detailItems(player: Record<string, unknown>) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const itemId = nonNegativeInteger(player[`zhuangbei${index + 1}`]);
+    return itemId && itemId > 0 && itemId <= 999_999 ? String(itemId) : null;
+  });
+}
+
 function teamMetric(team: Record<string, unknown> | null, key: string) {
   return nonNegativeInteger(team?.[key]);
 }
@@ -533,6 +550,10 @@ export function normalizeChinaStatsLiveDetail({
         assists: kda?.assists ?? null,
         gold: detailMetric(player, "goldEarned"),
         damage: detailMetric(player, "totalDamageDealt"),
+        score: detailMetric(player, "scoreInfoNum"),
+        wasMvp: detailFlag(player.wasMvp, "mvp"),
+        wasSvp: detailFlag(player.wasSvp, "svp"),
+        items: detailItems(player),
         searchedPlayer: isSearchedPlayer,
       }];
     });

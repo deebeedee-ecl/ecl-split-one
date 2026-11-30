@@ -184,7 +184,17 @@ test("live detail normalization requires the verified player and removes openId 
     teamId: index < 5 ? 100 : 200,
     position: index % 5 === 0 ? "TOP" : "MID",
     scoreInfo: `${index + 1}/2/3`,
+    scoreInfoNum: 8.5 + index,
+    wasMvp: index === 0 ? "MVP" : 0,
+    wasSvp: index === 5 ? 1 : 0,
     win: index < 5 ? "win" : "loss",
+    zhuangbei1: index === 0 ? 1001 : 0,
+    zhuangbei2: index === 0 ? "2003" : 0,
+    zhuangbei3: index === 0 ? -1 : 0,
+    zhuangbei4: index === 0 ? 3157 : 0,
+    zhuangbei5: 0,
+    zhuangbei6: index === 0 ? 999_999_999 : 0,
+    zhuangbei7: index === 0 ? 3364 : 0,
     echartsMap: { goldEarned: 10_000 + index * 500, totalDamageDealt: 20_000 + index * 1000 },
   }));
   const raw = {
@@ -209,6 +219,12 @@ test("live detail normalization requires the verified player and removes openId 
   assert.equal(detail.teams[0].result, "Win");
   assert.equal(detail.teams[0].players[0].profileRiotId, "Synthetic0#LAB");
   assert.equal(detail.teams[0].players[0].kills, 1);
+  assert.equal(detail.teams[0].players[0].score, 8.5);
+  assert.equal(detail.teams[0].players[0].wasMvp, true);
+  assert.equal(detail.teams[0].players[0].wasSvp, false);
+  assert.deepEqual(detail.teams[0].players[0].items, ["1001", "2003", null, "3157", null, null, "3364"]);
+  assert.equal(detail.teams[1].players[0].wasSvp, true);
+  assert.ok(detail.teams.flatMap((team) => team.players).every((player) => player.items.length === 7));
   assert.deepEqual(detail.teams[0].context, {
     kills: 18,
     gold: 58_000,
@@ -280,6 +296,10 @@ test("live matchup refuses unavailable or ambiguous role pairing", () => {
     assists: 3,
     gold: 10_000,
     damage: 20_000,
+    score: 8.5,
+    wasMvp: index === 0,
+    wasSvp: false,
+    items: ["1001", "2003", null, null, null, null, "3364"],
     searchedPlayer: index === 0,
   });
   const detail = {
@@ -421,4 +441,17 @@ test("live lookup renders bounded final-state Matchups on the shared detail budg
   assert.match(source, /label="KP"/);
   assert.match(source, /loadMatchup=\{loadDetail\}/);
   assert.doesNotMatch(source, /lane[- ]at[- ]15|build order|gank attribution data/i);
+});
+
+test("live detail scoreboard renders final items, standout markers, damage, score, and duration", async () => {
+  const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
+  assert.match(source, /aria-label="Final items"/);
+  assert.match(source, /Empty final item slot/);
+  assert.match(source, /image unavailable/);
+  assert.match(source, /player\.wasMvp/);
+  assert.match(source, /player\.wasSvp/);
+  assert.match(source, /Numeric post-game score/);
+  assert.match(source, /label="Damage"/);
+  assert.match(source, /formatChinaStatsDuration\(detail\.durationSeconds\)/);
+  assert.doesNotMatch(source, /item timeline|build order data/i);
 });
