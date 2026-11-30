@@ -220,11 +220,18 @@ purely local projections of already loaded history and provide both reset and
 intentional zero-results states; they do not send another provider
 request. History K/D/A remains absent because the normalized history contract
 does not supply it, while a loaded detail scoreboard may show its normalized
-`scoreInfo`. A scoreboard identity becomes a profile link only after validating
-one full Riot ID; the destination preserves the selected China server and
-contains no `openId`, provider game ID, signed URL, or raw payload. Incomplete or
-malformed participant identities remain plain text. The existing leaderboard
-and global China Stats navigation continue to provide the minimal return path.
+`scoreInfo`. A loaded detail scoreboard also shows available final gold,
+champion damage, seven final item slots, MVP/SVP markers, numeric post-game
+score, and match duration. Item slots describe only the final state; they do
+not imply purchase order or timeline coverage. Missing or unknown item assets
+retain an intentional placeholder instead of breaking the row. Each scoreboard
+orders both teams as Top, Jungle, Middle, Bottom, then Support; unknown roles
+remain explicit and follow the known roles rather than being inferred. A player
+identity becomes a profile link only after validating one full Riot ID; the
+destination preserves the selected China server and contains no `openId`,
+provider game ID, signed URL, or raw payload. Incomplete or malformed
+participant identities remain plain text. The existing leaderboard and global
+China Stats navigation continue to provide the minimal return path.
 The 2026-11-28 rollout retained the deployed access and robots boundaries; its
 exact production evidence and rollback target are in `CHINA_STATS_DEMO.md`.
 

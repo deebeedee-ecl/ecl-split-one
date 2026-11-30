@@ -946,28 +946,58 @@ function LiveScoreboard({
   detail: ChinaStatsLiveDetail;
   server: ChinaStatsServerKey;
 }) {
+  const duration = formatChinaStatsDuration(detail.durationSeconds);
   return <div>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.11em] text-[#8eeaff]"><Swords size={16} />{detail.gameType.replaceAll("_", " ")}{detail.gameMode ? ` / ${detail.gameMode}` : ""}</p>
-      <p className="text-[11px] font-bold text-[#64748b]">Full match scoreboard</p>
+      <p className="text-[11px] font-bold text-[#64748b]">Full match scoreboard{duration ? ` · ${duration}` : ""}</p>
     </div>
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-4 2xl:grid-cols-2">
       {detail.teams.map((team, index) => <div key={team.id} className="overflow-hidden rounded-2xl border border-white/[0.08]">
         <div className={`flex items-center justify-between px-4 py-3 text-xs font-black uppercase tracking-[0.1em] ${team.result === "Win" ? "bg-emerald-400/10 text-emerald-200" : team.result === "Loss" ? "bg-red-400/[0.07] text-red-200" : "bg-white/[0.04] text-[#a9b7ca]"}`}><span>Team {index + 1}</span><span>{team.result}</span></div>
         <div className="divide-y divide-white/[0.05]">
-          {team.players.map((player, playerIndex) => <div key={`${team.id}-${playerIndex}`} className={`grid grid-cols-[36px_minmax(100px,1fr)_80px_64px] items-center gap-2 px-3 py-2.5 text-xs ${player.searchedPlayer ? "bg-[#36d7ff]/[0.07]" : ""}`}>
+          {team.players.map((player, playerIndex) => <div key={`${team.id}-${playerIndex}`} className={`grid grid-cols-[36px_minmax(0,1fr)] items-center gap-x-2 gap-y-2 px-3 py-2.5 text-xs sm:grid-cols-[36px_minmax(110px,1fr)_72px_62px_68px_minmax(154px,auto)] ${player.searchedPlayer ? "bg-[#36d7ff]/[0.07]" : ""}`}>
             {player.championId ? <Image src={`/lol/champions/${player.championId}.png`} alt={player.champion} width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /> : <span className="h-8 w-8 rounded-lg bg-white/[0.05]" />}
             <span className="min-w-0">
               <ScoreboardParticipantIdentity riotId={player.riotId} profileRiotId={player.profileRiotId} server={server} />
               <span className="mt-0.5 block truncate text-[10px] font-bold text-[#68778c]">{player.champion} / {player.role}</span>
+              {player.wasMvp || player.wasSvp || player.score !== null ? <span className="mt-1 flex flex-wrap gap-1">
+                {player.wasMvp ? <span className="rounded-md bg-amber-300/15 px-1.5 py-0.5 text-[9px] font-black text-amber-200">MVP</span> : null}
+                {player.wasSvp ? <span className="rounded-md bg-cyan-300/10 px-1.5 py-0.5 text-[9px] font-black text-cyan-200">SVP</span> : null}
+                {player.score !== null ? <span title="Numeric post-game score" className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-black text-[#8290a4]">Score {player.score.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span> : null}
+              </span> : null}
             </span>
-            <span className="font-black text-[#cbd5e1]">{player.kda ?? "—"}</span>
-            <span className="text-right font-bold text-[#8290a4]">{player.gold === null ? "—" : `${(player.gold / 1000).toFixed(1)}k`}</span>
+            <span className="col-start-2 grid grid-cols-3 gap-2 sm:contents">
+              <ScoreboardMetric label="K / D / A" value={player.kda ?? "—"} />
+              <ScoreboardMetric label="Gold" value={formatMatchupNumber(player.gold)} />
+              <ScoreboardMetric label="Damage" value={formatMatchupNumber(player.damage)} />
+            </span>
+            <span aria-label="Final items" className="col-start-2 flex min-w-0 gap-1 sm:col-auto">
+              {player.items.map((itemId, slotIndex) => <ScoreboardItem key={`${slotIndex}-${itemId ?? "empty"}`} itemId={itemId} slot={slotIndex + 1} />)}
+            </span>
           </div>)}
         </div>
       </div>)}
     </div>
   </div>;
+}
+
+function ScoreboardMetric({ label, value }: { label: string; value: string }) {
+  return <span aria-label={`${label}: ${value}`} className="min-w-0"><span className="block text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</span><span className="mt-0.5 block truncate text-[11px] font-black text-[#cbd5e1]">{value}</span></span>;
+}
+
+function ScoreboardItem({ itemId, slot }: { itemId: string | null; slot: number }) {
+  const [failed, setFailed] = useState(false);
+  if (!itemId) return <span aria-label={`Empty final item slot ${slot}`} className="h-[22px] w-[22px] shrink-0 rounded-md border border-white/[0.07] bg-white/[0.025]" />;
+  if (failed) return <span aria-label={`Item ${itemId} image unavailable`} title={`Item ${itemId} image unavailable`} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-amber-200/15 bg-amber-200/[0.04] text-[9px] font-black text-amber-100/70">?</span>;
+  return <Image src={`/lol/items/${itemId}.png`} alt={`Final item ${itemId}`} title={`Item ${itemId}`} width={22} height={22} onError={() => setFailed(true)} className="h-[22px] w-[22px] shrink-0 rounded-md object-cover" />;
+}
+
+function formatChinaStatsDuration(value: number | null) {
+  if (value === null || value < 0) return null;
+  const minutes = Math.floor(value / 60);
+  const seconds = value % 60;
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
 function ScoreboardParticipantIdentity({

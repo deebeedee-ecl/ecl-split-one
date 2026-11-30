@@ -1,6 +1,6 @@
 # China Stats demo brief
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-11-30
 
 Status: active, allowlisted product demo; authenticated read-only broker live
 
@@ -126,6 +126,12 @@ The first demo is complete only when the following user journey feels coherent.
 - Support useful local filters over already loaded rows: queue, champion, role,
   and result. Filtering must not create additional provider requests.
 - Expand a row in place to show the complete 5v5 scoreboard.
+- Order each team by the conventional League role sequence: Top, Jungle,
+  Middle, Bottom, Support. Preserve unknown roles explicitly and place them
+  after the known roles instead of inferring a role.
+- Show final K/D/A, gold, champion damage, seven final item slots, provider-
+  confirmed MVP/SVP markers, numeric post-game score, and match duration when
+  those fields are available in the allowlisted detail projection.
 - Make every participant with a verified full Riot ID clickable into their
   China Stats profile on the same server.
 - Use explicit loading, partial-failure, retry, empty, and detail-budget states.
@@ -170,8 +176,9 @@ The demo is ready to show when all of these are true:
 - [ ] Solo/Duo, Flex, optional recent statistics, empty history, and partial
       provider failures have intentional presentation states.
 - [ ] Match rows are compact, readable, and expose the agreed filters.
-- [ ] Expanded scoreboards show ten players, and verified participant links
-      open the correct server/profile search.
+- [ ] Expanded scoreboards show ten players with available final combat/build
+      evidence, and verified participant links open the correct server/profile
+      search.
 - [ ] The bounded Matchups view communicates useful final-state comparisons
       without unsupported timeline claims.
 - [ ] Loading, retry, empty, unavailable, and request-budget states are visible
@@ -212,8 +219,6 @@ These ideas are valuable but must not delay the first external demonstrations:
 - aggregate population-wide champion/build statistics;
 - gold, XP, CS, level, kill, assist, item, or objective timelines;
 - map playback, gank attribution, lane-at-15, or build-order claims;
-- final item slots until the normalized Lzyumi detail field/value contract is
-  verified by a privacy-safe schema probe;
 - assets, skin collections, champion mastery, honor screenshots, TFT history,
   bots, mobile apps, or a commercial API;
 - redesigning the rest of ECL to match the demo;

@@ -94,6 +94,10 @@ export type ChinaStatsLiveDetailPlayer = {
   assists: number | null;
   gold: number | null;
   damage: number | null;
+  score: number | null;
+  wasMvp: boolean;
+  wasSvp: boolean;
+  items: Array<string | null>;
   searchedPlayer: boolean;
 };
 
@@ -217,6 +221,25 @@ function roleName(value: string) {
     UTILITY: "Support",
   };
   return roles[normalized] ?? "Role unavailable";
+}
+
+const DETAIL_ROLE_ORDER = new Map([
+  ["Top", 0],
+  ["Jungle", 1],
+  ["Middle", 2],
+  ["Bottom", 3],
+  ["Support", 4],
+]);
+
+function sortDetailPlayersByRole(players: ChinaStatsLiveDetailPlayer[]) {
+  return players
+    .map((player, providerIndex) => ({ player, providerIndex }))
+    .sort((left, right) => {
+      const leftOrder = DETAIL_ROLE_ORDER.get(left.player.role) ?? DETAIL_ROLE_ORDER.size;
+      const rightOrder = DETAIL_ROLE_ORDER.get(right.player.role) ?? DETAIL_ROLE_ORDER.size;
+      return leftOrder - rightOrder || left.providerIndex - right.providerIndex;
+    })
+    .map(({ player }) => player);
 }
 
 function normalizeRate(value: unknown, wins: number | null, losses: number | null) {
@@ -470,6 +493,19 @@ function nonNegativeInteger(value: unknown) {
   return parsed !== null && parsed >= 0 ? parsed : null;
 }
 
+function detailFlag(value: unknown, label: "mvp" | "svp") {
+  if (value === true || value === 1) return true;
+  const normalized = clean(value).toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === label;
+}
+
+function detailItems(player: Record<string, unknown>) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const itemId = nonNegativeInteger(player[`zhuangbei${index + 1}`]);
+    return itemId && itemId > 0 && itemId <= 999_999 ? String(itemId) : null;
+  });
+}
+
 function teamMetric(team: Record<string, unknown> | null, key: string) {
   return nonNegativeInteger(team?.[key]);
 }
@@ -511,7 +547,7 @@ export function normalizeChinaStatsLiveDetail({
   let searchedPlayerCount = 0;
   const normalizedTeams = teamIds.map((teamId) => {
     const teamRecord = asRecord(teams.find((team) => clean(String(asRecord(team)?.teamId ?? "")) === teamId));
-    const normalizedPlayers = players.flatMap((entry): ChinaStatsLiveDetailPlayer[] => {
+    const normalizedPlayers = sortDetailPlayersByRole(players.flatMap((entry): ChinaStatsLiveDetailPlayer[] => {
       const player = asRecord(entry);
       if (!player || clean(String(player.teamId ?? "")) !== teamId) return [];
       const riotId = clean(player.nickNameStr) || clean(player.nickName);
@@ -533,9 +569,13 @@ export function normalizeChinaStatsLiveDetail({
         assists: kda?.assists ?? null,
         gold: detailMetric(player, "goldEarned"),
         damage: detailMetric(player, "totalDamageDealt"),
+        score: detailMetric(player, "scoreInfoNum"),
+        wasMvp: detailFlag(player.wasMvp, "mvp"),
+        wasSvp: detailFlag(player.wasSvp, "svp"),
+        items: detailItems(player),
         searchedPlayer: isSearchedPlayer,
       }];
-    });
+    }));
     if (normalizedPlayers.length !== 5) throw new Error("The live match detail does not contain five players per team.");
     const inferredResult = normalizedPlayers.find((row) => row.searchedPlayer)
       ? detailResult(players.find((entry) => clean(asRecord(entry)?.openIdNow) === searchedOpenId) && asRecord(players.find((entry) => clean(asRecord(entry)?.openIdNow) === searchedOpenId))?.win)
