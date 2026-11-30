@@ -4,6 +4,10 @@ import type { PrismaClient } from "@prisma/client";
 import { parseReport } from "../lib/tournaments/match-policy";
 import { normalizedReport, type TournamentRecoveryApproval } from "../lib/tournaments/matches";
 import { parseTournamentRecovery, preflightTournamentRecovery } from "../lib/tournaments/recovery";
+import {
+  parseTournamentRecoveryCliArgs,
+  PRODUCTION_CONFIRMATION,
+} from "../scripts/tournament-recovery";
 
 function report() {
   return {
@@ -103,7 +107,15 @@ test("normal report validation rejects cross-team players unless the recovery ap
   assert.equal(recovered.payload.players[4].riotId, "Player4#00004");
 });
 
-function preflightDatabase({ collision = false, missingProviderProfileId }: { collision?: boolean; missingProviderProfileId?: string } = {}) {
+function preflightDatabase({
+  collision = false,
+  missingProviderProfileId,
+  approvedReports = [],
+}: {
+  collision?: boolean;
+  missingProviderProfileId?: string;
+  approvedReports?: Array<Record<string, unknown>>;
+} = {}) {
   const registrations = Array.from({ length: 10 }, (_, index) => ({
     id: `registration-${index}`,
     profileId: `profile-${index}`,
@@ -136,7 +148,13 @@ function preflightDatabase({ collision = false, missingProviderProfileId }: { co
     tournament: { findUnique: async () => ({ id: "event" }) },
     tournamentFixture: { findFirst: async () => fixture },
     tournamentRegistration: { findMany: async () => registrations },
-    tournamentReport: { findMany: async () => [] },
+    tournamentReport: {
+      findMany: async (args: { where?: Record<string, unknown> }) => {
+        const where = args?.where ?? {};
+        if (where.fixtureId || where.OR || (where.tournamentId && !where.status)) return approvedReports;
+        return [];
+      },
+    },
     tournamentFloaterAppearance: { findMany: async () => [] },
     inhouseReportJob: { findFirst: async () => collision ? { id: "ranked-job" } : null },
     matchGame: { findFirst: async () => collision ? { id: "ranked-game" } : null },
@@ -191,4 +209,64 @@ test("missing provider key exception is stable-profile scoped and does not rewri
   assert.equal(plan.clean, true);
   assert.equal(plan.invariants.durableRiotIdentityWrite, false);
   assert.match(plan.warnings.join(" "), /without changing the profile's missing provider key/);
+});
+
+test("recovery preflight permits only the exact current approved report as a correction", async () => {
+  const current = {
+    id: "approved-current",
+    fixtureId: "event:SF01",
+    gameNumber: 1,
+    status: "APPROVED",
+    leagueGameId: null,
+    payload: report().payload,
+    reviewedAt: new Date("2026-11-15T13:00:00Z"),
+  };
+  const correction = { ...exactRecovery(), report: { ...report(), replacesId: current.id } };
+  const plan = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [current] }),
+    { admin: true },
+    correction,
+  );
+  assert.equal(plan.clean, true);
+  assert.equal(plan.duplicateChecks.tournament, true);
+
+  const stale = structuredClone(correction);
+  stale.report.replacesId = "approved-stale";
+  const blocked = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [current] }),
+    { admin: true },
+    stale,
+  );
+  assert.equal(blocked.clean, false);
+  assert.match(blocked.blockers.join(" "), /no longer the current approved fixture game/);
+});
+
+test("tournament recovery CLI requires an explicit production fingerprint and confirmation", () => {
+  assert.deepEqual(
+    parseTournamentRecoveryCliArgs(["--input=.tmp/recovery.json", "--target=production-read-only"]),
+    { input: ".tmp/recovery.json", target: "production-read-only", apply: false, fingerprint: undefined, confirmation: undefined, auditOutput: undefined },
+  );
+  assert.throws(
+    () => parseTournamentRecoveryCliArgs(["--input=.tmp/recovery.json", "--target=production", "--apply"]),
+    /fingerprint/,
+  );
+  const fingerprint = "a".repeat(64);
+  assert.deepEqual(
+    parseTournamentRecoveryCliArgs([
+      "--input=.tmp/recovery.json",
+      "--target=production",
+      "--apply",
+      `--fingerprint=${fingerprint}`,
+      `--confirm=${PRODUCTION_CONFIRMATION}`,
+      "--audit-output=.tmp/recovery-audit.json",
+    ]),
+    {
+      input: ".tmp/recovery.json",
+      target: "production",
+      apply: true,
+      fingerprint,
+      confirmation: PRODUCTION_CONFIRMATION,
+      auditOutput: ".tmp/recovery-audit.json",
+    },
+  );
 });

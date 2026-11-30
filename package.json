@@ -12,6 +12,7 @@
     "test:perf:ci": "node scripts/performance/run-ci-contract-tests.mjs",
     "inhouse:import:prepare": "tsx scripts/manual-inhouse-import-prepare.ts",
     "inhouse:import": "tsx scripts/manual-inhouse-import.ts",
+    "tournament:recovery": "tsx scripts/tournament-recovery.ts",
     "perf:hub": "node scripts/performance/hub-route-baseline.mjs",
     "release:status": "node scripts/release-status.mjs",
     "ops:preflight": "tsx scripts/ops-preflight.ts",

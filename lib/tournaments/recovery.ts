@@ -153,24 +153,44 @@ export async function preflightTournamentRecovery(
     select: { id: true, gameNumber: true, payload: true, reviewedAt: true },
     orderBy: [{ gameNumber: "asc" }, { id: "asc" }],
   });
-  if (approvedFixtureReports.some((report) => report.gameNumber === input.gameNumber)) {
-    blockers.push("The fixture game already has an approved result.");
+  const replacedReport = input.replacesId
+    ? approvedFixtureReports.find((report) => report.id === input.replacesId)
+    : undefined;
+  if (input.replacesId) {
+    if (!replacedReport || replacedReport.gameNumber !== input.gameNumber) {
+      blockers.push("The result being corrected is no longer the current approved fixture game.");
+    }
+  } else if (approvedFixtureReports.some((report) => report.gameNumber === input.gameNumber)) {
+    blockers.push("The fixture game already has an approved result. Submit a correction instead.");
   }
-  if (input.gameNumber !== approvedFixtureReports.length + 1) {
-    blockers.push("Earlier games in the series must be approved first.");
-  }
+  const priorSeries = approvedFixtureReports.filter((report) => report.id !== input.replacesId);
+  const projectedSeries = [
+    ...priorSeries.map((report) => ({ gameNumber: report.gameNumber, payload: report.payload as unknown as MatchPayload })),
+    { gameNumber: input.gameNumber, payload: input.payload },
+  ].sort((left, right) => left.gameNumber - right.gameNumber);
   const needed = Math.ceil(fixture.bestOf / 2);
   const score = new Map<string, number>();
-  for (const report of approvedFixtureReports) {
-    const winner = (report.payload as unknown as MatchPayload).winnerTeamId;
+  for (const [index, report] of projectedSeries.entries()) {
+    if (report.gameNumber !== index + 1) {
+      blockers.push("Earlier games in the series must be approved first.");
+      break;
+    }
+    if ([...score.values()].some((wins) => wins >= needed)) {
+      blockers.push("The series already had a winner before the proposed game.");
+      break;
+    }
+    const winner = report.payload.winnerTeamId;
     score.set(winner, (score.get(winner) ?? 0) + 1);
   }
-  if ([...score.values()].some((wins) => wins >= needed)) blockers.push("The series already has a winner.");
+  if (projectedSeries.length > fixture.bestOf || [...score.values()].some((wins) => wins > needed)) {
+    blockers.push("The proposed result exceeds the fixture series format.");
+  }
 
   const floaterPlayers = input.payload.players.filter((player) => registrationByProfile.get(player.profileId)?.pool === "FLOATER");
   const priorFloaterAppearances = floaterPlayers.length ? await db.tournamentFloaterAppearance.findMany({
     where: {
       tournamentId: event.id,
+      ...(input.replacesId ? { reportId: { not: input.replacesId } } : {}),
       OR: floaterPlayers.map((player) => ({ teamId: player.teamId, profileId: player.profileId })),
     },
     select: { teamId: true, profileId: true, reportId: true },
@@ -187,7 +207,7 @@ export async function preflightTournamentRecovery(
 
   const guestPlayers = input.payload.players.filter((player) => player.guestSubstitute);
   const approvedTournamentReports = guestPlayers.length ? await db.tournamentReport.findMany({
-    where: { tournamentId: event.id, status: "APPROVED" },
+    where: { tournamentId: event.id, status: "APPROVED", ...(input.replacesId ? { id: { not: input.replacesId } } : {}) },
     select: { id: true, payload: true },
     orderBy: { id: "asc" },
   }) : [];
@@ -258,7 +278,8 @@ export async function preflightTournamentRecovery(
       orderBy: { id: "asc" },
     }),
   ]);
-  if (tournamentReports.length) blockers.push("The fixture slot or external game identity already exists in tournament reports.");
+  const conflictingTournamentReports = tournamentReports.filter((report) => report.id !== input.replacesId);
+  if (conflictingTournamentReports.length) blockers.push("The fixture slot or external game identity already exists in another tournament report.");
   const rankedCollision = Boolean(reportJob || legacyGame || inhouseSession);
   if (rankedCollision && recovery.approval.allowExistingRankedCollision) {
     warnings.push("The owner approved tournament publication while preserving the existing ranked/inhouse rows unchanged.");
@@ -301,7 +322,7 @@ export async function preflightTournamentRecovery(
     priorFloaterAppearances,
     repeatedGuestAppearances,
     duplicateChecks: {
-      tournamentReports: tournamentReports.map((report) => report.id),
+      tournamentReports: conflictingTournamentReports.map((report) => report.id),
       reportJob: reportJob?.id ?? null,
       legacyGame: legacyGame?.id ?? null,
       inhouseSession: inhouseSession?.id ?? null,
@@ -331,7 +352,7 @@ export async function preflightTournamentRecovery(
       guestSubstitutes: input.payload.players.filter((player) => player.guestSubstitute).length,
     },
     duplicateChecks: {
-      tournament: tournamentReports.length === 0,
+      tournament: conflictingTournamentReports.length === 0,
       rankedReportJob: !reportJob,
       legacyMatchGame: !legacyGame,
       inhouseSession: !inhouseSession,

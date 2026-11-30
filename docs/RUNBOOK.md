@@ -695,7 +695,7 @@ If provider evidence and the registered full Riot ID disagree, stop and reconcil
 9. Write an ignored local audit containing the fingerprint, old/new report IDs, before/after standings, identity reconciliation, duplicate checks, notification result, and recovery instructions.
 10. Verify the public `/api/tournaments/split-ii/matches` response: exactly one `APPROVED` report for the game, correct fixture/result/player fields, substitute labels where applicable, no private provider ID, and no stale approved predecessor. Independently confirm that no KOOK notification or ranked/legacy row was created.
 
-When verified evidence contains an intentional lineup that the normal rules reject, do not relabel a registered player as an unregistered guest and do not weaken the ordinary submit/review route. Use the admin structured-JSON recovery controls with an approval object scoped to the exact fixture and only the stable profile IDs that require `allowCrossTeamProfileIds`, `allowRepeatAppearanceProfileIds`, or `allowIdentityDriftProfileIds`. Run **Dry-run authorized recovery**, review its bounded blockers/warnings, duplicate checks, invariants and full fingerprint, then use **Apply fingerprinted recovery** only after explicit production authorization. The server rejects unused approval entries, rechecks the fingerprint immediately before the standard submit/review flow, stores the approval only in private report evidence, and forces `notify:false`. Run and apply games in series order.
+When verified evidence contains an intentional lineup that the normal rules reject, do not relabel a registered player as an unregistered guest and do not weaken the ordinary submit/review route. Use the admin structured-JSON recovery controls or the `tournament:recovery` operator CLI with an approval object scoped to the exact fixture and only the stable profile IDs that require `allowCrossTeamProfileIds`, `allowRepeatAppearanceProfileIds`, or `allowIdentityDriftProfileIds`. Run the read-only recovery preflight, review its bounded blockers/warnings, duplicate checks, invariants and full fingerprint, then apply only after explicit production authorization. Both entry points call the same `preflightTournamentRecovery` and `applyTournamentRecovery` functions; apply rechecks the fingerprint immediately before the standard submit/review flow, stores the approval only in private report evidence, and forces `notify:false`. Run and apply games in series order.
 
 A missing provider key is not permission to rewrite a profile during tournament publication. When the lineup and tournament registration snapshot are independently verified, an owner-approved recovery may name only the affected stable profile IDs in `allowMissingProviderKeyProfileIds`. The dry run rejects unused IDs and records that the durable profile identity remains unchanged.
 
@@ -718,6 +718,30 @@ npx tsx scripts/preflight-split-ii-result.ts `
 ```
 
 The manifest normally supplies `leagueGameId`. For the verified Lzyumi-only fallback, set `leagueGameId` to `null`, supply `providerId`, and mark each approved unregistered player with `guestSubstitute: true`. The required `--target` value is a non-secret audit label; it does not select or weaken the configured database credential. The command prints a bounded summary, blockers/warnings, duplicate-check booleans, invariants, and a state fingerprint. It never prints the raw manifest identities in its normal summary, never requests provider data, never queues KOOK, and rejects `--apply`. A clean result is evidence for review, not authorization to publish; use a separately reviewed fixture-specific submit/review operation with the immediately preceding fingerprint.
+
+### Backend tournament recovery CLI
+
+Codex and operators may run a prepared structured recovery without using the admin page. The CLI uses the same recovery functions as `/api/admin/tournaments/split-ii`; it is not a direct table editor. Keep the recovery JSON in ignored local storage and run a read-only production preflight first:
+
+```powershell
+npm run tournament:recovery -- `
+  --input=.tmp/split-ii-recovery.json `
+  --target=production-read-only
+```
+
+After reviewing a clean result and receiving explicit production authorization, apply only the immediately preceding full fingerprint:
+
+```powershell
+npm run tournament:recovery -- `
+  --input=.tmp/split-ii-recovery.json `
+  --target=production `
+  --apply `
+  --fingerprint=<64-lowercase-hex> `
+  --confirm=APPLY_SPLIT_II_TOURNAMENT_RECOVERY `
+  --audit-output=.tmp/<unique-recovery-audit>.json
+```
+
+The apply command refuses local database targets, requires a unique ignored audit path, verifies exactly one current approved fixture game, preserves a corrected predecessor as `REPLACED`, and asserts that no result notification or LP application occurred. The non-secret `--target` label does not select credentials; `DATABASE_URL` must already be configured for the intended environment and must never be printed. Run one game at a time so every apply consumes the immediately preceding database-state fingerprint.
 
 Recovery is another tournament correction replacing the current approved report. Never repair a tournament result by changing ranked LP or deleting historical report rows. Preserve `REPLACED` reports as the audit trail.
 
