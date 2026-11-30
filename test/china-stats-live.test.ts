@@ -400,9 +400,8 @@ test("live lookup stays on the authenticated broker read-only contract", async (
 
 test("live lookup labels role and optional recent-stat samples without unsupported claims", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
-  assert.match(source, /Summary KDA/);
-  assert.match(source, /games in summary/);
-  assert.match(source, /different sample from the loaded match history/);
+  assert.match(source, /KDA/);
+  assert.match(source, /Recent form may cover different games from the list below/);
   assert.match(source, /match\.role \?\? "Role unavailable"/);
   assert.match(source, /Role mix:/);
   assert.doesNotMatch(source, /30-day KDA/);
@@ -499,4 +498,25 @@ test("live detail scoreboard renders final items, standout markers, damage, scor
   assert.match(source, /label="Damage"/);
   assert.match(source, /formatChinaStatsDuration\(detail\.durationSeconds\)/);
   assert.doesNotMatch(source, /item timeline|build order data/i);
+});
+
+test("loaded match rows reuse verified detail data without inventing stats for unopened games", async () => {
+  const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
+  assert.match(source, /detail\?\.status === "available" \? detail\.detail : null/);
+  assert.match(source, /find\(\(player\) => player\.searchedPlayer\)/);
+  assert.match(source, /aria-label="Final build"/);
+  assert.match(source, /size="row"/);
+  assert.match(source, /View game details/);
+  assert.match(source, /Final build, K\/D\/A, damage, gold, and full scoreboard/);
+  assert.match(source, /formatChinaStatsDuration\(loadedDetail\.durationSeconds\)/);
+  assert.doesNotMatch(source, /match\.kda|match\.damage|match\.gold|match\.items/);
+});
+
+test("successful lookups switch to a compact search and player summary", async () => {
+  const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
+  assert.match(source, /Look up another Ionia or Super Server player/);
+  assert.match(source, /snapshot \? "Change player" : "Search player"/);
+  assert.match(source, /LiveRankSummary/);
+  assert.match(source, /LiveRecentSummary/);
+  assert.match(source, /Choose a game to see the final build, player stats, and complete 5v5 scoreboard/);
 });
