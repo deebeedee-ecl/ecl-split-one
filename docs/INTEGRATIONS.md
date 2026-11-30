@@ -79,6 +79,10 @@ belong to the capability's lookup result, revalidates the searched participant,
 and is capped at five unique handles per lookup. The preview does not persist
 provider data, expose the provider account token, signed URLs, `openId`, opaque
 provider game IDs, or raw payloads, and has no result-write action.
+The explicit detail projection may include the seven final item slots plus the
+provider's MVP/SVP flags and numeric post-game score. These remain allowlisted
+match evidence; the broker still excludes provider identifiers and every
+unrecognized raw field.
 Client-local history filters must consume only the already normalized in-tab rows and
 must not call the signer or provider. A detail participant may become a profile
 link only from one validated full Riot ID; the URL carries only the selected

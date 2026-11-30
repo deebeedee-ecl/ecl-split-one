@@ -96,7 +96,17 @@ function providerDetail({ riotId = "Synthetic Player#LAB", areaId = 1, openId = 
         teamId: index < 5 ? 100 : 200,
         position: roles[index % 5],
         scoreInfo: `${index + 1}/2/3`,
+        scoreInfoNum: 8.5 + index,
+        wasMvp: index === 0 ? 1 : 0,
+        wasSvp: index === 5 ? 1 : 0,
         win: index < 5 ? "win" : "loss",
+        zhuangbei1: 1001 + index,
+        zhuangbei2: 2001 + index,
+        zhuangbei3: 3001 + index,
+        zhuangbei4: 4001 + index,
+        zhuangbei5: 5001 + index,
+        zhuangbei6: 6001 + index,
+        zhuangbei7: 7001 + index,
         echartsMap: { goldEarned: 10_000 + index, totalDamageDealt: 20_000 + index },
         privateProviderField: "must-not-leave-broker",
       })),
@@ -336,7 +346,15 @@ test("game finder returns only bounded custom-game evidence for the verified ide
   assert.equal(result.games.length, 1);
   assert.equal(result.games[0].game.gameId, "private-game-1");
   assert.equal(result.games[0].detail.data.gameType, "CUSTOM_GAME");
-  assert.equal(result.games[0].detail.data.wgBattleDetailInfo[0].openIdNow, SEARCHED_PLAYER_MARKER);
+  const searchedPlayer = result.games[0].detail.data.wgBattleDetailInfo[0];
+  assert.equal(searchedPlayer.openIdNow, SEARCHED_PLAYER_MARKER);
+  assert.equal(searchedPlayer.scoreInfoNum, 8.5);
+  assert.equal(searchedPlayer.wasMvp, 1);
+  assert.equal(searchedPlayer.wasSvp, 0);
+  assert.deepEqual(
+    Array.from({ length: 7 }, (_, index) => searchedPlayer[`zhuangbei${index + 1}`]),
+    [1001, 2001, 3001, 4001, 5001, 6001, 7001],
+  );
   assert.doesNotMatch(JSON.stringify(result), /private-open-id|must-not-leave-broker/i);
 });
 
