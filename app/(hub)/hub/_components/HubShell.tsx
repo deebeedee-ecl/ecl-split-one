@@ -34,7 +34,7 @@ type HubMenuItem = {
 };
 
 const primaryItems: HubMenuItem[] = [
-  { id: "dashboard", label: "Dashboard", description: "Split II: Draft and player registration.", href: "/hub/dashboard", icon: Gauge },
+  { id: "dashboard", label: "Dashboard", description: "Split II: champions, results, bracket, and player stats.", href: "/hub/dashboard", icon: Gauge },
   { id: "profile", label: "My Profile", description: "Your ELO, identity, champions, and awards.", href: "/hub/me", icon: UserCircle },
   { id: "ladder", label: "Ranked Ladder", description: "Top players, form trends, and live ladder events.", href: "/hub/leaderboard", icon: Trophy },
   { id: "players", label: "Players", description: "Browse every registered ECL player profile.", href: "/hub/players", icon: Users },

@@ -6,8 +6,8 @@ export default function HubDashboard() {
     <HubShell
       active="dashboard"
       eyebrow="Split II"
-      title="Split II: Draft"
-      description="The next chapter of Expat China League."
+      title="Split II: Champions"
+      description="BallBreakers won ECL Split II. Review the complete bracket, results and player stats."
       hideHeader
       theme="blue"
     >

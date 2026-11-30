@@ -7,8 +7,8 @@ export default function DashboardPreview() {
     <HubShell
       active="dashboard"
       eyebrow="Split II"
-      title="Split II: Draft"
-      description="Against all odds."
+      title="Split II: Champions"
+      description="BallBreakers / Against all odds."
       hideHeader
       theme="blue"
       preview

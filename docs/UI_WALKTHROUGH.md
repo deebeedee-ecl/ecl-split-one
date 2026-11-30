@@ -88,7 +88,7 @@ The Hub navigation does not currently include the existing World Cup route famil
 
 ### Dashboard
 
-`/hub/dashboard` is currently event-specific, not a neutral product dashboard. It renders the Split II registration/dashboard component and is described in the sidebar as “Split II: Draft and player registration.”
+`/hub/dashboard` is currently event-specific, not a neutral product dashboard. It renders the completed Split II tournament surface and is described in the sidebar as the home of the champions, results, bracket, and player stats. Registration records remain visible as historical tournament context.
 
 The authenticated desktop and mobile pass confirmed that this is a large event microsite embedded inside the Hub shell rather than a compact overview dashboard.
 
@@ -264,7 +264,7 @@ Settings loads an editable settings projection rather than the full account row.
 
 The current main dashboard and public navigation are centered on Split II. Event behavior is implemented by the Split II registration/dashboard components and event-specific admin routes.
 
-The Results tab presents approved matches in chronological order, oldest first. The ordering is derived from each report payload's `playedAt` timestamp, with game number and report ID used only as deterministic tie-breakers.
+The Results tab presents approved matches in chronological order, oldest first. The ordering is derived from each report payload's `playedAt` timestamp, with game number and report ID used only as deterministic tie-breakers. After the final is complete, Tournament format resolves the live semifinal scores, finalists, final score, and champion from the same approved tournament feed instead of retaining winner placeholders.
 
 The Standings tab orders teams by wins and then by lower total duration of the
 games they won. It displays that `Win time` value; only teams equal on both
@@ -329,7 +329,7 @@ This is a navigation inventory, not a security endorsement. Admin authentication
 
 ## Observed drift and follow-up checks
 
-- Current local layout and current home page show “Split II: Draft.” An older indexed/crawled signup snapshot showed “ECL World Cup,” demonstrating that event navigation has drifted across deployments or cache snapshots. Recheck all public pages in a real browser after each event-nav switch.
+- Split II completion changes the global tournament link, homepage banner, public Split II landing page, and Hub dashboard from draft/signup language to the championship result. Older indexed/crawled snapshots can retain earlier event copy, so recheck all public pages in a real browser after each event-nav switch.
 - The dashboard is hard-wired to the current event, while older event route families remain in the app. A future neutral dashboard/event switcher needs an explicit product decision rather than another one-off replacement.
 - Inhouse mock fallback must be replaced by a clearly labelled development fixture or a production empty/error state.
 - Historical evidence from the 2026-11-07 authenticated walkthrough showed React production hydration error `#418` on every audited Hub route. The shared Hub bootstrap introduced afterward now exposes the same deterministic `loading` snapshot to server rendering and the first client render, then resolves auth in an effect. A 2026-11-12 follow-up found no hydration error on cold desktop/mobile Hub loads or synthetic authenticated client navigation; retain the focused bootstrap snapshot test and browser-console assertion so browser storage cannot re-enter the initial render path.

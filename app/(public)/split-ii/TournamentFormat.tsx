@@ -1,10 +1,37 @@
 import Image from "next/image";
+import type { TournamentData } from "@/lib/tournaments/match-types";
 import { SPLIT_II_SEMIFINALS, SPLIT_II_SEMIFINAL_SIDE_RULE, SPLIT_II_TEAMS } from "@/lib/tournaments/split-ii-fixtures";
 import styles from "./split-ii.module.css";
 
 const teams = Object.entries(SPLIT_II_TEAMS).map(([logo, team]) => ({ logo, ...team }));
+type Fixture = TournamentData["fixtures"][number];
 
-export default function TournamentFormat() {
+function seriesWinner(data: TournamentData | null, fixture: Fixture | undefined) {
+  if (!data || !fixture) return null;
+  const target = Math.floor(fixture.bestOf / 2) + 1;
+  const winnerId = fixture.homeScore >= target
+    ? fixture.homeTeamId
+    : fixture.awayScore >= target
+      ? fixture.awayTeamId
+      : null;
+  return winnerId ? data.teams.find((team) => team.id === winnerId)?.name ?? null : null;
+}
+
+function teamName(data: TournamentData | null, id: string | undefined, fallback: string) {
+  return id && data?.teams.find((team) => team.id === id)?.name || fallback;
+}
+
+function seriesScore(fixture: Fixture | undefined) {
+  return fixture && (fixture.homeScore > 0 || fixture.awayScore > 0)
+    ? `${fixture.homeScore}–${fixture.awayScore}`
+    : "vs";
+}
+
+export default function TournamentFormat({ data }: { data: TournamentData | null }) {
+  const liveSemifinals = data?.fixtures.filter((fixture) => fixture.stage === "SEMIFINAL") ?? [];
+  const final = data?.fixtures.find((fixture) => fixture.stage === "FINAL");
+  const champion = seriesWinner(data, final);
+
   return (
     <section className={styles.formatPanel} aria-labelledby="format-heading">
       <div className={styles.sectionHeading}><div><p>ECL SPLIT II / TOURNAMENT FORMAT</p><h3 id="format-heading">The road to the title.</h3></div></div>
@@ -26,8 +53,12 @@ export default function TournamentFormat() {
       <section className={styles.formatCard} aria-labelledby="playoff-format-heading">
         <div className={styles.formatCardTitle}><span>02</span><h4 id="playoff-format-heading">Playoffs / Bo3 semifinals + Bo5 final</h4></div>
         <div className={styles.formatBracket} aria-label="Best-of-three semifinals lead to the best-of-five final">
-          <div className={styles.formatSemifinals}>{SPLIT_II_SEMIFINALS.map((semifinal,index)=><div key={semifinal.code} className={styles.formatMatch}><p>SEMIFINAL {index+1} / Bo3</p><div><strong>{semifinal.homeSeed}. {SPLIT_II_TEAMS[semifinal.home].name}</strong><span>vs</span><strong>{semifinal.awaySeed}. {SPLIT_II_TEAMS[semifinal.away].name}</strong></div><small>Game 1 side selection: {SPLIT_II_TEAMS[semifinal.gameOneSideSelection].name}</small></div>)}</div>
-          <div className={`${styles.formatMatch} ${styles.formatFinal}`}><p>FINAL / Bo5 / 29 NOVEMBER</p><div><strong>Winner SF1</strong><span>vs</span><strong>Winner SF2</strong></div><span className={styles.formatChampion}>ECL SPLIT II CHAMPIONS</span></div>
+          <div className={styles.formatSemifinals}>{SPLIT_II_SEMIFINALS.map((semifinal,index)=>{
+            const live = liveSemifinals.find((fixture) => fixture.code === semifinal.code);
+            const winner = seriesWinner(data, live);
+            return <div key={semifinal.code} className={styles.formatMatch}><p>SEMIFINAL {index+1} / Bo3</p><div><strong>{semifinal.homeSeed}. {teamName(data, live?.homeTeamId, SPLIT_II_TEAMS[semifinal.home].name)}</strong><span>{seriesScore(live)}</span><strong>{semifinal.awaySeed}. {teamName(data, live?.awayTeamId, SPLIT_II_TEAMS[semifinal.away].name)}</strong></div><small>{winner ? `${winner} advance` : `Game 1 side selection: ${SPLIT_II_TEAMS[semifinal.gameOneSideSelection].name}`}</small></div>;
+          })}</div>
+          <div className={`${styles.formatMatch} ${styles.formatFinal}`}><p>FINAL / Bo5 / 29 NOVEMBER</p><div><strong>{teamName(data, final?.homeTeamId, "Winner SF1")}</strong><span>{seriesScore(final)}</span><strong>{teamName(data, final?.awayTeamId, "Winner SF2")}</strong></div><span className={styles.formatChampion}>{champion ? `${champion} / ECL SPLIT II CHAMPIONS` : "ECL SPLIT II CHAMPIONS"}</span></div>
         </div>
         <p className={styles.formatSeries}>Semifinals are best of three; the final is best of five. Win two games in a semifinal or three games in the final to take the series. {SPLIT_II_SEMIFINAL_SIDE_RULE}</p>
       </section>

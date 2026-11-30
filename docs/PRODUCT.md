@@ -89,7 +89,7 @@ The detailed evidence-based route and page map is maintained in [`UI_WALKTHROUGH
 - Hub
 - News
 - How to Play
-- Tournaments: current Split II entry and past tournament archive
+- Tournaments: completed Split II results/archive and past tournament archive
 - Log in / Sign up
 - Footer: Terms & Conditions, Admin Login, Contact Us
 

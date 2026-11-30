@@ -20,7 +20,16 @@ import TournamentFixtures from "./TournamentFixtures";
 import TournamentRosters from "./TournamentRosters";
 import { useTournamentMatches } from './useTournamentMatches';
 import { LiveFixtures,TournamentResults,TournamentLeaders,TournamentStandings } from './TournamentMatches';
+import type { TournamentData } from '@/lib/tournaments/match-types';
 import styles from "./split-ii.module.css";
+
+function tournamentChampion(data: TournamentData | null) {
+  const final = data?.fixtures.find((fixture) => fixture.stage === "FINAL");
+  if (!data || !final) return null;
+  const target = Math.floor(final.bestOf / 2) + 1;
+  const winnerId = final.homeScore >= target ? final.homeTeamId : final.awayScore >= target ? final.awayTeamId : null;
+  return winnerId ? data.teams.find((team) => team.id === winnerId)?.name ?? null : null;
+}
 
 export default function SplitTwoRegistration({
   inDashboard = false,
@@ -43,6 +52,7 @@ export default function SplitTwoRegistration({
   const [controlsOpen, setControlsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('roster');
   const [announcement, setAnnouncement] = useState("");
+  const champion = tournamentChampion(matches.data);
   const count = players.length;
   const windowOpen = state.window === "open";
   const floaterOpen = state.floaterWindow === "open";
@@ -85,11 +95,11 @@ export default function SplitTwoRegistration({
       <section className={styles.titleBand} aria-labelledby="split-title">
         <div className={styles.titleMeta}><span>EXPAT CHINA LEAGUE</span><div className={styles.musicControls}><span>LEAGUE OF LEGENDS</span>{inDashboard && <DashboardAudio />}</div></div>
         <div className={styles.brandRow}>
-          <h1 id="split-title"><span className={styles.srOnly}>Expat China League / Split II / 2026 signup</span><BroadcastType text="ECL" className={styles.brandType} /></h1>
+          <h1 id="split-title"><span className={styles.srOnly}>Expat China League / Split II / 2026 tournament</span><BroadcastType text="ECL" className={styles.brandType} /></h1>
         </div>
       </section>
-      <div className={styles.broadcastStrip} aria-label="Draft 2026">
-        <BroadcastType text="DRAFT" className={styles.seasonType} />
+      <div className={styles.broadcastStrip} aria-label={champion ? "Split II champions 2026" : "Draft 2026"}>
+        <BroadcastType text={champion ? "CHAMPIONS" : "DRAFT"} className={styles.seasonType} />
         <span className={styles.eventLogo}><Image src="/ecl-logo.png" alt="ECL logo" width={150} height={100} preload /></span>
         <BroadcastType text="2026" className={styles.yearType} />
       </div>
@@ -101,7 +111,7 @@ export default function SplitTwoRegistration({
         <div><span>Draft day</span><strong>23 October</strong></div>
         <div><span>Tournament begins</span><strong>24 October</strong></div>
         <div><span>Finals</span><strong>29 November</strong></div>
-        <div><span>Team selection</span><strong>Draft complete</strong></div>
+        <div><span>{champion ? "Champion" : "Team selection"}</span><strong>{champion ?? "Draft complete"}</strong></div>
       </section>
       <div className={styles.registrationLayout}>
         <section className={styles.rosterSection} aria-label="Split II roster">
@@ -120,12 +130,12 @@ export default function SplitTwoRegistration({
             <TournamentRosters players={players} loading={!loaded && requestState === "loading"} teams={matches.data?.teams} />
           </TabsContent>
           <TabsContent value="details" className={styles.seasonDetails}>
-            <p>EXCLUSIVE TO THE ECL COMMUNITY</p><h3>The next chapter.</h3>
-            <p>Split II brings the ECL community together for a fresh competitive season. Claim a place in the player pool before the draft.</p>
-            <dl><div><dt>Main player pool</dt><dd>{capacity} places</dd></div><div><dt>1st prize</dt><dd className={styles.prize}>3000 RMB</dd></div><div><dt>Season</dt><dd>Split II / 2026</dd></div><div><dt>Draft date</dt><dd>23 October</dd></div><div><dt>Tournament begins</dt><dd>24 October</dd></div><div><dt>Finals</dt><dd>29 November</dd></div><div><dt>Team selection</dt><dd>Draft complete</dd></div><div><dt>Match format</dt><dd>Bo1 league / Bo3 semifinals / Bo5 final</dd></div></dl>
-            <p>Entry is for existing, active and verified ECL players. Your role comes from your ECL profile. <Link href="/split-ii/rules">Read the registration rules and terms.</Link></p>
+            <p>EXCLUSIVE TO THE ECL COMMUNITY</p><h3>{champion ? "Champions crowned." : "The next chapter."}</h3>
+            <p>{champion ? `${champion} won ECL Split II. The complete playoff bracket, all approved games and final player statistics are available in the tabs above.` : "Split II brings the ECL community together for a fresh competitive season. Claim a place in the player pool before the draft."}</p>
+            <dl><div><dt>Main player pool</dt><dd>{capacity} places</dd></div><div><dt>1st prize</dt><dd className={styles.prize}>3000 RMB</dd></div><div><dt>Season</dt><dd>Split II / 2026</dd></div><div><dt>Draft date</dt><dd>23 October</dd></div><div><dt>Tournament begins</dt><dd>24 October</dd></div><div><dt>Finals</dt><dd>29 November</dd></div><div><dt>{champion ? "Champion" : "Team selection"}</dt><dd>{champion ?? "Draft complete"}</dd></div><div><dt>Match format</dt><dd>Bo1 league / Bo3 semifinals / Bo5 final</dd></div></dl>
+            <p>{champion ? <>The published results are the official Split II tournament record. <Link href="/split-ii/rules">Read the tournament rules and terms.</Link></> : <>Entry is for existing, active and verified ECL players. Your role comes from your ECL profile. <Link href="/split-ii/rules">Read the registration rules and terms.</Link></>}</p>
           </TabsContent>
-          <TabsContent value="format"><TournamentFormat /></TabsContent>
+          <TabsContent value="format"><TournamentFormat data={matches.data}/></TabsContent>
           {['fixtures','results','stats','standings'].includes(activeTab)&&matches.error&&<p className={styles.matchRefresh} role="status">{matches.data?'Showing saved tournament data. Reconnecting automatically.':'Connecting to tournament data…'}</p>}
           <TabsContent value="fixtures">{matches.data?<LiveFixtures data={matches.data}/>:isPreview?<TournamentFixtures />:<p className={styles.fixturesIntro} role="status">{matches.error?'Fixtures are reconnecting automatically.':'Loading the latest fixtures…'}</p>}</TabsContent>
           <TabsContent value="results"><TournamentResults data={matches.data}/></TabsContent>
@@ -134,7 +144,7 @@ export default function SplitTwoRegistration({
           </Tabs>
           <section className={styles.floaterSection} aria-labelledby="floaters-heading">
             <div className={styles.sectionHeading}><div><p>SUBSTITUTES / SEPARATE PLAYER POOL</p><h3 id="floaters-heading">Subs / Floaters <span className={styles.floaterCount}>{loaded ? floaters.length : "--"}</span></h3></div></div>
-            <p className={styles.floaterDescription}>Available to sub for tournament matches and scrims. One tournament match per team across Split II; scrims do not count towards the limit.</p>
+            <p className={styles.floaterDescription}>{champion ? "Split II is complete. This list preserves the registered substitute pool for the tournament record." : "Available to sub for tournament matches and scrims. One tournament match per team across Split II; scrims do not count towards the limit."}</p>
             {requestState === "error" && !loaded ? <p className={styles.submissionError}>Floater list unavailable. Retry loading the roster above.</p> : !loaded ? <p className={styles.floaterDescription}>Loading floaters…</p> : floaters.length === 0 ? <p className={styles.floaterDescription}>No floaters have joined yet.</p> : <ol className={styles.playerList} aria-label="Registered floaters in signup order">{floaters.map((entry, index) => <li key={entry.id} data-you={entry.id === floaterRegistration?.id || undefined}><span className={styles.listNumber}>{String(index + 1).padStart(2, "0")}</span><span className={styles.listName}>{entry.name}{entry.id === floaterRegistration?.id && <em>You</em>}</span><span className={styles.listRole}>{entry.role}</span><Check size={12} aria-label="Registered floater" /></li>)}</ol>}
             {floaterRegistration ? <p className={styles.floaterConfirmed}><CheckCheck size={17} /> You&apos;re on the floater list. Your main-roster count is unchanged.</p> : registration ? <p className={styles.floaterDescription}>You already have a main-roster place.</p> : <button className={styles.claimButton} onClick={() => openClaim("FLOATER")} disabled={!loaded || !floaterOpen || requestState !== "idle"}>{!loaded ? "Checking floaters" : !floaterOpen ? "Floater signup closed" : account === "signed-out" ? "Sign in to join floaters" : account !== "eligible" ? "Check floater eligibility" : "Join the floater list"}<ArrowRight size={17} /></button>}
           </section>
@@ -153,10 +163,10 @@ export default function SplitTwoRegistration({
               <div className={styles.barcode} aria-hidden="true" /><div className={styles.barcodeCaption}><span>EXPAT CHINA LEAGUE</span><span>II / 2026</span></div>
             </div>
           </article>
-          <div className={styles.entryFootnote}><ShieldCheck size={16} /><p>Reserved for the ECL community.<br /><span>Verified players. A fresh start.</span></p></div>
+          <div className={styles.entryFootnote}><ShieldCheck size={16} /><p>Reserved for the ECL community.<br /><span>{champion ? "Official tournament record." : "Verified players. A fresh start."}</span></p></div>
         </aside>
       </div>
-      <section className={styles.stepsBand} aria-label="Registration process"><div><span>01</span><div><h3>Sign in.</h3><p>Your existing ECL account.</p></div><UserRound size={19} /></div><div><span>02</span><div><h3>Claim your place.</h3><p>One of {capacity} main player entries.</p></div><Ticket size={19} /></div><div><span>03</span><div><h3>Be draft-ready.</h3><p>The next chapter is yours.</p></div><Trophy size={19} /></div></section>
+      <section className={styles.stepsBand} aria-label={champion ? "Tournament summary" : "Registration process"}>{champion ? <><div><span>01</span><div><h3>Round robin.</h3><p>Ten league games completed.</p></div><CheckCheck size={19} /></div><div><span>02</span><div><h3>Playoffs.</h3><p>Two semifinals and one final.</p></div><Swords size={19} /></div><div><span>03</span><div><h3>{champion}.</h3><p>ECL Split II champions.</p></div><Trophy size={19} /></div></> : <><div><span>01</span><div><h3>Sign in.</h3><p>Your existing ECL account.</p></div><UserRound size={19} /></div><div><span>02</span><div><h3>Claim your place.</h3><p>One of {capacity} main player entries.</p></div><Ticket size={19} /></div><div><span>03</span><div><h3>Be draft-ready.</h3><p>The next chapter is yours.</p></div><Trophy size={19} /></div></>}</section>
       <div className={styles.pageEnd}><span>EXPAT CHINA LEAGUE</span><span>ECL / SPLIT II / 2026 <ArrowRight size={14} /></span></div>
       <p className={styles.srOnly} role="status">{announcement}</p>
       <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !submitting) setDialog(null); }}>
