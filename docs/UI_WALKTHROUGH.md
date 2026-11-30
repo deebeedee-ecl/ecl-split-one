@@ -90,6 +90,8 @@ The Hub navigation does not currently include the existing World Cup route famil
 
 `/hub/dashboard` is currently event-specific, not a neutral product dashboard. It renders the completed Split II tournament surface and is described in the sidebar as the home of the champions, results, bracket, and player stats. Registration records remain visible as historical tournament context.
 
+Once the final has a winner, the event hero names the ECL Split II champion, the five-player championship roster, and the 2026 season. The winner and roster are derived from the approved tournament final and stored team membership; the pre-completion hero remains the generic Split II treatment.
+
 The authenticated desktop and mobile pass confirmed that this is a large event microsite embedded inside the Hub shell rather than a compact overview dashboard.
 
 ### My Profile

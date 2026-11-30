@@ -320,7 +320,7 @@ try {
   assert.ok(!container.textContent.includes('Place confirmed'));
   assert.equal(posts,beforeRejectedPost+1,'Registration writes must not be automatically retried');
   console.log('PASS: scheduled opening, full capacity, unavailable roster, retry recovery and rejected signup has no false confirmation');
-  const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:[]},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
+  const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:['Jzck','Epifanio','gurt','joyboy','Dpzd'].map((name,index)=>({name,captain:index===0}))},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
   const resultPayload=(winnerTeamId,playedAt,note)=>({
     winnerTeamId,durationSeconds:1800,playedAt,note,players:[
       {profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:winnerTeamId==='home',svp:winnerTeamId!=='home',substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'},
@@ -352,6 +352,11 @@ try {
   const activate=async label=>{await act(async()=>button(label).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));await flush();};
   assert.deepEqual([...document.querySelectorAll('[aria-label="Tournament dates and draft status"] strong')].map(el=>el.textContent),['23 October','24 October','29 November','BallBreakers']);
   assert.ok(document.querySelector('[aria-label="Split II champions 2026"] [aria-label="CHAMPIONS"]'));
+  assert.equal(document.querySelector('#signup-title').textContent,'BallBreakers');
+  assert.equal(document.querySelector('.championEyebrow').textContent,'YOUR ECL SPLIT II CHAMPIONS');
+  assert.deepEqual([...document.querySelectorAll('[aria-label="BallBreakers championship roster"] li')].map(item=>item.textContent),['Jzck','Epifanio','gurt','joyboy','Dpzd']);
+  assert.ok(document.querySelector('.championYearMark').textContent.includes('2026'));
+  console.log('PASS: completed tournament hero names the champion, all five roster members and the 2026 season');
   await activate('Tournament format');
   assert.ok(container.textContent.includes('BallBreakers3–1Phoenix'));
   assert.ok(container.textContent.includes('BallBreakers / ECL SPLIT II CHAMPIONS'));

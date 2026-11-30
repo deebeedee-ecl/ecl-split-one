@@ -28,7 +28,17 @@ function tournamentChampion(data: TournamentData | null) {
   if (!data || !final) return null;
   const target = Math.floor(final.bestOf / 2) + 1;
   const winnerId = final.homeScore >= target ? final.homeTeamId : final.awayScore >= target ? final.awayTeamId : null;
-  return winnerId ? data.teams.find((team) => team.id === winnerId)?.name ?? null : null;
+  return winnerId ? data.teams.find((team) => team.id === winnerId) ?? null : null;
+}
+
+function championshipRoster(team: TournamentData["teams"][number] | null) {
+  if (!team) return [];
+  const storedMembers = team.members.map((member) => member.name.trim()).filter(Boolean);
+  if (storedMembers.length >= 5) return storedMembers.slice(0, 5);
+  const draftedRoster = SPLIT_II_ROSTERS.find((roster) => roster.team === team.key);
+  return draftedRoster
+    ? [draftedRoster.captain, ...draftedRoster.picks.map((pick) => pick.name)]
+    : storedMembers;
 }
 
 export default function SplitTwoRegistration({
@@ -52,7 +62,9 @@ export default function SplitTwoRegistration({
   const [controlsOpen, setControlsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('roster');
   const [announcement, setAnnouncement] = useState("");
-  const champion = tournamentChampion(matches.data);
+  const championTeam = tournamentChampion(matches.data);
+  const champion = championTeam?.name ?? null;
+  const championPlayers = championshipRoster(championTeam);
   const count = players.length;
   const windowOpen = state.window === "open";
   const floaterOpen = state.floaterWindow === "open";
@@ -103,9 +115,21 @@ export default function SplitTwoRegistration({
         <span className={styles.eventLogo}><Image src="/ecl-logo.png" alt="ECL logo" width={150} height={100} preload /></span>
         <BroadcastType text="2026" className={styles.yearType} />
       </div>
-      <section className={styles.signupBand} aria-labelledby="signup-title">
-        <h2 id="signup-title"><BroadcastType text="SPLIT II" className={styles.signupType} /></h2>
-        <div className={styles.signupFooter}><span>{capacity} PLAYERS / {SPLIT_II_ROSTERS.length} TEAMS</span><span className={styles.catchphrase}>AGAINST ALL ODDS</span></div>
+      <section className={`${styles.signupBand} ${champion ? styles.championBand : ""}`} aria-labelledby="signup-title">
+        {champion ? <>
+          <p className={styles.championEyebrow}>YOUR ECL SPLIT II CHAMPIONS</p>
+          <div className={styles.championTeamRow}>
+            <Image className={styles.championLogo} src={championTeam?.logo ?? `/kook/split2/${championTeam?.key}.png`} alt="" width={84} height={84} />
+            <h2 id="signup-title" className={styles.championName}>{champion}</h2>
+          </div>
+          <ol className={styles.championRoster} aria-label={`${champion} championship roster`}>
+            {championPlayers.map((name) => <li key={name}>{name}</li>)}
+          </ol>
+          <div className={styles.signupFooter}><span>{championPlayers.length} PLAYERS / 1 CHAMPION</span><span className={styles.championYearMark}>ECL / SPLIT II / 2026</span></div>
+        </> : <>
+          <h2 id="signup-title"><BroadcastType text="SPLIT II" className={styles.signupType} /></h2>
+          <div className={styles.signupFooter}><span>{capacity} PLAYERS / {SPLIT_II_ROSTERS.length} TEAMS</span><span className={styles.catchphrase}>AGAINST ALL ODDS</span></div>
+        </>}
       </section>
       <section className={styles.eventDetails} aria-label="Tournament dates and draft status">
         <div><span>Draft day</span><strong>23 October</strong></div>

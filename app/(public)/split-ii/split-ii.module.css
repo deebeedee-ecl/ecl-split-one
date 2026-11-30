@@ -50,6 +50,15 @@
 .signupBand { background: #fff; color: var(--blue); padding: 24px max(24px, calc((100% - 1200px) / 2)) 16px; }
 .signupBand h2 { display: flex; justify-content: center; margin: 0; }
 .signupType { width: min(100%, 350px); height: auto; display: block; }
+.championBand { position: relative; overflow: hidden; padding-top: 30px; }
+.championEyebrow { color: #111318; font-size: 10px; font-weight: 900; letter-spacing: .18em; text-align: center; }
+.championTeamRow { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 38px); margin: 18px auto 24px; }
+.championLogo { width: clamp(56px, 6vw, 84px); height: clamp(56px, 6vw, 84px); object-fit: contain; flex: 0 0 auto; filter: drop-shadow(0 8px 12px #0b0c0f22); }
+.signupBand .championName { display: block; color: var(--blue); font-family: Anton, Impact, sans-serif; font-size: clamp(48px, 8vw, 104px); font-weight: 400; letter-spacing: -.035em; line-height: .9; text-align: center; text-transform: uppercase; white-space: nowrap; }
+.championRoster { width: min(100%, 920px); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0 auto; padding: 0; border-top: 1px solid #d9dde8; border-bottom: 1px solid #d9dde8; color: #151820; list-style: none; }
+.championRoster li { min-width: 0; padding: 12px 10px; border-right: 1px solid #d9dde8; font-size: clamp(10px, 1vw, 13px); font-weight: 850; letter-spacing: .04em; text-align: center; text-transform: uppercase; overflow-wrap: anywhere; }
+.championRoster li:last-child { border-right: 0; }
+.championYearMark { color: #111318; font-size: 9px; font-weight: 900; letter-spacing: .12em; }
 .signupFooter { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; color: #0b0c0f; }
 .signupFooter > span:first-child { font-size: 8px; font-weight: 700; }
 .catchphrase { display: inline-block; color: #0b0c0f; font-family: "Arial Black", Anton, Impact, sans-serif; font-size: 14px; font-weight: 900; font-style: italic; letter-spacing: -.03em; white-space: nowrap; transform: skewX(-16deg) scaleY(.65); }
@@ -281,6 +290,15 @@
   .yearType { width: 47px; height: 24px; }
   .eventLogo { width: 82px; height: 54px; }
   .signupBand { padding: 26px 18px 14px; }
+  .championBand { padding-top: 24px; }
+  .championEyebrow { font-size: 8px; letter-spacing: .13em; }
+  .championTeamRow { flex-direction: column; gap: 12px; margin: 15px auto 20px; }
+  .signupBand .championName { font-size: clamp(36px, 13.5vw, 64px); }
+  .championRoster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .championRoster li { border-bottom: 1px solid #d9dde8; }
+  .championRoster li:nth-child(2n) { border-right: 0; }
+  .championRoster li:last-child { grid-column: 1 / -1; border-bottom: 0; }
+  .championYearMark { font-size: 7px; }
   .signupFooter { margin-top: 22px; gap: 10px; }
   .signupFooter > span:first-child { font-size: 7px; }
   .catchphrase { font-size: 11px; }
