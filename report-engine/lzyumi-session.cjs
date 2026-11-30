@@ -35,6 +35,31 @@ function createSerializedOperationQueue() {
   };
 }
 
+function createSharedExclusiveOperationGate() {
+  let exclusiveTail = Promise.resolve();
+  const activeShared = new Set();
+
+  const settle = (promise) => promise.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  return {
+    runShared(operation) {
+      const current = exclusiveTail.then(operation);
+      const tracked = settle(current);
+      activeShared.add(tracked);
+      tracked.finally(() => activeShared.delete(tracked));
+      return current;
+    },
+    runExclusive(operation) {
+      const current = Promise.all([exclusiveTail, ...activeShared]).then(operation);
+      exclusiveTail = settle(current);
+      return current;
+    },
+  };
+}
+
 async function withLzyumiSessionRecovery({
   operation,
   recoverSession,
@@ -52,6 +77,7 @@ async function withLzyumiSessionRecovery({
 }
 
 module.exports = {
+  createSharedExclusiveOperationGate,
   createSerializedOperationQueue,
   isLzyumiSessionError,
   shouldFallbackToLzyumiBrowser,

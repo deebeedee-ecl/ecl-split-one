@@ -5,12 +5,68 @@ const test = require("node:test");
 
 const { LzyumiResponseError } = require("../lzyumi-client.cjs");
 const {
+  createSharedExclusiveOperationGate,
   createSerializedOperationQueue,
   isLzyumiSessionError,
   shouldFallbackToLzyumiBrowser,
   summarizeLzyumiTokenStatus,
   withLzyumiSessionRecovery,
 } = require("../lzyumi-session.cjs");
+
+test("waits for active browser reads before reset and blocks new reads behind it", async () => {
+  const gate = createSharedExclusiveOperationGate();
+  const events = [];
+  let releaseFirst;
+  let releaseReset;
+  const firstCanFinish = new Promise((resolve) => { releaseFirst = resolve; });
+  const resetCanFinish = new Promise((resolve) => { releaseReset = resolve; });
+
+  const first = gate.runShared(async () => {
+    events.push("first:start");
+    await firstCanFinish;
+    events.push("first:end");
+  });
+  const reset = gate.runExclusive(async () => {
+    events.push("reset:start");
+    await resetCanFinish;
+    events.push("reset:end");
+  });
+  const second = gate.runShared(async () => {
+    events.push("second:start");
+    events.push("second:end");
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["first:start"]);
+
+  releaseFirst();
+  await first;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["first:start", "first:end", "reset:start"]);
+
+  releaseReset();
+  await Promise.all([reset, second]);
+  assert.deepEqual(events, [
+    "first:start",
+    "first:end",
+    "reset:start",
+    "reset:end",
+    "second:start",
+    "second:end",
+  ]);
+});
+
+test("browser session gate continues after shared and exclusive failures", async () => {
+  const gate = createSharedExclusiveOperationGate();
+
+  await assert.rejects(gate.runShared(async () => {
+    throw new Error("shared failure");
+  }), /shared failure/);
+  await assert.rejects(gate.runExclusive(async () => {
+    throw new Error("reset failure");
+  }), /reset failure/);
+  assert.equal(await gate.runShared(async () => "ok"), "ok");
+});
 
 test("serializes page operations and continues after a failure", async () => {
   const serialize = createSerializedOperationQueue();
