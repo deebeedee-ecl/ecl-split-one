@@ -254,7 +254,7 @@ export function ChinaStatsLiveLookupClient({
         ...current,
         [match.matchHandle]: {
           status: "unavailable",
-          message: "The five-match detail limit is used. Start another player search to open more scoreboards.",
+          message: "You have opened five games in this search. Search this player again to open a different game.",
           retryable: false,
         },
       }));
@@ -305,35 +305,44 @@ export function ChinaStatsLiveLookupClient({
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[radial-gradient(circle_at_88%_0%,rgba(54,215,255,0.13),transparent_29%),linear-gradient(135deg,#111925_0%,#0b111b_70%)] p-5 sm:p-7 lg:p-9">
-        <div className="grid gap-7 xl:grid-cols-[1fr_0.9fr] xl:items-end">
+      <section className={snapshot
+        ? "overflow-hidden rounded-2xl border border-white/[0.08] bg-[radial-gradient(circle_at_88%_0%,rgba(54,215,255,0.1),transparent_30%),#0d131d] p-4"
+        : "overflow-hidden rounded-3xl border border-white/[0.08] bg-[radial-gradient(circle_at_88%_0%,rgba(54,215,255,0.13),transparent_29%),linear-gradient(135deg,#111925_0%,#0b111b_70%)] p-5 sm:p-7 lg:p-9"}
+      >
+        <div className={snapshot ? "grid gap-4 lg:grid-cols-[0.55fr_1fr] lg:items-end" : "grid gap-7 xl:grid-cols-[1fr_0.9fr] xl:items-end"}>
           <div>
             <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.15em] text-[#36d7ff]"><Wifi size={15} /> China player search</p>
-            <h1 className="mt-3 text-3xl font-black tracking-[-0.045em] text-white sm:text-5xl">Search China ranked profiles.</h1>
-            <p className="mt-4 max-w-2xl text-sm font-semibold leading-6 text-[#98a8bf] sm:text-base">Enter a full Riot ID to see rank, LP, recent form, champion pool, and match history on Ionia or Super Server.</p>
+            {snapshot ? (
+              <p className="mt-2 text-sm font-semibold text-[#98a8bf]">Look up another Ionia or Super Server player.</p>
+            ) : (
+              <>
+                <h1 className="mt-3 text-3xl font-black tracking-[-0.045em] text-white sm:text-5xl">Search China ranked profiles.</h1>
+                <p className="mt-4 max-w-2xl text-sm font-semibold leading-6 text-[#98a8bf] sm:text-base">Enter a full Riot ID to see rank, LP, recent form, champion pool, and match history on Ionia or Super Server.</p>
+              </>
+            )}
           </div>
-          <div className="rounded-2xl border border-white/[0.09] bg-black/25 p-4">
-            <label className="block text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Full Riot ID</label>
-            <div className="mt-2 flex min-h-12 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#080d14] px-3 focus-within:border-[#36d7ff]/55">
+          <div className={snapshot ? "grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(180px,0.55fr)_auto]" : "rounded-2xl border border-white/[0.09] bg-black/25 p-4"}>
+            <label className={snapshot ? "sr-only" : "block text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]"}>Full Riot ID</label>
+            <div className={`${snapshot ? "" : "mt-2"} flex min-h-11 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#080d14] px-3 focus-within:border-[#36d7ff]/55`}>
               <Search size={18} className="text-[#66758a]" />
-              <input value={riotId} onChange={(event) => setRiotId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !loading) void search(); }} placeholder="Name#Tag" className="min-w-0 flex-1 bg-transparent text-sm font-bold text-white outline-none placeholder:text-[#536176]" />
+              <input aria-label="Full Riot ID" value={riotId} onChange={(event) => setRiotId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !loading) void search(); }} placeholder="Name#Tag" className="min-w-0 flex-1 bg-transparent text-sm font-bold text-white outline-none placeholder:text-[#536176]" />
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-              <select value={server} onChange={(event) => setServer(event.target.value as ChinaStatsServerKey)} className="min-h-11 rounded-xl border border-white/[0.1] bg-[#080d14] px-3 text-sm font-bold text-white outline-none focus:border-[#36d7ff]/55">
+            <div className={snapshot ? "contents" : "mt-3 grid gap-2 sm:grid-cols-[1fr_auto]"}>
+              <select aria-label="China server" value={server} onChange={(event) => setServer(event.target.value as ChinaStatsServerKey)} className="min-h-11 rounded-xl border border-white/[0.1] bg-[#080d14] px-3 text-sm font-bold text-white outline-none focus:border-[#36d7ff]/55">
                 <option value="ionia">{`Ionia / ${CHINA_STATS_SERVERS.ionia.chineseName}`}</option>
                 <option value="super-server">{`Super Server / ${CHINA_STATS_SERVERS["super-server"].chineseName}`}</option>
               </select>
-              <button type="button" disabled={loading} onClick={() => void search()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1478b8] px-5 text-xs font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#1596d5] disabled:cursor-wait disabled:opacity-60">{loading ? <Loader2 size={17} className="animate-spin" /> : <Search size={17} />}{loading ? "Searching" : "Search player"}</button>
+              <button type="button" disabled={loading} onClick={() => void search()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1478b8] px-5 text-xs font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#1596d5] disabled:cursor-wait disabled:opacity-60">{loading ? <Loader2 size={17} className="animate-spin" /> : <Search size={17} />}{loading ? "Searching" : snapshot ? "Change player" : "Search player"}</button>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="grid gap-3 md:grid-cols-3">
+      {!snapshot ? <div className="grid gap-3 md:grid-cols-3">
         <BoundaryNote icon={<ShieldCheck size={17} />} title="Exact player search" text="Use the full Riot ID, including the tag, to find the right account." />
         <BoundaryNote icon={<BarChart3 size={17} />} title="Rank and form" text="Compare Solo/Duo and Flex rank, LP, win rate, and recent champions." />
         <BoundaryNote icon={<Swords size={17} />} title="Match history" text="Open recent games for a complete 5v5 scoreboard and player stats." />
-      </div>
+      </div> : null}
 
       {loading && snapshot ? (
         <LookupStatusNotice
@@ -467,8 +476,23 @@ function LiveResult({
 
   return <div className="space-y-4">
     {unavailableSections.length > 0 ? <section role="status" className="flex flex-col gap-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><AlertTriangle size={18} className="mt-0.5 shrink-0" /><div><p className="text-sm font-black">Some player data is unavailable</p><p className="mt-1 text-xs font-semibold leading-5 text-amber-100/75">Available sections are still complete. Retry to load {unavailableSections.join(", ")}.</p></div></div><button type="button" onClick={retryLookup} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-amber-100/25 px-4 text-xs font-black transition hover:bg-amber-100/10"><RefreshCw size={15} /> Retry player data</button></section> : null}
-    <section className="rounded-3xl border border-emerald-300/15 bg-[#0d131d] p-5 sm:p-6"><div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between"><div><p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.13em] text-emerald-300"><ShieldCheck size={14} /> Player found</p><h2 className="mt-2 text-3xl font-black tracking-[-0.04em] text-white sm:text-4xl">{profile.riotId}</h2><p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[#7f8ea3]"><Server size={14} />{profile.serverName}{profile.level !== null ? ` · Level ${profile.level}` : ""}</p></div><div className="rounded-xl border border-white/[0.08] bg-black/20 px-4 py-3 text-xs font-bold text-[#8290a4]"><span className="block text-[10px] font-black uppercase tracking-[0.1em] text-[#36d7ff]">Last updated</span><span className="mt-1 block">{chinaDateTime(profile.fetchedAt)}</span></div></div></section>
-    <section className="grid gap-4 lg:grid-cols-3"><LiveRankCard label="Solo / Duo" rank={profile.ranks.solo} /><LiveRankCard label="Flex" rank={profile.ranks.flex} />{snapshot.historyStatus === "loading" ? <div role="status" className="rounded-2xl border border-cyan-300/15 bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><p className="mt-4 flex items-center gap-2 text-sm font-black text-cyan-100"><Loader2 size={16} className="animate-spin" /> Loading recent performance</p><p className="mt-2 text-xs font-semibold leading-5 text-[#718096]">Rank is ready. Match history and optional recent stats are loading separately.</p></div> : profile.recent ? <div className="rounded-2xl border border-white/[0.08] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><div className="mt-4 flex items-end justify-between"><div><p className="text-3xl font-black text-white">{profile.recent.kda?.toFixed(2) ?? "—"}</p><p className="mt-1 text-xs font-bold text-[#718096]">Summary KDA</p></div><div className="text-right text-xs font-bold text-[#8290a4]">{profile.recent.games ?? "—"} games in summary<br /><span className="text-emerald-300">{profile.recent.wins ?? "—"} wins in summary</span></div></div><div className="mt-4 flex gap-2">{profile.recent.champions.slice(0, 3).map((champion) => <div key={champion.championId} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-white/[0.035] p-2"><Image src={`/lol/champions/${champion.championId}.png`} alt={champion.champion} width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /><span className="min-w-0"><span className="block truncate text-[11px] font-black text-white">{champion.champion}</span><span className="text-[10px] font-bold text-[#718096]">{champion.games} summary games</span></span></div>)}</div><p className="mt-3 text-[11px] font-semibold leading-4 text-[#64748b]">This optional summary may cover a different sample from the loaded match history.</p></div> : <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent performance summary</p><p className="mt-4 text-sm font-black text-white">Recent stats unavailable</p><p className="mt-2 text-xs font-semibold leading-5 text-[#718096]">Rank and match history are still available for this player.</p></div>}</section>
+    <section className="overflow-hidden rounded-3xl border border-emerald-300/15 bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.08),transparent_28%),#0d131d]">
+      <div className="grid gap-px bg-white/[0.07] lg:grid-cols-[minmax(260px,1.2fr)_minmax(170px,0.75fr)_minmax(170px,0.75fr)_minmax(260px,1.1fr)]">
+        <div className="bg-[#0d131d]/95 p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.13em] text-emerald-300"><ShieldCheck size={14} /> Player found</p>
+              <h2 className="mt-2 truncate text-2xl font-black tracking-[-0.04em] text-white sm:text-3xl">{profile.riotId}</h2>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[#7f8ea3]"><Server size={14} />{profile.serverName}{profile.level !== null ? ` · Level ${profile.level}` : ""}</p>
+            </div>
+            <div className="shrink-0 text-right text-[10px] font-bold text-[#8290a4]"><span className="block font-black uppercase tracking-[0.1em] text-[#36d7ff]">Updated</span><span className="mt-1 block">{chinaDateTime(profile.fetchedAt)}</span></div>
+          </div>
+        </div>
+        <LiveRankSummary label="Solo / Duo" rank={profile.ranks.solo} />
+        <LiveRankSummary label="Flex" rank={profile.ranks.flex} />
+        <LiveRecentSummary profile={profile} loading={snapshot.historyStatus === "loading"} />
+      </div>
+    </section>
     <div role="tablist" aria-label="Player data views" className="grid grid-cols-2 gap-1 rounded-2xl border border-white/[0.08] bg-[#080d14] p-1">
       {([
         ["history", "Match history"],
@@ -508,8 +532,27 @@ function LiveResult({
   </div>;
 }
 
-function LiveRankCard({ label, rank }: { label: string; rank: ChinaStatsLiveRank }) {
-  return <div className="rounded-2xl border border-white/[0.08] bg-[#0d131d] p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">{label}</p><div className="mt-3 flex items-start justify-between"><div><h3 className="text-2xl font-black text-cyan-100">{rank.label}</h3><p className="mt-1 text-sm font-black text-white">{rank.lp === null ? "LP unavailable" : `${rank.lp.toLocaleString()} LP`}</p></div><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-300/[0.07] text-cyan-200"><BarChart3 size={20} /></span></div><div className="mt-5 flex items-center justify-between border-t border-white/[0.07] pt-4 text-xs font-bold text-[#718096]"><span>{rank.wins ?? "—"}W / {rank.losses ?? "—"}L</span><span className="text-emerald-300">{rank.winRate === null ? "WR unavailable" : `${rank.winRate.toFixed(1)}% WR`}</span></div></div>;
+function LiveRankSummary({ label, rank }: { label: string; rank: ChinaStatsLiveRank }) {
+  return <div className="bg-[#0d131d]/95 p-4 sm:p-5">
+    <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">{label}</p>
+    <h3 className="mt-2 text-xl font-black text-cyan-100">{rank.label}</h3>
+    <p className="mt-1 text-sm font-black text-white">{rank.lp === null ? "LP unavailable" : `${rank.lp.toLocaleString()} LP`}</p>
+    <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-[#718096]"><span>{rank.wins ?? "—"}W · {rank.losses ?? "—"}L</span><span className="text-emerald-300">{rank.winRate === null ? "Win rate unavailable" : `${rank.winRate.toFixed(1)}% win rate`}</span></p>
+  </div>;
+}
+
+function LiveRecentSummary({ profile, loading }: { profile: ChinaStatsLiveProfile; loading: boolean }) {
+  if (loading) return <div role="status" className="bg-[#0d131d]/95 p-4 sm:p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent form</p><p className="mt-3 flex items-center gap-2 text-sm font-black text-cyan-100"><Loader2 size={16} className="animate-spin" /> Loading recent games</p></div>;
+  if (!profile.recent) return <div className="bg-[#0d131d]/95 p-4 sm:p-5"><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent form</p><p className="mt-3 text-sm font-black text-white">Recent stats unavailable</p><p className="mt-1 text-[11px] font-semibold text-[#718096]">Rank and match history are still available.</p></div>;
+
+  return <div className="bg-[#0d131d]/95 p-4 sm:p-5">
+    <div className="flex items-end justify-between gap-3">
+      <div><p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#718096]">Recent form</p><p className="mt-2 text-xl font-black text-white">{profile.recent.kda?.toFixed(2) ?? "—"} KDA</p></div>
+      <p className="text-right text-[11px] font-bold text-[#8290a4]">{profile.recent.games ?? "—"} games<br /><span className="text-emerald-300">{profile.recent.wins ?? "—"} wins</span></p>
+    </div>
+    {profile.recent.champions.length > 0 ? <div className="mt-3 flex items-center gap-2" aria-label="Recent champions">{profile.recent.champions.slice(0, 3).map((champion) => <span key={champion.championId} className="flex min-w-0 items-center gap-1.5 rounded-lg bg-white/[0.035] p-1.5 pr-2"><Image src={`/lol/champions/${champion.championId}.png`} alt={champion.champion} width={28} height={28} className="h-7 w-7 rounded-md object-cover" /><span className="truncate text-[10px] font-black text-white">{champion.champion}</span></span>)}</div> : null}
+    <p className="mt-2 text-[9px] font-semibold leading-4 text-[#526176]">Recent form may cover different games from the list below.</p>
+  </div>;
 }
 
 function LiveQueueOverview({ matches }: { matches: ChinaStatsLiveMatch[] }) {
@@ -612,11 +655,13 @@ function LiveMatchHistory({
         <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#36d7ff]">Recent ranked games</p>
         <h2 className="mt-1 text-2xl font-black text-white">Match history</h2>
         <p className={`mt-2 text-xs font-bold ${detailBudget.exhausted ? "text-amber-200" : "text-[#64748b]"}`}>
-          {detailBudget.exhausted ? "Detail limit reached" : `${detailBudget.remaining} of ${detailBudget.maximum} match details available`}
+          {detailBudget.exhausted
+            ? "All five game details are open for this search"
+            : `Open ${detailBudget.remaining} more game${detailBudget.remaining === 1 ? "" : "s"} for builds and full scoreboards`}
           <span className="sr-only">. {detailBudget.used} opened.</span>
         </p>
       </div>
-      <p className="max-w-md text-xs font-semibold leading-5 text-[#718096]">Filters use only the ranked rows already loaded in this browser. Match details load only when you open a scoreboard.</p>
+      <p className="max-w-md text-xs font-semibold leading-5 text-[#718096]">Choose a game to see the final build, player stats, and complete 5v5 scoreboard.</p>
     </div>
 
     <div aria-label="Match history filters" className="grid gap-3 border-b border-white/[0.08] bg-[#0a1018] p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[1fr_1fr_1fr_1fr_auto] xl:items-end">
@@ -912,31 +957,61 @@ function LiveMatchRow({
     : match.result === "L"
       ? "border-red-300/25 bg-red-300/10 text-red-300"
       : "border-white/[0.1] bg-white/[0.04] text-[#a9b7ca]";
+  const loadedDetail = detail?.status === "available" ? detail.detail : null;
+  const searchedPlayer = loadedDetail?.teams.flatMap((team) => team.players).find((player) => player.searchedPlayer) ?? null;
+  const duration = loadedDetail ? formatChinaStatsDuration(loadedDetail.durationSeconds) : null;
+  const standout = searchedPlayer?.wasMvp || match.wasMvp
+    ? "MVP"
+    : searchedPlayer?.wasSvp || match.wasSvp
+      ? "SVP"
+      : null;
 
   return <article>
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={expanded}
-      className="grid w-full gap-3 px-4 py-3 text-left transition hover:bg-white/[0.025] sm:grid-cols-[68px_minmax(160px,1.35fr)_110px_100px_minmax(130px,0.8fr)_24px] sm:items-center sm:px-5"
+      className={`grid w-full gap-3 px-4 py-3.5 text-left transition hover:bg-white/[0.025] sm:px-5 lg:grid-cols-[minmax(190px,0.72fr)_minmax(210px,0.82fr)_minmax(380px,1.7fr)_24px] lg:items-center ${expanded ? "bg-white/[0.02]" : ""}`}
     >
-      <span className={`inline-flex w-fit min-w-14 items-center justify-center rounded-lg border px-2 py-1.5 text-[11px] font-black ${resultStyles}`}>{resultLabel}</span>
+      <span className="flex flex-wrap items-center gap-2 lg:block">
+        <span className={`inline-flex w-fit min-w-14 items-center justify-center rounded-lg border px-2 py-1.5 text-[11px] font-black ${resultStyles}`}>{resultLabel}</span>
+        <span className="flex items-center gap-2 text-xs font-bold text-[#8290a4] lg:mt-2"><Clock3 size={14} />{match.titleTime ?? "Time unavailable"}</span>
+        <span className="text-[10px] font-bold text-[#64748b] lg:mt-1 lg:block">{queueLabel} · {match.role ?? "Role unavailable"}</span>
+      </span>
       <span className="flex min-w-0 items-center gap-3">
-        {match.championId ? <Image src={`/lol/champions/${match.championId}.png`} alt={match.champion} width={42} height={42} className="h-10 w-10 rounded-xl object-cover" /> : <span className="h-10 w-10 rounded-xl bg-white/[0.05]" />}
+        {match.championId ? <Image src={`/lol/champions/${match.championId}.png`} alt={match.champion} width={52} height={52} className="h-[52px] w-[52px] shrink-0 rounded-xl object-cover ring-1 ring-white/[0.1]" /> : <span className="h-[52px] w-[52px] shrink-0 rounded-xl bg-white/[0.05]" />}
         <span className="min-w-0">
-          <span className="block truncate text-sm font-black text-white">{match.champion}</span>
-          {match.wasMvp || match.wasSvp ? <span className={`mt-1 inline-flex rounded-md px-2 py-0.5 text-[10px] font-black ${match.wasMvp ? "bg-amber-300/15 text-amber-200" : "bg-cyan-300/10 text-cyan-200"}`}>{match.wasMvp ? "MVP" : "SVP"}</span> : null}
+          <span className="block truncate text-base font-black text-white">{match.champion}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">
+            {standout ? <span className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-black ${standout === "MVP" ? "bg-amber-300/15 text-amber-200" : "bg-cyan-300/10 text-cyan-200"}`}>{standout}</span> : null}
+            {searchedPlayer?.score !== null && searchedPlayer?.score !== undefined ? <span className="inline-flex rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-black text-[#a9b7ca]">Score {searchedPlayer.score.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span> : null}
+            {duration ? <span className="text-[10px] font-bold text-[#718096]">{duration}</span> : null}
+          </span>
         </span>
       </span>
-      <span><span className="block text-[9px] font-black uppercase tracking-[0.12em] text-[#526176]">Role</span><span className="mt-1 block text-xs font-black text-[#c6d0df]">{match.role ?? "Role unavailable"}</span></span>
-      <span><span className="block text-[9px] font-black uppercase tracking-[0.12em] text-[#526176]">Queue</span><span className="mt-1 block text-xs font-black text-[#c6d0df]">{queueLabel}</span></span>
-      <span className="flex items-center gap-2 text-xs font-bold text-[#8290a4]"><Clock3 size={14} />{match.titleTime ?? "Time unavailable"}</span>
-      <span className="text-[#718096]">{expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
+      {searchedPlayer ? <span className="grid gap-2">
+        <span className="grid grid-cols-3 gap-2">
+          <LiveMatchRowMetric label="K / D / A" value={searchedPlayer.kda ?? "—"} />
+          <LiveMatchRowMetric label="Damage" value={formatMatchupNumber(searchedPlayer.damage)} />
+          <LiveMatchRowMetric label="Gold" value={formatMatchupNumber(searchedPlayer.gold)} />
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Final build">
+          {searchedPlayer.items.map((itemId, slotIndex) => <ScoreboardItem key={`${slotIndex}-${itemId ?? "empty"}`} itemId={itemId} slot={slotIndex + 1} size="row" />)}
+        </span>
+      </span> : <span className="flex min-h-[58px] items-center justify-between gap-3 rounded-xl border border-dashed border-white/[0.1] bg-black/10 px-4 py-3">
+        <span><span className="block text-xs font-black text-[#c6d0df]">View game details</span><span className="mt-1 block text-[11px] font-semibold text-[#64748b]">Final build, K/D/A, damage, gold, and full scoreboard</span></span>
+        <Swords size={17} className="shrink-0 text-[#36d7ff]" />
+      </span>}
+      <span className="justify-self-end text-[#718096]">{expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
     </button>
     {expanded ? <div className="border-t border-white/[0.06] bg-[#080d14] p-4 sm:p-5">
       {!detail || detail.status === "loading" ? <p role="status" className="flex items-center gap-2 text-sm font-bold text-[#8eeaff]"><Loader2 size={17} className="animate-spin" />Loading match details…</p> : detail.status === "unavailable" ? <div role="status" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="flex items-center gap-2 text-sm font-bold text-amber-100"><AlertTriangle size={17} />{detail.message}</p>{detail.retryable ? <button type="button" onClick={onRetry} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-amber-100/25 px-3 text-xs font-black text-amber-100"><RefreshCw size={14} /> Retry match details</button> : null}</div> : <LiveScoreboard detail={detail.detail} server={server} />}
     </div> : null}
   </article>;
+}
+
+function LiveMatchRowMetric({ label, value }: { label: string; value: string }) {
+  return <span aria-label={`${label}: ${value}`} className="min-w-0 rounded-lg bg-black/20 px-2.5 py-2"><span className="block text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</span><span className="mt-0.5 block truncate text-xs font-black text-white">{value}</span></span>;
 }
 
 function LiveScoreboard({
@@ -986,11 +1061,13 @@ function ScoreboardMetric({ label, value }: { label: string; value: string }) {
   return <span aria-label={`${label}: ${value}`} className="min-w-0"><span className="block text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</span><span className="mt-0.5 block truncate text-[11px] font-black text-[#cbd5e1]">{value}</span></span>;
 }
 
-function ScoreboardItem({ itemId, slot }: { itemId: string | null; slot: number }) {
+function ScoreboardItem({ itemId, slot, size = "scoreboard" }: { itemId: string | null; slot: number; size?: "scoreboard" | "row" }) {
   const [failed, setFailed] = useState(false);
-  if (!itemId) return <span aria-label={`Empty final item slot ${slot}`} className="h-[22px] w-[22px] shrink-0 rounded-md border border-white/[0.07] bg-white/[0.025]" />;
-  if (failed) return <span aria-label={`Item ${itemId} image unavailable`} title={`Item ${itemId} image unavailable`} className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-amber-200/15 bg-amber-200/[0.04] text-[9px] font-black text-amber-100/70">?</span>;
-  return <Image src={`/lol/items/${itemId}.png`} alt={`Final item ${itemId}`} title={`Item ${itemId}`} width={22} height={22} onError={() => setFailed(true)} className="h-[22px] w-[22px] shrink-0 rounded-md object-cover" />;
+  const pixels = size === "row" ? 30 : 22;
+  const sizeStyles = size === "row" ? "h-[30px] w-[30px] rounded-lg" : "h-[22px] w-[22px] rounded-md";
+  if (!itemId) return <span aria-label={`Empty final item slot ${slot}`} className={`${sizeStyles} shrink-0 border border-white/[0.07] bg-white/[0.025]`} />;
+  if (failed) return <span aria-label={`Item ${itemId} image unavailable`} title={`Item ${itemId} image unavailable`} className={`flex ${sizeStyles} shrink-0 items-center justify-center border border-amber-200/15 bg-amber-200/[0.04] text-[9px] font-black text-amber-100/70`}>?</span>;
+  return <Image src={`/lol/items/${itemId}.png`} alt={`Final item ${itemId}`} title={`Item ${itemId}`} width={pixels} height={pixels} onError={() => setFailed(true)} className={`${sizeStyles} shrink-0 object-cover ring-1 ring-white/[0.07]`} />;
 }
 
 function formatChinaStatsDuration(value: number | null) {
