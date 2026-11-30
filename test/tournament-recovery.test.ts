@@ -151,7 +151,10 @@ function preflightDatabase({
     tournamentReport: {
       findMany: async (args: { where?: Record<string, unknown> }) => {
         const where = args?.where ?? {};
-        if (where.fixtureId || where.OR || (where.tournamentId && !where.status)) return approvedReports;
+        if (where.fixtureId && where.status === "APPROVED") {
+          return approvedReports.filter((candidate) => candidate.status === "APPROVED");
+        }
+        if (where.OR || (where.tournamentId && !where.status)) return approvedReports;
         return [];
       },
     },
@@ -239,6 +242,40 @@ test("recovery preflight permits only the exact current approved report as a cor
   );
   assert.equal(blocked.clean, false);
   assert.match(blocked.blockers.join(" "), /no longer the current approved fixture game/);
+});
+
+test("recovery preflight preserves historical reports without treating them as active collisions", async () => {
+  const current = {
+    id: "approved-current",
+    fixtureId: "event:SF01",
+    gameNumber: 1,
+    status: "APPROVED",
+    leagueGameId: null,
+    payload: report().payload,
+    reviewedAt: new Date("2026-11-15T13:00:00Z"),
+  };
+  const historical = ["REPLACED", "REJECTED"].map((status) => ({
+    ...current,
+    id: `historical-${status.toLowerCase()}`,
+    status,
+  }));
+  const correction = { ...exactRecovery(), report: { ...report(), replacesId: current.id } };
+  const plan = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [current, ...historical] }),
+    { admin: true },
+    correction,
+  );
+  assert.equal(plan.clean, true);
+  assert.equal(plan.duplicateChecks.tournament, true);
+
+  const pending = { ...current, id: "pending-duplicate", status: "PENDING" };
+  const blocked = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [current, ...historical, pending] }),
+    { admin: true },
+    correction,
+  );
+  assert.equal(blocked.clean, false);
+  assert.match(blocked.blockers.join(" "), /external game identity already exists/);
 });
 
 test("tournament recovery CLI requires an explicit production fingerprint and confirmation", () => {

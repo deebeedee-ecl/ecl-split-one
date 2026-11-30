@@ -743,7 +743,7 @@ npm run tournament:recovery -- `
 
 The apply command refuses local database targets, requires a unique ignored audit path, verifies exactly one current approved fixture game, preserves a corrected predecessor as `REPLACED`, and asserts that no result notification or LP application occurred. The non-secret `--target` label does not select credentials; `DATABASE_URL` must already be configured for the intended environment and must never be printed. Run one game at a time so every apply consumes the immediately preceding database-state fingerprint.
 
-Recovery is another tournament correction replacing the current approved report. Never repair a tournament result by changing ranked LP or deleting historical report rows. Preserve `REPLACED` reports as the audit trail.
+Recovery is another tournament correction replacing the current approved report. Never repair a tournament result by changing ranked LP or deleting historical report rows. Preserve `REPLACED` and `REJECTED` reports as the audit trail; they remain fingerprinted history but do not block a later correction. A competing `PENDING` or `APPROVED` report still blocks the operation.
 
 ## Profile refresh incident checklist
 

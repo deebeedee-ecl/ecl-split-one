@@ -278,7 +278,9 @@ export async function preflightTournamentRecovery(
       orderBy: { id: "asc" },
     }),
   ]);
-  const conflictingTournamentReports = tournamentReports.filter((report) => report.id !== input.replacesId);
+  const conflictingTournamentReports = tournamentReports.filter((report) =>
+    report.id !== input.replacesId && ["PENDING", "APPROVED"].includes(report.status),
+  );
   if (conflictingTournamentReports.length) blockers.push("The fixture slot or external game identity already exists in another tournament report.");
   const rankedCollision = Boolean(reportJob || legacyGame || inhouseSession);
   if (rankedCollision && recovery.approval.allowExistingRankedCollision) {
