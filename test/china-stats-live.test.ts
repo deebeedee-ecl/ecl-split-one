@@ -240,6 +240,51 @@ test("live detail normalization requires the verified player and removes openId 
   );
 });
 
+test("live detail sorts each team by the conventional League role order", () => {
+  const roles = ["SUPPORT", "ADC", "MID", "JUNGLE", "TOP"];
+  const players = Array.from({ length: 10 }, (_, index) => ({
+    nickNameStr: `Role${index}#LAB`,
+    openIdNow: index === 2 ? "synthetic-private-open-id" : `synthetic-other-${index}`,
+    detailChampionId: index + 1,
+    teamId: index < 5 ? 100 : 200,
+    position: roles[index % 5],
+    scoreInfo: "1/2/3",
+    win: index < 5 ? "win" : "loss",
+  }));
+  players[5].position = "UNKNOWN";
+
+  const detail = normalizeChinaStatsLiveDetail({
+    value: {
+      data: {
+        gameType: "MATCHED_GAME",
+        gameMode: "CLASSIC",
+        wgBattleDetailInfo: players,
+        teamDetails: [
+          { teamId: 100, win: "win" },
+          { teamId: 200, win: "loss" },
+        ],
+      },
+    },
+    searchedOpenId: "synthetic-private-open-id",
+    championNames,
+  });
+
+  assert.deepEqual(detail.teams[0].players.map((player) => player.role), [
+    "Top",
+    "Jungle",
+    "Middle",
+    "Bottom",
+    "Support",
+  ]);
+  assert.deepEqual(detail.teams[1].players.map((player) => player.role), [
+    "Top",
+    "Jungle",
+    "Middle",
+    "Bottom",
+    "Role unavailable",
+  ]);
+});
+
 test("live matchup pairs exactly one same-role opponent from final-state detail", () => {
   const roles = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
   const players = Array.from({ length: 10 }, (_, index) => ({

@@ -126,6 +126,9 @@ The first demo is complete only when the following user journey feels coherent.
 - Support useful local filters over already loaded rows: queue, champion, role,
   and result. Filtering must not create additional provider requests.
 - Expand a row in place to show the complete 5v5 scoreboard.
+- Order each team by the conventional League role sequence: Top, Jungle,
+  Middle, Bottom, Support. Preserve unknown roles explicitly and place them
+  after the known roles instead of inferring a role.
 - Show final K/D/A, gold, champion damage, seven final item slots, provider-
   confirmed MVP/SVP markers, numeric post-game score, and match duration when
   those fields are available in the allowlisted detail projection.

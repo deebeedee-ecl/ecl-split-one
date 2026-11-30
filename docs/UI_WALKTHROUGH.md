@@ -224,7 +224,9 @@ does not supply it, while a loaded detail scoreboard may show its normalized
 champion damage, seven final item slots, MVP/SVP markers, numeric post-game
 score, and match duration. Item slots describe only the final state; they do
 not imply purchase order or timeline coverage. Missing or unknown item assets
-retain an intentional placeholder instead of breaking the row. A scoreboard
+retain an intentional placeholder instead of breaking the row. Each scoreboard
+orders both teams as Top, Jungle, Middle, Bottom, then Support; unknown roles
+remain explicit and follow the known roles rather than being inferred. A player
 identity becomes a profile link only after validating one full Riot ID; the
 destination preserves the selected China server and contains no `openId`,
 provider game ID, signed URL, or raw payload. Incomplete or malformed

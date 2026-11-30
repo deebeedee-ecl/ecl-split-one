@@ -223,6 +223,25 @@ function roleName(value: string) {
   return roles[normalized] ?? "Role unavailable";
 }
 
+const DETAIL_ROLE_ORDER = new Map([
+  ["Top", 0],
+  ["Jungle", 1],
+  ["Middle", 2],
+  ["Bottom", 3],
+  ["Support", 4],
+]);
+
+function sortDetailPlayersByRole(players: ChinaStatsLiveDetailPlayer[]) {
+  return players
+    .map((player, providerIndex) => ({ player, providerIndex }))
+    .sort((left, right) => {
+      const leftOrder = DETAIL_ROLE_ORDER.get(left.player.role) ?? DETAIL_ROLE_ORDER.size;
+      const rightOrder = DETAIL_ROLE_ORDER.get(right.player.role) ?? DETAIL_ROLE_ORDER.size;
+      return leftOrder - rightOrder || left.providerIndex - right.providerIndex;
+    })
+    .map(({ player }) => player);
+}
+
 function normalizeRate(value: unknown, wins: number | null, losses: number | null) {
   const supplied = finiteNumber(value);
   if (supplied !== null) return supplied > 0 && supplied <= 1 ? supplied * 100 : supplied;
@@ -528,7 +547,7 @@ export function normalizeChinaStatsLiveDetail({
   let searchedPlayerCount = 0;
   const normalizedTeams = teamIds.map((teamId) => {
     const teamRecord = asRecord(teams.find((team) => clean(String(asRecord(team)?.teamId ?? "")) === teamId));
-    const normalizedPlayers = players.flatMap((entry): ChinaStatsLiveDetailPlayer[] => {
+    const normalizedPlayers = sortDetailPlayersByRole(players.flatMap((entry): ChinaStatsLiveDetailPlayer[] => {
       const player = asRecord(entry);
       if (!player || clean(String(player.teamId ?? "")) !== teamId) return [];
       const riotId = clean(player.nickNameStr) || clean(player.nickName);
@@ -556,7 +575,7 @@ export function normalizeChinaStatsLiveDetail({
         items: detailItems(player),
         searchedPlayer: isSearchedPlayer,
       }];
-    });
+    }));
     if (normalizedPlayers.length !== 5) throw new Error("The live match detail does not contain five players per team.");
     const inferredResult = normalizedPlayers.find((row) => row.searchedPlayer)
       ? detailResult(players.find((entry) => clean(asRecord(entry)?.openIdNow) === searchedOpenId) && asRecord(players.find((entry) => clean(asRecord(entry)?.openIdNow) === searchedOpenId))?.win)
