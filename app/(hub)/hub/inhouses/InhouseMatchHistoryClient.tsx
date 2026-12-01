@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { inhouseMatchHref } from "@/lib/inhouse-match-route";
 import { useMemo, useState } from "react";
 
 const championIcons: Record<string, string> = {
@@ -312,6 +313,7 @@ const statLabels = [
 
 // Type for live data fetched from the DB (compatible with mock shape)
 export type LiveMatchData = {
+  routeId?: string;
   id: string;
   date: string;
   blue: string;
@@ -333,20 +335,6 @@ export type LiveMatchData = {
 
 // Show all matches (real data will override the mock array via props)
 const visibleMatches = matches;
-
-function getMatchSlug(matchId: string) {
-  return matchId
-    .toLowerCase()
-    .replace(/#/g, "")
-    .replace(/\s*-\s*/g, "-")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-}
-
-function findMatchBySlug(matchId: string, haystack: LiveMatchData[]) {
-  return haystack.find((match) => getMatchSlug(match.id) === matchId) ?? haystack[0];
-}
 
 export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches?: LiveMatchData[] }) {
   const allMatches = (liveMatches && liveMatches.length > 0 ? liveMatches : visibleMatches) as LiveMatchData[];
@@ -454,7 +442,7 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchD
         {allMatches.map((match) => (
           <Link
             key={match.id}
-            href={`/hub/inhouses/${getMatchSlug(match.id)}`}
+            href={inhouseMatchHref(match)}
             className="grid min-w-[58rem] grid-cols-[7rem_minmax(14rem,1fr)_8rem_7rem_8rem_7rem] items-center border-b border-white/[0.06] px-5 py-4 text-sm font-bold text-white transition last:border-b-0 hover:bg-white/[0.04]"
           >
             <span className="font-black text-[#48f0df]">{match.id}</span>
@@ -479,10 +467,7 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchD
   );
 }
 
-export function InhouseMatchDetailClient({ matchId, liveMatches }: { matchId: string; liveMatches?: LiveMatchData[] }) {
-  const allMatches = (liveMatches && liveMatches.length > 0 ? liveMatches : visibleMatches) as LiveMatchData[];
-  const match = findMatchBySlug(matchId, allMatches);
-
+export function InhouseMatchDetailClient({ match }: { match: LiveMatchData }) {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-5">
