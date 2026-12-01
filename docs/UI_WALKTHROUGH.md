@@ -135,7 +135,7 @@ The authenticated pass showed this table populated from current reported inhouse
 
 ### Inhouses
 
-`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, and standouts.
+`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, and standouts. Archive links use the immutable database match ID; legacy label slugs remain readable, while an unknown match ID returns the not-found state instead of silently displaying the newest match.
 
 **Known presentation risk:** when `fetchInhouseMatches()` returns no rows, all three clients currently fall back to hard-coded mock matches. That can present sample data as real history instead of an empty/error state. Treat this as a product/data-integrity defect before relying on the screen during an incident.
 

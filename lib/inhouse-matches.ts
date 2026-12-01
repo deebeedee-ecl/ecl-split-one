@@ -279,6 +279,7 @@ export async function fetchInhouseMatches(): Promise<LiveMatchData[]> {
         v != null ? String(v) : fallback;
 
       return {
+        routeId: match.id,
         id: match.roundLabel ?? "IH Game",
         date: dateStr,
         blue: "Blue Side",
