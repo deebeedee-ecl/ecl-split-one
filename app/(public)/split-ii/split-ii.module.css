@@ -359,23 +359,38 @@
 .resultsTable th,.resultsTable td { border-bottom:1px solid #30394a; padding:13px 12px; white-space:nowrap; }
 .resultsTable thead { color:#dfbd73; background:#111927; }
 .resultsTable small { display:block; color:#a4adbe; font-weight:400; margin-top:4px; }
-.leaderGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-top:24px; }
 .tournamentSnapshot { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:24px; border:1px solid #30394a; border-top:2px solid #254dff; background:#111927; }
 .tournamentSnapshot > div { min-width:0; padding:18px 16px; border-right:1px solid #30394a; }
 .tournamentSnapshot > div:last-child { border-right:0; }
 .tournamentSnapshot dt { color:#929fb5; font-size:9px; font-weight:750; letter-spacing:.08em; text-transform:uppercase; }
 .tournamentSnapshot dd { margin-top:8px; color:#dfbd73; font-size:clamp(20px,2.2vw,30px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
-.leaderGrid h4 { justify-content:flex-start; }
-.leaderGrid ol { padding-left:20px; color:#dfbd73; }
-.leaderGrid li { padding:12px 0; font-size:13px; border-bottom:1px solid #30394a; }
-.leaderGrid li strong { color:#fff; }
-.leaderGrid li span { display:block; color:#dfbd73; margin-top:5px; }
-.leaderGrid small { color:#a4adbe; }
-.awardsCard { grid-column:1/-1; }
-.awardsGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; }
-.awardsGrid > section { min-width:0; }
-.awardsGrid > section + section { border-left:1px solid #30394a; padding-left:28px; }
-.awardsGrid h5 { margin:4px 0 3px; color:#a6b8ff; font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+.statsGroupHeading { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin:34px 0 14px; }
+.statsGroupHeading h4 { margin:0; color:#fff; font-size:16px; }
+.statsGroupHeading span { color:#929fb5; font-size:10px; }
+.performanceBoard { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid #30394a; border-top:2px solid #254dff; background:#111927; }
+.performanceMetric { min-width:0; padding:18px; border-right:1px solid #30394a; }
+.performanceMetric:last-child { border-right:0; }
+.performanceMetric h5 { margin:0 0 12px; color:#fff; font-size:12px; }
+.performanceList { margin:0; padding:0; list-style:none; }
+.performanceList li { display:grid; grid-template-columns:18px minmax(0,1fr); gap:8px; padding:10px 0; border-bottom:1px solid #30394a; }
+.performanceList li:last-child { border-bottom:0; }
+.performanceList b { color:#dfbd73; font-size:11px; }
+.performanceList strong { display:block; color:#fff; font-size:12px; }
+.performanceList span { display:block; margin-top:4px; color:#dfbd73; font-size:11px; }
+.performanceList small { color:#a4adbe; }
+.rankBoard { border:1px solid #30394a; border-top:2px solid #254dff; background:#111927; }
+.rankLaneList { margin:0; padding:0; list-style:none; }
+.rankLaneList li { display:grid; grid-template-columns:54px minmax(0,1fr) auto; align-items:center; gap:14px; min-height:58px; padding:12px 18px; border-bottom:1px solid #30394a; }
+.rankLaneList li:last-child { border-bottom:0; }
+.rankLaneNumber { color:#7690ff; font-size:22px; line-height:1; font-variant-numeric:tabular-nums; }
+.rankLaneList li:first-child .rankLaneNumber { color:#dfbd73; }
+.rankLanePlayers { display:flex; flex-wrap:wrap; gap:7px 18px; min-width:0; }
+.rankLanePlayers strong { color:#fff; font-size:12px; }
+.rankLaneValue { color:#dfbd73; font-size:12px; font-weight:800; white-space:nowrap; }
+.statsEmpty { margin:0; padding:18px; color:#a4adbe; font-size:11px; }
+.awardsBoard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.awardPanel { min-width:0; }
+.awardPanel h5 { margin:0; padding:12px 16px; color:#a6b8ff; background:#151e2e; font-size:9px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
 
 .resultGroups { display:grid; gap:44px; margin-top:30px; }
 .resultStage { min-width:0; }
@@ -413,7 +428,8 @@
 .missingChampion { display:grid; place-items:center; width:38px; height:38px; background:#202a3d; }
 .mvpBadge { color:#efca76; background:#46371c; padding:4px 7px; border:1px solid #9b7940; border-radius:3px; font-size:11px; font-weight:800; }
 .svpBadge { color:#a9d8ff; background:#18344f; padding:4px 7px; border:1px solid #3976a8; border-radius:3px; font-size:11px; font-weight:800; }
-@media (max-width:560px) { .resultDialog { padding:20px 12px; } .resultTitle { font-size:18px; } .resultStageHeading h4 { font-size:19px; } .seriesGameHeading { align-items:flex-start; flex-direction:column; } .tournamentSnapshot { grid-template-columns:repeat(2,minmax(0,1fr)); } .tournamentSnapshot > div { border-bottom:1px solid #30394a; } .tournamentSnapshot > div:nth-child(2n) { border-right:0; } .tournamentSnapshot > div:last-child { grid-column:1/-1; border-bottom:0; } .awardsGrid { grid-template-columns:1fr; gap:20px; } .awardsGrid > section + section { border-left:0; border-top:1px solid #30394a; padding:20px 0 0; } }
+@media (max-width:900px) { .performanceBoard { grid-template-columns:repeat(2,minmax(0,1fr)); } .performanceMetric:nth-child(2n) { border-right:0; } .performanceMetric:nth-child(-n+2) { border-bottom:1px solid #30394a; } }
+@media (max-width:560px) { .resultDialog { padding:20px 12px; } .resultTitle { font-size:18px; } .resultStageHeading h4 { font-size:19px; } .seriesGameHeading { align-items:flex-start; flex-direction:column; } .tournamentSnapshot { grid-template-columns:repeat(2,minmax(0,1fr)); } .tournamentSnapshot > div { border-bottom:1px solid #30394a; } .tournamentSnapshot > div:nth-child(2n) { border-right:0; } .tournamentSnapshot > div:last-child { grid-column:1/-1; border-bottom:0; } .statsGroupHeading { align-items:flex-start; flex-direction:column; gap:5px; } .performanceBoard,.awardsBoard { grid-template-columns:1fr; } .performanceMetric { border-right:0; border-bottom:1px solid #30394a; } .performanceMetric:last-child { border-bottom:0; } .rankLaneList li { grid-template-columns:38px minmax(0,1fr); } .rankLaneValue { grid-column:2; } }
 
 /* Results live above the fixed Hub shell (z-index 200). */
 .resultOverlay { z-index:1000; background:rgba(3,6,12,.85); backdrop-filter:blur(8px); }

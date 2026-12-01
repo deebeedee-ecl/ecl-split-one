@@ -353,9 +353,18 @@ try {
       kills:[{profileId:'p1',name:'Test MVP',kills:42,statGames:7}],
       damagePerMinute:[{profileId:'p1',name:'Test MVP',damagePerMinute:1111,statGames:7}],
       killParticipation:[{profileId:'p1',name:'Test MVP',killParticipation:78.4,statGames:7}],
-      championPool:[{profileId:'p1',name:'Test MVP',championCount:6,games:7}],
-      mvps:[{profileId:'p1',name:'Test MVP',mvps:3,games:7}],
-      svps:[{profileId:'p2',name:'Opponent',svps:2,games:7}],
+      championPool:[
+        {profileId:'p1',name:'Test MVP',championCount:6,games:7},{profileId:'p2',name:'Top pool B',championCount:6,games:7},
+        {profileId:'p3',name:'Second pool',championCount:5,games:7},{profileId:'p4',name:'Third pool A',championCount:4,games:7},{profileId:'p5',name:'Third pool B',championCount:4,games:7},
+      ],
+      mvps:[
+        {profileId:'p1',name:'Test MVP',mvps:3,games:7},{profileId:'p2',name:'Opponent',mvps:3,games:7},
+        {profileId:'p3',name:'Second MVP',mvps:2,games:7},{profileId:'p4',name:'Third MVP A',mvps:1,games:7},{profileId:'p5',name:'Third MVP B',mvps:1,games:7},
+      ],
+      svps:[
+        {profileId:'p1',name:'Top SVP',svps:3,games:7},{profileId:'p2',name:'Second SVP A',svps:2,games:7},
+        {profileId:'p3',name:'Second SVP B',svps:2,games:7},{profileId:'p4',name:'Third SVP A',svps:1,games:7},{profileId:'p5',name:'Third SVP B',svps:1,games:7},
+      ],
     },
   };
   state=structuredClone(config);await mount();
@@ -407,6 +416,13 @@ try {
   await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Top 3 SVPs'));assert.ok(container.textContent.includes('Test MVP'));
   assert.deepEqual([...container.querySelectorAll('[aria-label="Split II tournament at a glance"] dd')].map(item=>item.textContent),['9','401','44.6','31:42','63']);
   assert.ok(container.textContent.includes('1,111 DPM'));assert.ok(container.textContent.includes('78.4%'));assert.ok(container.textContent.includes('6 champions'));assert.ok(container.textContent.includes('Opponent'));
+  const championPoolCard=container.querySelector('[data-stat-board="champion-pool"]');
+  assert.deepEqual([...championPoolCard.querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(championPoolCard.querySelector('ol li').textContent.includes('Test MVPTop pool B'));
+  assert.deepEqual([...container.querySelector('#mvp-leaders').closest('section').querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(container.querySelector('#mvp-leaders').closest('section').querySelector('ol li').textContent.includes('Test MVPOpponent'));
+  assert.deepEqual([...container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')[1].textContent.includes('Second SVP ASecond SVP B'));
   console.log('PASS: shared fixture data renders China time, approved results and match details, standings and Top 3 leaders');
   const completed=structuredClone(matchState);
   matchState=null;await act(async()=>window.dispatchEvent(new Event('focus')));await until(()=>container.textContent.includes('Reconnecting automatically'));
