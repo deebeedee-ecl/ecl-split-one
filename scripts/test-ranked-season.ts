@@ -86,9 +86,10 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
   };
   const boundary = new Date(Date.now() - 60000);
   const archived = { ...old, matchGameId: "old-game", playerId: "player", lpChange: 65,
+    eloBefore: 1635,
     kills: 4, deaths: 2, assists: 6, isMVP: false, isSVP: false,
     player: { name: "Player" },
-    matchGame: { ocrRawJson: null, match: { roundLabel: "IH #001" } },
+    matchGame: { ocrRawJson: null, match: { id: "old-match", roundLabel: "IH #001" } },
   };
   let current: (typeof archived)[] = [];
   const player = { id: "player", name: "Player", riotName: "Player", riotTag: "12345", email: "discard", elo: 1700, winStreak: 8, lossStreak: 0, team: null, gameStats: [archived] };
@@ -109,11 +110,14 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     const readHistory = () => history.GET(new NextRequest("https://eclchina.lol/api/hub/my-inhouse-history?profileId=profile"));
     const empty = await (await readHistory()).json();
     assert.equal(empty.summary.elo, 800); assert.equal(empty.summary.games, 0); assert.equal(empty.summary.streakLabel, "-");
+    assert.deepEqual(empty.lpLedger, { startingElo: 800, gameLp: 0, earnedElo: 800, inactivityDecay: 0, displayedElo: 800, entries: [] });
     assert.equal(empty.games[0].id, old.id); assert.equal(empty.games[0].lpChange, 65); assert.equal(empty.games[0].eloAfter, 1700);
     assert.equal(empty.season.historyScope, "all-time");
     current = [{ ...archived, id: "new", createdAt: new Date(), lpChange: 29, eloAfter: 9999 }];
     const active = await (await readHistory()).json();
     assert.equal(active.summary.elo, 829); assert.equal(active.summary.games, 1); assert.equal(active.summary.wins, 1); assert.equal(active.summary.streakLabel, "W1");
+    assert.equal(active.lpLedger.gameLp, 29); assert.equal(active.lpLedger.earnedElo, 829); assert.equal(active.lpLedger.displayedElo, 829);
+    assert.equal(active.lpLedger.entries[0].matchId, "old-match");
     assert.equal(active.games.length, 2); assert.equal(active.games[1].lpChange, 65);
     assert.equal((await (await ladder.GET()).json()).players[0].elo, active.summary.elo);
     assert.equal((await (await admin.GET()).json()).players[0].elo, active.summary.elo);

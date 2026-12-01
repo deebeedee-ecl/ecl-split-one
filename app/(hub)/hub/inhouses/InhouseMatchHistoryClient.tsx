@@ -327,8 +327,8 @@ export type LiveMatchData = {
   stats: { kda: [string, string]; gold: [string, string]; towers: [string, string]; grubs: [string, string]; heralds: [string, string]; drakes: [string, string]; elders: [string, string]; barons: [string, string] };
   blueDraft: string[];
   redDraft: string[];
-  blueDamage: [string, string, number, string?, string?, string?][];
-  redDamage: [string, string, number, string?, string?, string?][];
+  blueDamage: [string, string, number, string?, string?, string?, (number | null)?, (number | null)?, (number | null)?][];
+  redDamage: [string, string, number, string?, string?, string?, (number | null)?, (number | null)?, (number | null)?][];
   goldDiff: number[];
   standouts?: { mvp: [string, string, string, string?]; svp: [string, string, string, string?] };
 };
@@ -631,7 +631,7 @@ function DamagePanel({ match }: { match: LiveMatchData }) {
   return (
     <section className="rounded-sm bg-[#09031a]/80 p-4 sm:p-6">
       <h2 className="text-center text-xl font-black uppercase tracking-[0.14em] text-white">
-        Total Damage Dealt
+        Damage &amp; LP
       </h2>
       <div className="mt-5 space-y-4">
         {match.blueDamage.map((bluePlayer, index) => {
@@ -668,12 +668,16 @@ function DamageBar({
   tone: "blue" | "red";
   align?: "left" | "right";
 }) {
-  const [playerName, champion, , kda, role] = player as unknown as readonly [
+  const [playerName, champion, , kda, role, , lpChange, eloBefore, eloAfter] = player as unknown as readonly [
     string,
     string,
     number,
     string | undefined,
     string | undefined,
+    string | undefined,
+    number | null | undefined,
+    number | null | undefined,
+    number | null | undefined,
   ];
   const width = (Number(player[2]) / max) * 100;
   const kdaColor = tone === "blue" ? "text-[#83a8ff]" : "text-[#ff7b8a]";
@@ -695,6 +699,18 @@ function DamageBar({
               </span>
             )}
           </span>
+          {lpChange === null ? (
+            <span className="mt-1 block text-[10px] font-black uppercase tracking-[0.08em] text-white/35">Unrated</span>
+          ) : typeof lpChange === "number" ? (
+            <span className="mt-1 block text-[10px] font-black tracking-[0.04em]">
+              <span className={lpChange >= 0 ? "text-[#48f0df]" : "text-[#ff7b8a]"}>
+                {lpChange >= 0 ? "+" : ""}{lpChange} LP
+              </span>
+              {typeof eloBefore === "number" && typeof eloAfter === "number" && (
+                <span className="ml-2 text-white/45">{eloBefore} → {eloAfter}</span>
+              )}
+            </span>
+          ) : null}
         </p>
         {align === "right" && <ChampionIcon champion={champion} className="h-12 w-12 rounded-sm" />}
       </div>

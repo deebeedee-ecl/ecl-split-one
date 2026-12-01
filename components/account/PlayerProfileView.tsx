@@ -50,11 +50,13 @@ import {
 } from "./manual-lzyumi-refresh";
 import { profileLoadErrorMessage } from "./profile-request";
 import type { PlayerProfileDto } from "@/lib/account-profile-dto";
+import { inhouseMatchHref } from "@/lib/inhouse-match-route";
 
 export type AccountProfile = PlayerProfileDto;
 
 type InhouseHistoryGame = {
   id: string;
+  matchId: string;
   gameLabel: string;
   date: string;
   isWin: boolean;
@@ -62,7 +64,8 @@ type InhouseHistoryGame = {
   deaths: number;
   assists: number;
   lpChange: number;
-  eloAfter: number;
+  eloBefore: number | null;
+  eloAfter: number | null;
   isMVP: boolean;
   isSVP: boolean;
   role: string | null;
@@ -71,6 +74,14 @@ type InhouseHistoryGame = {
 
 type InhouseProfileData = {
   games: InhouseHistoryGame[];
+  lpLedger: null | {
+    startingElo: number;
+    gameLp: number;
+    earnedElo: number;
+    inactivityDecay: number;
+    displayedElo: number;
+    entries: Array<Omit<InhouseHistoryGame, "role" | "championId">>;
+  };
   summary: null | {
     elo: number;
     rank: number | null;
@@ -713,7 +724,7 @@ export default function PlayerProfileView({
         const data = (await response.json()) as InhouseProfileData;
         if (!cancelled) setInhouseData(data);
       } catch {
-        if (!cancelled) setInhouseData({ games: [], summary: null });
+        if (!cancelled) setInhouseData({ games: [], lpLedger: null, summary: null });
       } finally {
         if (!cancelled) setInhouseLoading(false);
       }
@@ -1115,7 +1126,7 @@ export default function PlayerProfileView({
 
       {showPersonalMatchPreview && (
         <ProfileMatchHistoryPreview
-          games={inhouseData?.games ?? null}
+          ledger={inhouseData?.lpLedger ?? null}
           loading={inhouseLoading}
         />
       )}
@@ -1380,10 +1391,10 @@ function ChampionsPanel({
 }
 
 function ProfileMatchHistoryPreview({
-  games,
+  ledger,
   loading,
 }: {
-  games: InhouseHistoryGame[] | null;
+  ledger: InhouseProfileData["lpLedger"];
   loading: boolean;
 }) {
 
@@ -1399,9 +1410,9 @@ function ProfileMatchHistoryPreview({
           <BarChart3 className="text-[#ff1728]" size={24} />
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">
-              Personal Match History
+              Verifiable Season Ledger
             </p>
-            <h2 className="text-xl font-black text-white">Inhouse Games</h2>
+            <h2 className="text-xl font-black text-white">LP Tracker</h2>
           </div>
         </div>
         <Link
@@ -1416,28 +1427,45 @@ function ProfileMatchHistoryPreview({
         <div className="rounded-[1.2rem] border border-white/[0.08] bg-black/20 px-6 py-8 text-center">
           <p className="animate-pulse text-sm font-semibold text-[#ffd84d]">Loading…</p>
         </div>
-      ) : !games || games.length === 0 ? (
+      ) : !ledger ? (
         <div className="rounded-[1.2rem] border border-white/[0.08] bg-black/20 px-6 py-8 text-center">
-          <p className="text-sm font-semibold text-[#6b7280]">No inhouse matches recorded yet.</p>
+          <p className="text-sm font-semibold text-[#6b7280]">No active season ledger is available.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[1.2rem] border border-white/[0.08]">
-          <table className="w-full text-sm">
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <LedgerValue label="Season start" value={ledger.startingElo} />
+            <LedgerValue label="Game LP" value={ledger.gameLp} signed />
+            <LedgerValue label="Inactivity" value={-ledger.inactivityDecay} signed />
+            <LedgerValue label="Current LP" value={ledger.displayedElo} accent />
+          </div>
+          <p className="text-xs font-semibold text-[#8f97b5]">
+            {ledger.startingElo} {ledger.gameLp >= 0 ? "+" : "−"} {Math.abs(ledger.gameLp)} game LP {ledger.inactivityDecay > 0 ? `− ${ledger.inactivityDecay} inactivity` : "− 0 inactivity"} = <span className="font-black text-[#ffd84d]">{ledger.displayedElo} LP</span>
+          </p>
+          {ledger.entries.length === 0 ? (
+            <div className="rounded-[1.2rem] border border-white/[0.08] bg-black/20 px-6 py-8 text-center">
+              <p className="text-sm font-semibold text-[#6b7280]">No inhouse matches recorded this season.</p>
+            </div>
+          ) : (
+            <div className="max-h-[34rem] overflow-auto rounded-[1.2rem] border border-white/[0.08]">
+              <table className="w-full min-w-[48rem] text-sm">
             <thead>
-              <tr className="border-b border-white/[0.08] bg-white/[0.03]">
+              <tr className="sticky top-0 z-10 border-b border-white/[0.08] bg-[#1d1e24]">
                 <th className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">Game</th>
                 <th className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">Date</th>
                 <th className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">Result</th>
                 <th className="px-4 py-3 text-left text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">KDA</th>
                 <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">LP</th>
-                <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">ELO</th>
+                <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">Before → After</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
-              {games.slice(0, 3).map((g) => (
+              {ledger.entries.map((g) => (
                 <tr key={g.id} className="transition hover:bg-white/[0.03]">
                   <td className="px-4 py-3 font-black text-[#d7dcff]">
-                    {g.gameLabel}
+                    <Link className="underline decoration-white/20 underline-offset-4 hover:text-white" href={inhouseMatchHref({ id: g.gameLabel, routeId: g.matchId })}>
+                      {g.gameLabel}
+                    </Link>
                     {g.isMVP && <span className="ml-2 rounded-full bg-[#ffd84d] px-1.5 py-0.5 text-[9px] font-black text-black">MVP</span>}
                     {g.isSVP && <span className="ml-2 rounded-full bg-[#aeb5da] px-1.5 py-0.5 text-[9px] font-black text-black">SVP</span>}
                   </td>
@@ -1453,14 +1481,41 @@ function ProfileMatchHistoryPreview({
                       {g.lpChange >= 0 ? "+" : ""}{g.lpChange}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right font-black text-[#ffd84d]">{g.eloAfter}</td>
+                  <td className="px-4 py-3 text-right font-black text-[#ffd84d]">
+                    {typeof g.eloBefore === "number" && typeof g.eloAfter === "number"
+                      ? `${g.eloBefore} → ${g.eloAfter}`
+                      : "Unavailable"}
+                  </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+function LedgerValue({
+  label,
+  value,
+  signed = false,
+  accent = false,
+}: {
+  label: string;
+  value: number;
+  signed?: boolean;
+  accent?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/20 px-4 py-3">
+      <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#6b7280]">{label}</p>
+      <p className={`mt-1 text-lg font-black ${accent ? "text-[#ffd84d]" : value < 0 ? "text-[#ff6b6b]" : "text-white"}`}>
+        {signed && value > 0 ? "+" : ""}{value}
+      </p>
+    </div>
   );
 }
 

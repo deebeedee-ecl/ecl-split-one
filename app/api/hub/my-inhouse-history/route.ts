@@ -134,7 +134,24 @@ export async function GET(request: NextRequest) {
   const seasonStatsPromise = !statId && season
     ? prisma.matchGamePlayerStat.findMany({
         where: { playerId: player.id, ...INHOUSE_MATCH_FILTER, createdAt: { gte: season.startedAt } },
-        select: { id: true, createdAt: true, isWin: true, lpChange: true, kills: true, deaths: true, assists: true, isMVP: true, isSVP: true },
+        select: {
+          id: true,
+          createdAt: true,
+          isWin: true,
+          lpChange: true,
+          eloBefore: true,
+          eloAfter: true,
+          kills: true,
+          deaths: true,
+          assists: true,
+          isMVP: true,
+          isSVP: true,
+          matchGame: {
+            select: {
+              match: { select: { id: true, roundLabel: true, matchLabel: true } },
+            },
+          },
+        },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       })
     : Promise.resolve(null);
@@ -154,6 +171,7 @@ export async function GET(request: NextRequest) {
       damage: true,
       visionScore: true,
       lpChange: true,
+      eloBefore: true,
       eloAfter: true,
       isMVP: true,
       isSVP: true,
@@ -161,7 +179,7 @@ export async function GET(request: NextRequest) {
       matchGame: {
         select: {
           ocrRawJson: true,
-          match: { select: { roundLabel: true, matchLabel: true } },
+          match: { select: { id: true, roundLabel: true, matchLabel: true } },
         },
       },
     },
@@ -203,6 +221,7 @@ export async function GET(request: NextRequest) {
 
   const games = enriched.map(({ stat, role, championId }) => ({
     id: stat.id,
+    matchId: stat.matchGame.match.id,
     gameLabel: stat.matchGame.match.roundLabel ?? stat.matchGame.match.matchLabel ?? "IH Game",
     date: stat.createdAt.toISOString(),
     isWin: stat.isWin,
@@ -210,7 +229,8 @@ export async function GET(request: NextRequest) {
     deaths: stat.deaths,
     assists: stat.assists,
     lpChange: stat.lpChange,
-    eloAfter: stat.eloAfter ?? player.elo,
+    eloBefore: stat.eloBefore,
+    eloAfter: stat.eloAfter,
     isMVP: stat.isMVP,
     isSVP: stat.isSVP,
     role,
@@ -256,9 +276,34 @@ export async function GET(request: NextRequest) {
   const scoreAverage = average(scores);
   const scoreVariance = average(scores.map((score) => (score - scoreAverage) ** 2));
   const confidence = Math.min(1, summaryStats.length / 5);
+  const earnedElo = seasonState?.elo ?? STARTING_ELO;
+  const displayedElo = seasonState?.displayElo ?? player.elo;
+  const lpLedger = season && seasonStats ? {
+    startingElo: STARTING_ELO,
+    gameLp: earnedElo - STARTING_ELO,
+    earnedElo,
+    inactivityDecay: Math.max(0, earnedElo - displayedElo),
+    displayedElo,
+    entries: seasonStats.map((stat) => ({
+      id: stat.id,
+      matchId: stat.matchGame.match.id,
+      gameLabel: stat.matchGame.match.roundLabel ?? stat.matchGame.match.matchLabel ?? "IH Game",
+      date: stat.createdAt.toISOString(),
+      isWin: stat.isWin,
+      kills: stat.kills,
+      deaths: stat.deaths,
+      assists: stat.assists,
+      lpChange: stat.lpChange,
+      eloBefore: stat.eloBefore,
+      eloAfter: stat.eloAfter,
+      isMVP: stat.isMVP,
+      isSVP: stat.isSVP,
+    })),
+  } : null;
 
     return trace.phaseSync("api.serialization", () => NextResponse.json({
       games,
+      lpLedger,
       season: season ? { id: season.id, name: season.name, startedAt: season.startedAt.toISOString(), historyScope: "all-time", summaryScope: "season" } : null,
       summary: {
         elo: seasonState?.displayElo ?? player.elo,

@@ -69,7 +69,7 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
       title={profile.displayName}
       description={subtitle}
     >
-      <PlayerProfileView initialProfile={publicProfile} showPersonalMatchPreview={false} />
+      <PlayerProfileView initialProfile={publicProfile} />
     </HubShell>
   );
 }

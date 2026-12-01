@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import type { LiveMatchData } from "@/app/(hub)/hub/inhouses/InhouseMatchHistoryClient";
+import { riotIdKey, splitRiotId } from "@/lib/riot-id";
 
 type WgPlayer = {
   nickName?: string;
@@ -42,6 +43,28 @@ type OcrRawJson = {
   };
 };
 
+type InhouseRatingStat = {
+  riotName: string | null;
+  riotTag: string | null;
+  lpChange: number;
+  eloBefore: number | null;
+  eloAfter: number | null;
+};
+
+export function inhouseRatingForObservedRiotId(
+  observedRiotId: string,
+  stats: InhouseRatingStat[],
+) {
+  const observed = splitRiotId(observedRiotId);
+  const observedKey = riotIdKey(observed.riotName, observed.riotTag);
+  const stat = observedKey
+    ? stats.find((candidate) => riotIdKey(candidate.riotName, candidate.riotTag) === observedKey)
+    : undefined;
+  return stat
+    ? { lpChange: stat.lpChange, eloBefore: stat.eloBefore, eloAfter: stat.eloAfter }
+    : { lpChange: null, eloBefore: null, eloAfter: null };
+}
+
 function parseScoreInfo(value: string | undefined) {
   if (!value) return { kills: 0, deaths: 0, assists: 0 };
   const m = value.match(/(\d+)\/(\d+)\/(\d+)/);
@@ -67,7 +90,17 @@ const roleOrder: Record<string, number> = {
   SUPP: 4,
 };
 
-type DamageRow = [string, string, number, string?, string?, string?];
+type DamageRow = [
+  name: string,
+  champion: string,
+  damage: number,
+  kda?: string,
+  role?: string,
+  championName?: string,
+  lpChange?: number | null,
+  eloBefore?: number | null,
+  eloAfter?: number | null,
+];
 
 function sortDamageRowsByRole(rows: DamageRow[]) {
   return [...rows].sort((a, b) => {
@@ -204,7 +237,18 @@ export async function fetchInhouseMatches(): Promise<LiveMatchData[]> {
         const championName = championNames.get(String(champ)) ?? `Champion ${champ}`;
         const dmgK  = playerDamageK(p);
         const kda   = parseScoreInfo(p.scoreInfo);
-        return [name, champ, dmgK, `${kda.kills}/${kda.deaths}/${kda.assists}`, p.position ?? "", championName];
+        const rating = inhouseRatingForObservedRiotId(name, game.playerStats);
+        return [
+          name,
+          champ,
+          dmgK,
+          `${kda.kills}/${kda.deaths}/${kda.assists}`,
+          p.position ?? "",
+          championName,
+          rating.lpChange,
+          rating.eloBefore,
+          rating.eloAfter,
+        ];
       }
 
       // Fall back to DB stats only if no OCR data
@@ -213,7 +257,17 @@ export async function fetchInhouseMatches(): Promise<LiveMatchData[]> {
       const dbRedStats  = game.playerStats.filter((p) => p.teamId === match.awayTeamId);
 
       function dbToDamageRow(p: typeof dbBlueStats[number]): DamageRow {
-        return [p.riotName ?? "?", "", (p.damage ?? 0) / 1000, formatKDA(p.kills, p.deaths, p.assists)];
+        return [
+          p.riotName ?? "?",
+          "",
+          (p.damage ?? 0) / 1000,
+          formatKDA(p.kills, p.deaths, p.assists),
+          "",
+          undefined,
+          p.lpChange,
+          p.eloBefore,
+          p.eloAfter,
+        ];
       }
 
       const blueDamage: DamageRow[] = sortDamageRowsByRole(
