@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { topDenseRanks } from "./ranking";
 
 export class TournamentError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -238,8 +239,8 @@ export function calculateTables(teams: { id: string; name: string }[], fixtures:
     kills: players.filter(p => p.statGames).sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name)).slice(0, 3),
     damagePerMinute: players.filter(p => p.damageGames >= 5 && p.damagePerMinute !== null).sort((a, b) => (b.damagePerMinute ?? 0) - (a.damagePerMinute ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
     killParticipation: ratioEligible.filter(p => p.killParticipation !== null).sort((a, b) => (b.killParticipation ?? 0) - (a.killParticipation ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
-    championPool: players.filter(p => p.games).sort((a, b) => b.championCount - a.championCount || a.name.localeCompare(b.name)).slice(0, 3),
-    mvps: players.filter(p => p.mvps).sort((a, b) => b.mvps - a.mvps || a.name.localeCompare(b.name)).slice(0, 3),
-    svps: players.filter(p => p.svps).sort((a, b) => b.svps - a.svps || a.name.localeCompare(b.name)).slice(0, 3),
+    championPool: topDenseRanks(players.filter(p => p.games).sort((a, b) => b.championCount - a.championCount || a.name.localeCompare(b.name)), p => p.championCount),
+    mvps: topDenseRanks(players.filter(p => p.mvps).sort((a, b) => b.mvps - a.mvps || a.name.localeCompare(b.name)), p => p.mvps),
+    svps: topDenseRanks(players.filter(p => p.svps).sort((a, b) => b.svps - a.svps || a.name.localeCompare(b.name)), p => p.svps),
   } };
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateTables, parseReport, type MatchPayload } from '../lib/tournaments/match-policy';
+import { denseRanks, topDenseRanks } from '../lib/tournaments/ranking';
 
 const teams = [
   { id: 'ballbreakers', name: 'BallBreakers' },
@@ -97,7 +98,13 @@ test('tournament summary and Top 3 player metrics use complete approved games', 
   const oneGameTotals = calculateTables(teams, [], reports.slice(0, 1));
   assert.equal(oneGameTotals.leaders.kills[0].name, 'Carry');
   assert.equal(oneGameTotals.leaders.championPool[0].championCount, 1);
+  assert.deepEqual(oneGameTotals.leaders.championPool.map(player => player.name), ['Carry', 'Opponent', 'Support', 'Tank']);
   assert.equal(oneGameTotals.leaders.kda.length, 0);
+});
+
+test('dense rankings share positions without skipping the next Top 3 place', () => {
+  assert.deepEqual(denseRanks([9, 9, 8, 7, 7], value => value).map(({ rank }) => rank), [1, 1, 2, 3, 3]);
+  assert.deepEqual(topDenseRanks([9, 9, 8, 7, 7, 6], value => value), [9, 9, 8, 7, 7]);
 });
 
 function awardReport() {

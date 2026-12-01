@@ -291,6 +291,11 @@ total and per-game kills, average duration, and unique champion picks. It then
 shows Top 3 KDA, kills, damage per minute, kill participation, champion-pool,
 MVP, and SVP leaders. Ratio leaderboards require five complete games; totals
 and awards retain their explicit game counts so users can judge sample size.
+Champion-pool, MVP, and SVP lists use dense ranking: equal totals share one
+position, the next position is not skipped, and all players in the first three
+positions are shown. The UI uses one shared performance board for KDA, kills,
+DPM, and KP, then rank lanes that group tied champion-pool and award leaders in
+the same row.
 
 The Fixtures tab shows confirmed playoff series before the completed
 round-robin weeks. The final card appears first as Bo5 and first to three wins;
