@@ -161,6 +161,14 @@ The first demo is complete only when the following user journey feels coherent.
   damage taken when that field has passed the current provider audit; keep
   K/D/A, score, MVP/SVP, and items as exact labeled values.
   Bars communicate relative magnitude but must not replace the numbers.
+- Kill participation uses the standard `(kills + assists) / team kills`
+  formula and a fixed 0–100% visual scale. If the projected final scoreboard
+  would produce a value above 100%, omit KP instead of clamping or presenting
+  inconsistent data as valid.
+- Render team kills, gold, towers, dragons, and barons as stacked symmetric
+  comparison bars so the stronger side is visible at a glance. Mirror the
+  searched player's identity and final-item alignment against the opponent's
+  side to preserve the left-versus-right reading direction.
 - When both roles are unambiguous, show a role-relevant supporting pair from the
   same final scoreboard:
   - Top and Middle compare the allied and enemy junglers.
@@ -327,9 +335,13 @@ These ideas are valuable but must not delay the first external demonstrations:
   detail cache. A loaded detail becomes a comparison only when the searched
   player has a reliable normalized role and exactly one opponent has that same
   role. The comparison uses final K/D/A, gold, champion damage, kill
-  participation, result, team kills/objectives, and optional unambiguous jungle
-  context. It makes no lane-phase, gank-attribution, build-order, or timeline
-  claim and introduces no database or provider write.
+  participation, numeric score, MVP/SVP, final items, duration, result, and
+  team kills/gold/objectives. Comparable quantities use symmetric horizontal
+  bars without hiding their exact values. The optional supporting pair is
+  role-dependent: junglers for Top/Middle, middle players for Jungle, supports
+  for Bottom, and bottom players for Support. It makes no lane-phase, gank-
+  attribution, build-order, or timeline claim and introduces no database or
+  provider write.
 
 ### Production delivery checkpoint: role and recent-stat label correctness
 
@@ -434,7 +446,8 @@ Target duration: five minutes.
 3. Search or select an interesting player and open the live profile.
 4. Read rank, recent form, role/champion context, and match history.
 5. Expand one match, inspect both teams, and open another participant.
-6. Open Matchups and explain one final-state comparison plus jungle context.
+6. Open Matchups and explain one final-state comparison plus its role-relevant
+   supporting pair.
 7. Ask which part would change the reviewer's current scouting or analysis
    workflow.
 

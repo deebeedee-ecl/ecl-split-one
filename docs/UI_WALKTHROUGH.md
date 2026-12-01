@@ -243,8 +243,17 @@ five-unique-detail ceiling; opening a scoreboard and opening its matchup never
 create two unique detail requests. A final-state matchup renders only when the
 searched player has one reliable normalized role and the opposing team has
 exactly one player on that role. It shows final K/D/A, gold, champion damage,
-kill participation, result, team kills and available objectives, plus allied
-and enemy junglers only when both are unambiguous. Missing or ambiguous roles
+kill participation, numeric post-game score, MVP/SVP, result, final items,
+match duration, team kills, gold, and available objectives. Exact values stay
+visible beside symmetric horizontal comparison bars. Loaded collapsed rows
+retain both champion portraits, final builds, K/D/A, damage, and compact team-
+context visuals so the list remains useful before expansion. Team context
+stacks kills, gold, towers, dragons, and barons as symmetric bars;
+the searched player's portrait, identity, and items mirror the opponent side.
+The supporting pair depends on the searched role: Top and Middle use junglers,
+Jungle uses middle players, Bottom uses supports, and Support uses bottom
+players. It is
+shown only when both participants are unambiguous. Missing or ambiguous roles
 produce an intentional unavailable state rather than a guessed lane pairing.
 The view explicitly makes no lane-phase, gank-attribution, build-order, or
 timeline claim. Participant links retain the same full-Riot-ID and selected-
