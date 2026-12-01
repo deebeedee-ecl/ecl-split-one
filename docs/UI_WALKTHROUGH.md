@@ -286,6 +286,12 @@ The Standings tab orders teams by wins and then by lower total duration of the
 games they won. It displays that `Win time` value; only teams equal on both
 wins and total winning time retain the provisional `*` marker.
 
+The Player stats tab opens with a tournament-wide snapshot of approved games,
+total and per-game kills, average duration, and unique champion picks. It then
+shows Top 3 KDA, kills, damage per minute, kill participation, champion-pool,
+MVP, and SVP leaders. Ratio leaderboards require five complete games; totals
+and awards retain their explicit game counts so users can judge sample size.
+
 The Fixtures tab shows confirmed playoff series before the completed
 round-robin weeks. The final card appears first as Bo5 and first to three wins;
 semifinal cards remain Bo3 and expose the Game 1 side-selection team. Both show

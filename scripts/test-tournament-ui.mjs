@@ -346,7 +346,17 @@ try {
       {id:'final-game-3',fixtureId:'final1',gameNumber:3,leagueGameId:'300003',payload:resultPayload('home','2026-11-29T12:20:00Z','Final game 3')},
       {id:'final-game-4',fixtureId:'final1',gameNumber:4,leagueGameId:'300004',payload:resultPayload('home','2026-11-29T13:12:00Z','Final game 4')},
     ],
-    leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]},
+    summary:{games:9,completeGames:9,totalKills:401,killsPerGame:44.6,averageDurationSeconds:1902,uniqueChampions:63},
+    leaders:{
+      kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:7}],
+      assists:[{profileId:'p1',name:'Test MVP',assists:70,statGames:7}],
+      kills:[{profileId:'p1',name:'Test MVP',kills:42,statGames:7}],
+      damagePerMinute:[{profileId:'p1',name:'Test MVP',damagePerMinute:1111,statGames:7}],
+      killParticipation:[{profileId:'p1',name:'Test MVP',killParticipation:78.4,statGames:7}],
+      championPool:[{profileId:'p1',name:'Test MVP',championCount:6,games:7}],
+      mvps:[{profileId:'p1',name:'Test MVP',mvps:3,games:7}],
+      svps:[{profileId:'p2',name:'Opponent',svps:2,games:7}],
+    },
   };
   state=structuredClone(config);await mount();
   const activate=async label=>{await act(async()=>button(label).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));await flush();};
@@ -394,7 +404,9 @@ try {
   assert.equal(seriesDialog.querySelectorAll('.scoreboard').length,8);
   await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,finalButton);
   console.log('PASS: Results groups round robin, semifinals and final; playoff cards show aggregate scores and chronological multi-game scoreboards');
-  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Test MVP'));
+  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Top 3 SVPs'));assert.ok(container.textContent.includes('Test MVP'));
+  assert.deepEqual([...container.querySelectorAll('[aria-label="Split II tournament at a glance"] dd')].map(item=>item.textContent),['9','401','44.6','31:42','63']);
+  assert.ok(container.textContent.includes('1,111 DPM'));assert.ok(container.textContent.includes('78.4%'));assert.ok(container.textContent.includes('6 champions'));assert.ok(container.textContent.includes('Opponent'));
   console.log('PASS: shared fixture data renders China time, approved results and match details, standings and Top 3 leaders');
   const completed=structuredClone(matchState);
   matchState=null;await act(async()=>window.dispatchEvent(new Event('focus')));await until(()=>container.textContent.includes('Reconnecting automatically'));

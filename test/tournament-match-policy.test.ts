@@ -58,6 +58,48 @@ test('an exact wins and winning-time tie stays provisional with deterministic na
   ]);
 });
 
+test('tournament summary and Top 3 player metrics use complete approved games', () => {
+  const reports = Array.from({ length: 5 }, (_, index) => ({
+    fixtureId: `stats-${index}`,
+    payload: {
+      winnerTeamId: 'ballbreakers',
+      durationSeconds: 1800,
+      playedAt: `2026-11-${String(index + 1).padStart(2, '0')}T12:00:00Z`,
+      note: '',
+      statsComplete: true,
+      players: [
+        { profileId: 'carry', teamId: 'ballbreakers', name: 'Carry', riotId: 'Carry#ECL', substitute: false, champion: String(index + 1), damage: 30000, kills: 8, deaths: 2, assists: 3, mvp: true, svp: false },
+        { profileId: 'support', teamId: 'ballbreakers', name: 'Support', riotId: 'Support#ECL', substitute: false, champion: 'support', damage: 15000, kills: 4, deaths: 3, assists: 6, mvp: false, svp: false },
+        { profileId: 'opponent', teamId: 'zero', name: 'Opponent', riotId: 'Opponent#ECL', substitute: false, champion: 'mage', damage: 20000, kills: 5, deaths: 4, assists: 2, mvp: false, svp: index < 3 },
+        { profileId: 'tank', teamId: 'zero', name: 'Tank', riotId: 'Tank#ECL', substitute: false, champion: 'tank', damage: 10000, kills: 3, deaths: 8, assists: 4, mvp: false, svp: false },
+      ],
+    } satisfies MatchPayload,
+  }));
+
+  const tables = calculateTables(teams, [], reports);
+
+  assert.deepEqual(tables.summary, {
+    games: 5,
+    completeGames: 5,
+    totalKills: 100,
+    killsPerGame: 20,
+    averageDurationSeconds: 1800,
+    uniqueChampions: 8,
+  });
+  assert.equal(tables.leaders.kills[0].name, 'Carry');
+  assert.equal(tables.leaders.kills[0].kills, 40);
+  assert.equal(tables.leaders.damagePerMinute[0].damagePerMinute, 1000);
+  assert.equal(tables.leaders.killParticipation[0].killParticipation, 91.7);
+  assert.equal(tables.leaders.championPool[0].championCount, 5);
+  assert.equal(tables.leaders.mvps[0].mvps, 5);
+  assert.equal(tables.leaders.svps[0].svps, 3);
+
+  const oneGameTotals = calculateTables(teams, [], reports.slice(0, 1));
+  assert.equal(oneGameTotals.leaders.kills[0].name, 'Carry');
+  assert.equal(oneGameTotals.leaders.championPool[0].championCount, 1);
+  assert.equal(oneGameTotals.leaders.kda.length, 0);
+});
+
 function awardReport() {
   return {
     fixtureId: 'fixture',

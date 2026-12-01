@@ -1,12 +1,13 @@
 "use client";
 import { useCallback,useEffect,useRef,useState } from 'react';
 import type { TournamentData } from '@/lib/tournaments/match-types';
-const cacheKey='ecl:split-ii:public-matches:v1';
+const cacheKey='ecl:split-ii:public-matches:v2';
 function valid(value:unknown):value is TournamentData {
   if(!value||typeof value!=='object')return false;
   const d=value as TournamentData;
   return Array.isArray(d.teams)&&Array.isArray(d.fixtures)&&Array.isArray(d.reports)&&Array.isArray(d.standings)&&Boolean(d.leaders)
-    &&Array.isArray(d.leaders.kda)&&Array.isArray(d.leaders.assists)&&Array.isArray(d.leaders.mvps)
+    &&Boolean(d.summary)&&Number.isFinite(d.summary.games)&&Number.isFinite(d.summary.completeGames)&&Number.isFinite(d.summary.totalKills)&&Number.isFinite(d.summary.uniqueChampions)
+    &&Array.isArray(d.leaders.kda)&&Array.isArray(d.leaders.assists)&&Array.isArray(d.leaders.kills)&&Array.isArray(d.leaders.damagePerMinute)&&Array.isArray(d.leaders.killParticipation)&&Array.isArray(d.leaders.championPool)&&Array.isArray(d.leaders.mvps)&&Array.isArray(d.leaders.svps)
     &&d.reports.every(r=>Boolean(r.payload)&&Array.isArray((r.payload as {players?:unknown}).players))
     &&d.teams.every(t=>typeof t.id==='string'&&typeof t.name==='string'&&Array.isArray(t.members))
     &&d.fixtures.every(f=>typeof f.id==='string'&&Number.isFinite(f.homeScore)&&Number.isFinite(f.awayScore));

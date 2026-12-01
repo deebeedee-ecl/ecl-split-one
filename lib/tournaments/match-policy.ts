@@ -187,14 +187,23 @@ export function screenshotOnlyAwardCorrectionBlockers(
 
 export function calculateTables(teams: { id: string; name: string }[], fixtures: { id: string; stage: string; bestOf: number; homeTeamId: string; awayTeamId: string }[], reports: { fixtureId: string; payload: unknown }[]) {
   const standings = teams.map(t => ({ ...t, played: 0, wins: 0, losses: 0, winTimeSeconds: 0, tied: false }));
-  const stats = new Map<string, { profileId: string; name: string; teamId: string; games: number; statGames: number; kills: number; deaths: number; assists: number; mvps: number; kda: number | null }>();
+  const stats = new Map<string, { profileId: string; name: string; teamId: string; games: number; statGames: number; kills: number; deaths: number; assists: number; mvps: number; svps: number; damage: number; damageGames: number; damageSeconds: number; teamKills: number; championIds: Set<string> }>();
+  const uniqueChampions = new Set<string>();
+  let completeGames = 0, totalKills = 0, totalDurationSeconds = 0;
   for (const report of reports) {
     const p = report.payload as MatchPayload;
+    const complete = p.players.every(row => row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined);
+    const teamKills = new Map<string, number>();
+    for (const row of p.players) if (row.kills !== undefined) teamKills.set(row.teamId, (teamKills.get(row.teamId) ?? 0) + row.kills);
+    if (complete) { completeGames++; totalKills += [...teamKills.values()].reduce((sum, kills) => sum + kills, 0); }
+    totalDurationSeconds += p.durationSeconds;
     for (const row of p.players) {
-      const v = stats.get(row.profileId) ?? { profileId: row.profileId, name: row.name, teamId: row.teamId, games: 0, statGames: 0, kills: 0, deaths: 0, assists: 0, mvps: 0, kda: null };
+      const v = stats.get(row.profileId) ?? { profileId: row.profileId, name: row.name, teamId: row.teamId, games: 0, statGames: 0, kills: 0, deaths: 0, assists: 0, mvps: 0, svps: 0, damage: 0, damageGames: 0, damageSeconds: 0, teamKills: 0, championIds: new Set<string>() };
       if(v.teamId!==row.teamId)v.teamId='FLOATER';
-      v.games++; if (row.mvp) v.mvps++;
-      if (row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined) { v.statGames++; v.kills += row.kills; v.deaths += row.deaths; v.assists += row.assists; }
+      v.games++; if (row.mvp) v.mvps++; if (row.svp) v.svps++;
+      if (row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined) { v.statGames++; v.kills += row.kills; v.deaths += row.deaths; v.assists += row.assists; v.teamKills += teamKills.get(row.teamId) ?? 0; }
+      if (row.damage !== undefined) { v.damage += row.damage; v.damageGames++; v.damageSeconds += p.durationSeconds; }
+      if (row.champion) { v.championIds.add(row.champion); uniqueChampions.add(row.champion); }
       stats.set(row.profileId, v);
     }
   }
@@ -209,10 +218,28 @@ export function calculateTables(teams: { id: string; name: string }[], fixtures:
   }
   standings.sort((a, b) => b.wins - a.wins || a.winTimeSeconds - b.winTimeSeconds || a.name.localeCompare(b.name));
   for (const row of standings) row.tied = standings.some(t => t.id !== row.id && t.wins === row.wins && t.winTimeSeconds === row.winTimeSeconds && row.played > 0 && t.played > 0);
-  const players = [...stats.values()].map(v => ({ ...v, kda: v.statGames ? Math.round((v.kills + v.assists) / Math.max(1, v.deaths) * 100) / 100 : null }));
-  return { standings, players, leaders: {
-    kda: players.filter(p => p.statGames).sort((a, b) => (b.kda ?? 0) - (a.kda ?? 0) || b.statGames - a.statGames || a.name.localeCompare(b.name)).slice(0, 3),
+  const players = [...stats.values()].map(({ championIds, ...v }) => ({ ...v,
+    championCount: championIds.size,
+    kda: v.statGames ? Math.round((v.kills + v.assists) / Math.max(1, v.deaths) * 100) / 100 : null,
+    damagePerMinute: v.damageSeconds ? Math.round(v.damage / (v.damageSeconds / 60)) : null,
+    killParticipation: v.teamKills ? Math.min(100, Math.round((v.kills + v.assists) / v.teamKills * 1000) / 10) : null,
+  }));
+  const ratioEligible = players.filter(p => p.statGames >= 5);
+  return { standings, players, summary: {
+    games: reports.length,
+    completeGames,
+    totalKills,
+    killsPerGame: completeGames ? Math.round(totalKills / completeGames * 10) / 10 : null,
+    averageDurationSeconds: reports.length ? Math.round(totalDurationSeconds / reports.length) : null,
+    uniqueChampions: uniqueChampions.size,
+  }, leaders: {
+    kda: ratioEligible.sort((a, b) => (b.kda ?? 0) - (a.kda ?? 0) || b.statGames - a.statGames || a.name.localeCompare(b.name)).slice(0, 3),
     assists: players.filter(p => p.statGames).sort((a, b) => b.assists - a.assists || a.name.localeCompare(b.name)).slice(0, 3),
+    kills: players.filter(p => p.statGames).sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name)).slice(0, 3),
+    damagePerMinute: players.filter(p => p.damageGames >= 5 && p.damagePerMinute !== null).sort((a, b) => (b.damagePerMinute ?? 0) - (a.damagePerMinute ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
+    killParticipation: ratioEligible.filter(p => p.killParticipation !== null).sort((a, b) => (b.killParticipation ?? 0) - (a.killParticipation ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
+    championPool: players.filter(p => p.games).sort((a, b) => b.championCount - a.championCount || a.name.localeCompare(b.name)).slice(0, 3),
     mvps: players.filter(p => p.mvps).sort((a, b) => b.mvps - a.mvps || a.name.localeCompare(b.name)).slice(0, 3),
+    svps: players.filter(p => p.svps).sort((a, b) => b.svps - a.svps || a.name.localeCompare(b.name)).slice(0, 3),
   } };
 }
