@@ -128,7 +128,8 @@ export type ChinaStatsLiveMatchup = {
   opponent: ChinaStatsLiveDetailPlayer & { killParticipation: number | null };
   searchedTeam: ChinaStatsLiveTeamContext & { result: "Win" | "Loss" | "Unknown" };
   opponentTeam: ChinaStatsLiveTeamContext & { result: "Win" | "Loss" | "Unknown" };
-  junglers: {
+  supportingCast: {
+    role: "Jungle" | "Middle" | "Bottom" | "Support";
     allied: ChinaStatsLiveDetailPlayer;
     enemy: ChinaStatsLiveDetailPlayer;
   } | null;
@@ -522,7 +523,9 @@ function teamTotalFromPlayers(
 
 function killParticipation(player: ChinaStatsLiveDetailPlayer, teamKills: number | null) {
   if (player.kills === null || player.assists === null || teamKills === null || teamKills <= 0) return null;
-  return ((player.kills + player.assists) / teamKills) * 100;
+  const participatedKills = player.kills + player.assists;
+  if (participatedKills > teamKills) return null;
+  return (participatedKills / teamKills) * 100;
 }
 
 export function normalizeChinaStatsLiveDetail({
@@ -621,10 +624,21 @@ export function deriveChinaStatsLiveMatchup(detail: ChinaStatsLiveDetail): China
   }
 
   const opponent = sameRoleOpponents[0];
-  const alliedJunglers = searchedTeam.players.filter((player) => player.role === "Jungle");
-  const enemyJunglers = opponentTeam.players.filter((player) => player.role === "Jungle");
-  const junglers = searched.role !== "Jungle" && alliedJunglers.length === 1 && enemyJunglers.length === 1
-    ? { allied: alliedJunglers[0], enemy: enemyJunglers[0] }
+  const supportingRole = ({
+    Top: "Jungle",
+    Middle: "Jungle",
+    Jungle: "Middle",
+    Bottom: "Support",
+    Support: "Bottom",
+  } as const)[searched.role as "Top" | "Middle" | "Jungle" | "Bottom" | "Support"];
+  const alliedSupportingPlayers = supportingRole
+    ? searchedTeam.players.filter((player) => player.role === supportingRole)
+    : [];
+  const enemySupportingPlayers = supportingRole
+    ? opponentTeam.players.filter((player) => player.role === supportingRole)
+    : [];
+  const supportingCast = supportingRole && alliedSupportingPlayers.length === 1 && enemySupportingPlayers.length === 1
+    ? { role: supportingRole, allied: alliedSupportingPlayers[0], enemy: enemySupportingPlayers[0] }
     : null;
 
   return {
@@ -640,6 +654,6 @@ export function deriveChinaStatsLiveMatchup(detail: ChinaStatsLiveDetail): China
     },
     searchedTeam: { ...searchedTeam.context, result: searchedTeam.result },
     opponentTeam: { ...opponentTeam.context, result: opponentTeam.result },
-    junglers,
+    supportingCast,
   };
 }

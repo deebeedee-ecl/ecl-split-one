@@ -731,6 +731,7 @@ function LiveMatchups({
   detailBudget: ChinaStatsDetailBudget;
   loadMatchup: (match: ChinaStatsLiveMatch) => Promise<void>;
 }) {
+  const [expandedMatchup, setExpandedMatchup] = useState<string | null>(null);
   const matches = (Object.values(snapshot.queues) as QueueState[]).flatMap((state) => (
     state.status === "available" ? state.matches : []
   ));
@@ -738,14 +739,14 @@ function LiveMatchups({
   return <section className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0d131d]">
     <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
       <div>
-        <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#36d7ff]">Same-role comparisons</p>
-        <h2 className="mt-1 text-2xl font-black text-white">Matchups</h2>
+        <p className="text-[10px] font-black uppercase tracking-[0.13em] text-[#36d7ff]">Role matchups</p>
+        <h2 className="mt-1 text-2xl font-black text-white">End-of-game comparisons</h2>
         <p className={`mt-2 text-xs font-bold ${detailBudget.exhausted ? "text-amber-200" : "text-[#64748b]"}`}>
-          {detailBudget.exhausted ? "Shared detail limit reached" : `${detailBudget.remaining} of ${detailBudget.maximum} match details available`}
+          {detailBudget.exhausted ? "Five games have been opened" : `${detailBudget.remaining} more ${detailBudget.remaining === 1 ? "game" : "games"} can be opened`}
           <span className="sr-only">. {detailBudget.used} opened across Match history and Matchups.</span>
         </p>
       </div>
-      <p className="max-w-lg text-xs font-semibold leading-5 text-[#718096]">Final scoreboard data only. A comparison appears only when the detail contains one unambiguous opponent on the same normalized role. No lane phase, gank attribution, or timeline inference.</p>
+      <p className="max-w-lg text-xs font-semibold leading-5 text-[#718096]">Compare the player with the opponent who played the same role. These numbers come from the final scoreboard; minute-by-minute play is not available.</p>
     </div>
 
     {snapshot.historyStatus === "loading" ? <div role="status" className="p-10 text-center"><Loader2 size={24} className="mx-auto animate-spin text-cyan-200" /><p className="mt-3 text-sm font-black text-white">Loading ranked matches</p><p className="mt-1 text-xs font-semibold text-[#718096]">Rank is already visible while Matchups waits for the same bounded history rows.</p></div> : matches.length === 0 ? <div role="status" className="p-10 text-center"><Swords size={24} className="mx-auto text-[#64748b]" /><p className="mt-3 text-sm font-black text-white">No ranked matches available for Matchups</p><p className="mt-1 text-xs font-semibold text-[#718096]">A successfully loaded Solo / Duo or Flex row is required before a final-state comparison can be requested.</p></div> : <div className="divide-y divide-white/[0.06]">
@@ -755,8 +756,13 @@ function LiveMatchups({
         server={snapshot.target.server}
         detail={details[match.matchHandle]}
         detailBudget={detailBudget}
-        onLoad={() => void loadMatchup(match)}
+        expanded={expandedMatchup === match.matchHandle}
+        onLoad={() => {
+          setExpandedMatchup(match.matchHandle);
+          void loadMatchup(match);
+        }}
         onRetry={() => void loadMatchup(match)}
+        onToggle={() => setExpandedMatchup((current) => current === match.matchHandle ? null : match.matchHandle)}
       />)}
     </div>}
   </section>;
@@ -767,29 +773,35 @@ function LiveMatchupRow({
   server,
   detail,
   detailBudget,
+  expanded,
   onLoad,
   onRetry,
+  onToggle,
 }: {
   match: ChinaStatsLiveMatch;
   server: ChinaStatsServerKey;
   detail?: DetailState;
   detailBudget: ChinaStatsDetailBudget;
+  expanded: boolean;
   onLoad: () => void;
   onRetry: () => void;
+  onToggle: () => void;
 }) {
   const queueLabel = match.queue === "SOLO_DUO" ? "Solo / Duo" : "Flex";
   const resultLabel = match.result === "W" ? "WIN" : match.result === "L" ? "LOSS" : "N/A";
 
   if (!detail) {
-    return <article className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+    return <article className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(160px,0.55fr)_minmax(240px,1fr)_minmax(240px,0.9fr)_auto] lg:items-center">
       <div className="flex min-w-0 items-center gap-3">
         {match.championId ? <Image src={`/lol/champions/${match.championId}.png`} alt={match.champion} width={42} height={42} className="h-10 w-10 shrink-0 rounded-xl object-cover" /> : <span className="h-10 w-10 shrink-0 rounded-xl bg-white/[0.05]" />}
         <div className="min-w-0">
-          <p className="truncate text-sm font-black text-white">{match.champion} <span className="text-[#526176]">vs same role</span></p>
-          <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold text-[#718096]"><span>{match.role ?? "Detail role required"}</span><span>{queueLabel}</span><span>{resultLabel}</span><span>{match.titleTime ?? "Time unavailable"}</span></p>
+          <p className="truncate text-sm font-black text-white">{match.champion}</p>
+          <p className="mt-1 text-xs font-bold text-[#718096]">{match.role ?? "Role available after opening"}</p>
         </div>
       </div>
-      <button type="button" onClick={onLoad} disabled={detailBudget.exhausted} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1478b8] px-4 text-xs font-black text-white transition hover:bg-[#1596d5] disabled:cursor-not-allowed disabled:bg-white/[0.06] disabled:text-[#64748b]"><Swords size={15} />{detailBudget.exhausted ? "Detail limit reached" : "Load matchup"}</button>
+      <div className="flex flex-wrap gap-2 text-[11px] font-bold text-[#8290a4]"><span className="rounded-lg bg-white/[0.04] px-2.5 py-1.5">{queueLabel}</span><span className={`rounded-lg px-2.5 py-1.5 ${match.result === "W" ? "bg-emerald-300/10 text-emerald-300" : match.result === "L" ? "bg-red-300/10 text-red-300" : "bg-white/[0.04]"}`}>{resultLabel}</span><span className="rounded-lg bg-white/[0.04] px-2.5 py-1.5">{match.titleTime ?? "Time unavailable"}</span></div>
+      <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/10 px-3 py-2 text-[11px] font-semibold text-[#718096]">Open the game to compare both players, final builds, and team context.</div>
+      <button type="button" onClick={onLoad} disabled={detailBudget.exhausted} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1478b8] px-4 text-xs font-black text-white transition hover:bg-[#1596d5] disabled:cursor-not-allowed disabled:bg-white/[0.06] disabled:text-[#64748b]"><Swords size={15} />{detailBudget.exhausted ? "Five games already opened" : "Compare this game"}</button>
     </article>;
   }
 
@@ -809,23 +821,78 @@ function LiveMatchupRow({
     return <article role="status" className="p-5"><p className="flex items-start gap-2 text-sm font-black text-white"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-200" />Same-role matchup unavailable</p><p className="mt-2 max-w-2xl text-xs font-semibold leading-5 text-[#718096]">{message} The complete scoreboard remains available in Match history.</p></article>;
   }
 
-  return <LiveMatchupCard match={match} server={server} matchup={matchup} />;
+  if (!expanded) {
+    return <LiveMatchupSummary match={match} server={server} matchup={matchup} onExpand={onToggle} />;
+  }
+
+  return <LiveMatchupCard match={match} server={server} detail={detail.detail} matchup={matchup} onCollapse={onToggle} />;
+}
+
+function LiveMatchupSummary({
+  match,
+  server,
+  matchup,
+  onExpand,
+}: {
+  match: ChinaStatsLiveMatch;
+  server: ChinaStatsServerKey;
+  matchup: Extract<ChinaStatsLiveMatchup, { status: "available" }>;
+  onExpand: () => void;
+}) {
+  return <article className="grid gap-4 bg-[#0b1722] p-4 sm:p-5 xl:grid-cols-[minmax(130px,0.45fr)_minmax(460px,1.75fr)_minmax(260px,0.9fr)_auto] xl:items-center">
+    <div><p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#36d7ff]">{matchup.role}</p><p className="mt-1 text-xs font-bold text-[#8290a4]">{match.titleTime ?? "Time unavailable"}</p></div>
+    <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+      <MatchupSummaryPlayer player={matchup.searched} server={server} accent="cyan" />
+      <span className="hidden text-xs font-black text-[#526176] sm:block">VS</span>
+      <MatchupSummaryPlayer player={matchup.opponent} server={server} accent="amber" />
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+      <MatchupTeamMiniMetric label="Team kills" left={matchup.searchedTeam.kills} right={matchup.opponentTeam.kills} />
+      <MatchupTeamMiniMetric label="Team gold" left={matchup.searchedTeam.gold} right={matchup.opponentTeam.gold} compact />
+    </div>
+    <button type="button" onClick={onExpand} aria-label="Show matchup comparison" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#36d7ff]/25 bg-[#102538] px-4 text-xs font-black text-[#8eeaff] transition hover:border-[#36d7ff]/55 hover:bg-[#14314a]">Compare <ChevronDown size={16} /></button>
+  </article>;
+}
+
+function MatchupSummaryPlayer({
+  player,
+  server,
+  accent,
+}: {
+  player: Extract<ChinaStatsLiveMatchup, { status: "available" }>["searched"];
+  server: ChinaStatsServerKey;
+  accent: "cyan" | "amber";
+}) {
+  const mirrored = accent === "cyan";
+  return <div className={`flex min-w-0 gap-3 rounded-xl border p-3 ${mirrored ? "flex-row-reverse border-cyan-300/15 bg-cyan-300/[0.04] text-right" : "border-amber-300/15 bg-amber-300/[0.035]"}`}>
+    {player.championId ? <Image src={`/lol/champions/${player.championId}.png`} alt={player.champion} width={48} height={48} className="h-12 w-12 shrink-0 rounded-xl object-cover" /> : <span className="h-12 w-12 shrink-0 rounded-xl bg-white/[0.05]" />}
+    <div className="min-w-0 flex-1">
+      <ScoreboardParticipantIdentity riotId={player.riotId} profileRiotId={player.profileRiotId} server={server} />
+      <p className="mt-0.5 text-[10px] font-bold text-[#718096]">{player.champion} · {player.kda ?? "K/D/A unavailable"} · {formatMatchupNumber(player.damage)} damage</p>
+      <div aria-label="Final items" className={`mt-2 flex flex-wrap gap-1 ${mirrored ? "justify-end" : "justify-start"}`}>{player.items.map((itemId, slotIndex) => <ScoreboardItem key={`${slotIndex}-${itemId ?? "empty"}`} itemId={itemId} slot={slotIndex + 1} size="compact" />)}</div>
+    </div>
+  </div>;
 }
 
 function LiveMatchupCard({
   match,
   server,
+  detail,
   matchup,
+  onCollapse,
 }: {
   match: ChinaStatsLiveMatch;
   server: ChinaStatsServerKey;
+  detail: ChinaStatsLiveDetail;
   matchup: Extract<ChinaStatsLiveMatchup, { status: "available" }>;
+  onCollapse: () => void;
 }) {
   const queueLabel = match.queue === "SOLO_DUO" ? "Solo / Duo" : "Flex";
+  const duration = formatChinaStatsDuration(detail.durationSeconds);
   return <article className="p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#36d7ff]">{matchup.role} matchup</p><p className="mt-1 text-xs font-bold text-[#718096]">{queueLabel} · {match.titleTime ?? "Time unavailable"}</p></div>
-      <span className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-[#a9b7ca]">Final state</span>
+      <div><p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#36d7ff]">{matchup.role} matchup</p><p className="mt-1 text-xs font-bold text-[#718096]">{queueLabel} · {match.titleTime ?? "Time unavailable"}{duration ? ` · ${duration}` : ""}</p></div>
+      <button type="button" onClick={onCollapse} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 text-[10px] font-black uppercase tracking-[0.1em] text-[#a9b7ca]">Hide comparison <ChevronUp size={14} /></button>
     </div>
 
     <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -833,13 +900,21 @@ function LiveMatchupCard({
       <MatchupPlayerPanel label="Same-role opponent" player={matchup.opponent} result={matchup.opponentTeam.result} server={server} accent="amber" />
     </div>
 
+    <div className="mt-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080d14]/75">
+      <MatchupExactRow label="K / D / A" left={matchup.searched.kda ?? "—"} right={matchup.opponent.kda ?? "—"} />
+      <MatchupExactRow label="Post-game score" left={formatMatchupScore(matchup.searched.score)} right={formatMatchupScore(matchup.opponent.score)} />
+      <MatchupComparisonBar label="Kill participation" left={matchup.searched.killParticipation} right={matchup.opponent.killParticipation} percentage />
+      <MatchupComparisonBar label="Gold" left={matchup.searched.gold} right={matchup.opponent.gold} />
+      <MatchupComparisonBar label="Champion damage" left={matchup.searched.damage} right={matchup.opponent.damage} />
+    </div>
+
     <MatchupTeamContext searched={matchup.searchedTeam} opponent={matchup.opponentTeam} />
 
-    {matchup.junglers ? <div className="mt-3 rounded-2xl border border-white/[0.08] bg-[#080d14]/75 p-4">
-      <p className="text-[10px] font-black uppercase tracking-[0.11em] text-[#718096]">Jungle context</p>
+    {matchup.supportingCast ? <div className="mt-3 rounded-2xl border border-white/[0.08] bg-[#080d14]/75 p-4">
+      <p className="text-[10px] font-black uppercase tracking-[0.11em] text-[#718096]">Key teammates · {matchup.supportingCast.role}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <MatchupJungler label="Allied jungler" player={matchup.junglers.allied} server={server} />
-        <MatchupJungler label="Enemy jungler" player={matchup.junglers.enemy} server={server} />
+        <MatchupSupportingPlayer label={`Player's ${matchup.supportingCast.role.toLowerCase()}`} player={matchup.supportingCast.allied} server={server} />
+        <MatchupSupportingPlayer label={`Opponent's ${matchup.supportingCast.role.toLowerCase()}`} player={matchup.supportingCast.enemy} server={server} />
       </div>
     </div> : null}
   </article>;
@@ -858,27 +933,39 @@ function MatchupPlayerPanel({
   server: ChinaStatsServerKey;
   accent: "cyan" | "amber";
 }) {
+  const mirrored = accent === "cyan";
   const accentStyles = accent === "cyan" ? "border-cyan-300/15 bg-cyan-300/[0.035]" : "border-amber-300/15 bg-amber-300/[0.03]";
   const resultStyles = result === "Win" ? "text-emerald-300" : result === "Loss" ? "text-red-300" : "text-[#8290a4]";
   return <div className={`rounded-2xl border p-4 ${accentStyles}`}>
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        {player.championId ? <Image src={`/lol/champions/${player.championId}.png`} alt={player.champion} width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl object-cover" /> : <span className="h-11 w-11 shrink-0 rounded-xl bg-white/[0.05]" />}
+    <div className={`flex flex-col gap-4 xl:items-center xl:justify-between ${mirrored ? "xl:flex-row-reverse" : "xl:flex-row"}`}>
+      <div className={`flex min-w-0 items-center gap-3 ${mirrored ? "flex-row-reverse text-right" : ""}`}>
+        {player.championId ? <Image src={`/lol/champions/${player.championId}.png`} alt={player.champion} width={56} height={56} className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : <span className="h-14 w-14 shrink-0 rounded-xl bg-white/[0.05]" />}
         <div className="min-w-0"><p className="text-[9px] font-black uppercase tracking-[0.11em] text-[#718096]">{label}</p><ScoreboardParticipantIdentity riotId={player.riotId} profileRiotId={player.profileRiotId} server={server} /><p className="mt-1 truncate text-[11px] font-bold text-[#718096]">{player.champion}</p></div>
       </div>
-      <span className={`text-xs font-black uppercase ${resultStyles}`}>{result}</span>
+      <div className={mirrored ? "xl:text-left" : "xl:text-right"}><span className={`text-xs font-black uppercase ${resultStyles}`}>{result}</span><MatchupStandout player={player} /></div>
     </div>
-    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <MatchupMetric label="K / D / A" value={player.kda ?? "—"} />
-      <MatchupMetric label="Gold" value={formatMatchupNumber(player.gold)} />
-      <MatchupMetric label="Damage" value={formatMatchupNumber(player.damage)} />
-      <MatchupMetric label="KP" value={player.killParticipation === null ? "—" : `${player.killParticipation.toFixed(1)}%`} />
-    </div>
+    <div aria-label="Final items" className={`mt-4 flex flex-wrap gap-1.5 ${mirrored ? "justify-end" : "justify-start"}`}>{player.items.map((itemId, slotIndex) => <ScoreboardItem key={`${slotIndex}-${itemId ?? "empty"}`} itemId={itemId} slot={slotIndex + 1} size="matchup" />)}</div>
   </div>;
 }
 
-function MatchupMetric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-black/20 px-3 py-2"><p className="text-[9px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</p><p className="mt-1 text-xs font-black text-white">{value}</p></div>;
+function MatchupStandout({ player }: { player: Extract<ChinaStatsLiveMatchup, { status: "available" }>["searched"] }) {
+  if (!player.wasMvp && !player.wasSvp) return null;
+  return <span className={`ml-2 inline-flex rounded-md px-2 py-0.5 text-[10px] font-black ${player.wasMvp ? "bg-amber-300/15 text-amber-200" : "bg-cyan-300/10 text-cyan-200"}`}>{player.wasMvp ? "MVP" : "SVP"}</span>;
+}
+
+function MatchupExactRow({ label, left, right }: { label: string; left: string; right: string }) {
+  return <div className="grid grid-cols-[1fr_minmax(110px,0.55fr)_1fr] items-center gap-3 border-b border-white/[0.06] px-4 py-3"><span className="text-right text-sm font-black text-white">{left}</span><span className="text-center text-[9px] font-black uppercase tracking-[0.1em] text-[#718096]">{label}</span><span className="text-sm font-black text-white">{right}</span></div>;
+}
+
+function MatchupComparisonBar({ label, left, right, percentage = false }: { label: string; left: number | null; right: number | null; percentage?: boolean }) {
+  const maximum = percentage ? 100 : Math.max(left ?? 0, right ?? 0, 1);
+  const display = (value: number | null) => value === null ? "—" : percentage ? `${value.toFixed(1)}%` : formatMatchupNumber(value);
+  const width = (value: number | null) => value === null || value <= 0 ? 0 : Math.min(100, Math.max(3, (value / maximum) * 100));
+  return <div className="grid gap-2 border-b border-white/[0.06] px-4 py-3 last:border-b-0 lg:grid-cols-[1fr_minmax(125px,0.34fr)_1fr] lg:items-center">
+    <div className="grid grid-cols-[auto_1fr] items-center gap-3"><span className="min-w-12 text-right text-xs font-black text-white">{display(left)}</span><span className="h-2 overflow-hidden rounded-full bg-white/[0.06]"><span className="ml-auto block h-full rounded-full bg-gradient-to-l from-[#1596d5] to-[#44dcff]" style={{ width: `${width(left)}%` }} /></span></div>
+    <span className="text-center text-[9px] font-black uppercase tracking-[0.1em] text-[#718096]">{label}</span>
+    <div className="grid grid-cols-[1fr_auto] items-center gap-3"><span className="h-2 overflow-hidden rounded-full bg-white/[0.06]"><span className="block h-full rounded-full bg-gradient-to-r from-[#c6a744] to-[#f1d46a]" style={{ width: `${width(right)}%` }} /></span><span className="min-w-12 text-xs font-black text-white">{display(right)}</span></div>
+  </div>;
 }
 
 function MatchupTeamContext({
@@ -889,22 +976,35 @@ function MatchupTeamContext({
   opponent: Extract<ChinaStatsLiveMatchup, { status: "available" }>["opponentTeam"];
 }) {
   const pairs = [
-    ["Team gold", searched.gold, opponent.gold, true],
-    ["Towers", searched.turrets, opponent.turrets, false],
-    ["Dragons", searched.dragons, opponent.dragons, false],
-    ["Barons", searched.barons, opponent.barons, false],
+    ["Kills", searched.kills, opponent.kills],
+    ["Gold", searched.gold, opponent.gold],
+    ["Towers", searched.turrets, opponent.turrets],
+    ["Dragons", searched.dragons, opponent.dragons],
+    ["Barons", searched.barons, opponent.barons],
   ] as const;
-  return <div className="mt-3 rounded-2xl border border-white/[0.08] bg-[#080d14]/75 p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-black uppercase tracking-[0.11em] text-[#718096]">Final team context · searched vs opponent</p><p className="text-sm font-black text-white">{searched.kills === null || opponent.kills === null ? "Team kills unavailable" : `${searched.kills} – ${opponent.kills} kills`}</p></div>
-    <div className="mt-3 flex flex-wrap gap-2">{pairs.flatMap(([label, left, right, compact]) => left === null || right === null ? [] : [<span key={label} className="rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-1.5 text-[11px] font-bold text-[#a9b7ca]">{label} {compact ? `${formatMatchupNumber(left)} – ${formatMatchupNumber(right)}` : `${left} – ${right}`}</span>])}</div>
+  return <div className="mt-3 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080d14]/75">
+    <p className="border-b border-white/[0.06] px-4 py-3 text-center text-[10px] font-black uppercase tracking-[0.11em] text-[#36d7ff]">Team context</p>
+    {pairs.map(([label, left, right]) => <MatchupComparisonBar key={label} label={label} left={left} right={right} />)}
   </div>;
 }
 
-function MatchupJungler({ label, player, server }: { label: string; player: ChinaStatsLiveDetail["teams"][number]["players"][number]; server: ChinaStatsServerKey }) {
+function MatchupTeamMiniMetric({ label, left, right, compact = false }: { label: string; left: number | null; right: number | null; compact?: boolean }) {
+  const hasValues = left !== null && right !== null;
+  const total = (left ?? 0) + (right ?? 0);
+  const leftWidth = hasValues && total > 0 ? ((left ?? 0) / total) * 100 : 50;
+  const display = (value: number | null) => value === null ? "—" : compact ? formatMatchupNumber(value) : String(value);
+  return <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2"><p className="text-center text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</p><p className="mt-1 text-center text-xs font-black"><span className="text-[#8eeaff]">{display(left)}</span><span className="px-1.5 text-[#526176]">·</span><span className="text-[#f1d46a]">{display(right)}</span></p>{hasValues ? <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/[0.04]"><span className="bg-[#2bbfe8]" style={{ width: `${leftWidth}%` }} /><span className="flex-1 bg-[#d0b247]" /></div> : <div className="mt-2 h-1.5 rounded-full bg-white/[0.04]" />}</div>;
+}
+
+function MatchupSupportingPlayer({ label, player, server }: { label: string; player: ChinaStatsLiveDetail["teams"][number]["players"][number]; server: ChinaStatsServerKey }) {
   return <div className="flex min-w-0 items-center gap-3 rounded-xl bg-white/[0.03] p-3">
     {player.championId ? <Image src={`/lol/champions/${player.championId}.png`} alt={player.champion} width={34} height={34} className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <span className="h-9 w-9 shrink-0 rounded-lg bg-white/[0.05]" />}
     <div className="min-w-0"><p className="text-[9px] font-black uppercase tracking-[0.1em] text-[#526176]">{label}</p><ScoreboardParticipantIdentity riotId={player.riotId} profileRiotId={player.profileRiotId} server={server} /><p className="mt-0.5 truncate text-[10px] font-bold text-[#718096]">{player.champion} · {player.kda ?? "K/D/A unavailable"}</p></div>
   </div>;
+}
+
+function formatMatchupScore(value: number | null) {
+  return value === null ? "—" : value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
 }
 
 function formatMatchupNumber(value: number | null) {
@@ -1061,10 +1161,16 @@ function ScoreboardMetric({ label, value }: { label: string; value: string }) {
   return <span aria-label={`${label}: ${value}`} className="min-w-0"><span className="block text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</span><span className="mt-0.5 block truncate text-[11px] font-black text-[#cbd5e1]">{value}</span></span>;
 }
 
-function ScoreboardItem({ itemId, slot, size = "scoreboard" }: { itemId: string | null; slot: number; size?: "scoreboard" | "row" }) {
+function ScoreboardItem({ itemId, slot, size = "scoreboard" }: { itemId: string | null; slot: number; size?: "scoreboard" | "row" | "compact" | "matchup" }) {
   const [failed, setFailed] = useState(false);
-  const pixels = size === "row" ? 30 : 22;
-  const sizeStyles = size === "row" ? "h-[30px] w-[30px] rounded-lg" : "h-[22px] w-[22px] rounded-md";
+  const pixels = size === "matchup" ? 38 : size === "row" ? 30 : size === "compact" ? 26 : 22;
+  const sizeStyles = size === "matchup"
+    ? "h-[38px] w-[38px] rounded-lg"
+    : size === "row"
+      ? "h-[30px] w-[30px] rounded-lg"
+      : size === "compact"
+        ? "h-[26px] w-[26px] rounded-md"
+        : "h-[22px] w-[22px] rounded-md";
   if (!itemId) return <span aria-label={`Empty final item slot ${slot}`} className={`${sizeStyles} shrink-0 border border-white/[0.07] bg-white/[0.025]`} />;
   if (failed) return <span aria-label={`Item ${itemId} image unavailable`} title={`Item ${itemId} image unavailable`} className={`flex ${sizeStyles} shrink-0 items-center justify-center border border-amber-200/15 bg-amber-200/[0.04] text-[9px] font-black text-amber-100/70`}>?</span>;
   return <Image src={`/lol/items/${itemId}.png`} alt={`Final item ${itemId}`} title={`Item ${itemId}`} width={pixels} height={pixels} onError={() => setFailed(true)} className={`${sizeStyles} shrink-0 object-cover ring-1 ring-white/[0.07]`} />;
