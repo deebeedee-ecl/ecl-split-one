@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import type { AuthenticatedAccount } from "@/lib/account-auth";
 import { hubRoleLabel, normalizeHubRole } from "@/lib/hub-profile";
 import { riotIdKey } from "@/lib/riot-id";
+import { createTournamentPublicationPolicy } from "./publication";
 import {
   SPLIT_II_CAPACITY, SPLIT_II_FLOATER_RULES_VERSION, SPLIT_II_RULES_VERSION, SPLIT_II_SLUG, SPLIT_II_TERMS_VERSION,
   type TournamentPool, type TournamentRegistrationState, type TournamentViewer,
@@ -56,24 +57,42 @@ function windowFor(event: {
 }
 
 export async function getRegistrationState(database: Database, account: AuthenticatedAccount | null, now = new Date()): Promise<TournamentRegistrationState> {
-  const event = await database.tournament.findUnique({
-    where: { slug: SPLIT_II_SLUG },
-    include: { registrations: { orderBy: [{ registeredAt: "asc" }, { id: "asc" }], select: {
-      id: true, profileId: true, pool: true, displayNameSnapshot: true, primaryRoleSnapshot: true,
-      profile: { select: { riotName: true, riotTag: true } },
-    } } },
-  });
+  const [event, privacyProfiles, profile] = await Promise.all([
+    database.tournament.findUnique({
+      where: { slug: SPLIT_II_SLUG },
+      include: { registrations: { orderBy: [{ registeredAt: "asc" }, { id: "asc" }], select: {
+        id: true, profileId: true, pool: true, displayNameSnapshot: true, primaryRoleSnapshot: true,
+        riotNameSnapshot: true, riotTagSnapshot: true,
+      } } },
+    }),
+    database.accountProfile.findMany({
+      select: { id: true, riotName: true, riotTag: true, privacySettings: true },
+    }),
+    loadProfile(database, account),
+  ]);
   if (!event) throw new RegistrationError(503, "NOT_READY", "Registration is being prepared. Please check back shortly.");
   // Accept the old configuration during deployment; application claims already cap at 25.
   if (![SPLIT_II_CAPACITY, 30].includes(event.capacity)) throw new RegistrationError(503, "CONFIGURATION", "Registration is temporarily unavailable. Please try again later.");
   const main = event.registrations.filter(entry => entry.pool === "MAIN");
   const floaters = event.registrations.filter(entry => entry.pool === "FLOATER");
-  const profile = await loadProfile(database, account);
+  const publication = createTournamentPublicationPolicy(privacyProfiles);
   const ownIndex = profile ? main.findIndex(entry => entry.profileId === profile.id) : -1;
   const own = ownIndex >= 0 ? main[ownIndex] : null;
   const floaterIndex = profile ? floaters.findIndex(entry => entry.profileId === profile.id) : -1;
   const ownFloater = floaterIndex >= 0 ? floaters[floaterIndex] : null;
-  const entryFor = (entry: typeof main[number]) => ({ id: entry.id, name: entry.displayNameSnapshot, role: roleLabel(entry.primaryRoleSnapshot) });
+  const entryFor = (entry: typeof main[number], includeRiotId = false) => {
+    const riotId = includeRiotId ? publication.registeredRiotId({
+      profileId: entry.profileId,
+      riotName: entry.riotNameSnapshot,
+      riotTag: entry.riotTagSnapshot,
+    }) : null;
+    return {
+      id: entry.id,
+      name: entry.displayNameSnapshot,
+      role: roleLabel(entry.primaryRoleSnapshot),
+      ...(riotId ? { riotId } : {}),
+    };
+  };
   return {
     capacity: Math.min(event.capacity, SPLIT_II_CAPACITY),
     count: main.length,
@@ -82,12 +101,8 @@ export async function getRegistrationState(database: Database, account: Authenti
     closesAt: event.registrationClosesAt?.toISOString() ?? null,
     termsVersion: SPLIT_II_TERMS_VERSION,
     rulesVersion: SPLIT_II_RULES_VERSION,
-    players: main.map(entry => {
-      const name = entry.profile.riotName.trim();
-      const tag = entry.profile.riotTag.trim().replace(/^#+/, "");
-      return { ...entryFor(entry), riotId: name && tag ? `${name}#${tag}` : undefined };
-    }),
-    floaters: floaters.map(entryFor),
+    players: main.map(entry => entryFor(entry, true)),
+    floaters: floaters.map(entry => entryFor(entry)),
     floaterWindow: floaterWindowFor(event) ? "open" : "closed",
     floaterRulesVersion: SPLIT_II_FLOATER_RULES_VERSION,
     viewer: viewerFor(account, profile),

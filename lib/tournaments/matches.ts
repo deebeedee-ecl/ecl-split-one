@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { tournamentIdentity } from './identity';
+import { createTournamentPublicationPolicy } from './publication';
 import { SPLIT_II_SLUG } from "./split-ii-config";
 import { SPLIT_II_TEAMS, SPLIT_II_FIXTURE_WEEKS } from "./split-ii-fixtures";
 import { buildSplitTwoSemifinalInspection, inspectSplitTwoSemifinals, SPLIT_II_SEMIFINAL_OPERATION, splitTwoSemifinalPreview } from "./split-ii-release";
@@ -161,15 +162,17 @@ export async function tournamentView(db: PrismaClient, actor: TournamentActor = 
 async function loadTournamentView(db:PrismaClient,actor:TournamentActor){
   const event = await db.tournament.findUnique({where:{slug:SPLIT_II_SLUG},select:{id:true,name:true,startsOn:true,endsOn:true}});
   if (!event) throw new TournamentError("Tournament is not configured.",503);
-  const [teams,fixtures,reports,floaters] = await Promise.all([
-    db.tournamentTeam.findMany({where:{tournamentId:event.id},include:{members:{orderBy:{id:'asc'},include:{profile:{select:{riotName:true,riotTag:true}},registration:{select:{displayNameSnapshot:true,primaryRoleSnapshot:true,riotNameSnapshot:true,riotTagSnapshot:true}}}}},orderBy:{key:'asc'}}),
+  const [teams,fixtures,reports,registrations,privacyProfiles] = await Promise.all([
+    db.tournamentTeam.findMany({where:{tournamentId:event.id},include:{members:{orderBy:{id:'asc'},include:{registration:{select:{displayNameSnapshot:true,primaryRoleSnapshot:true,riotNameSnapshot:true,riotTagSnapshot:true}}}}},orderBy:{key:'asc'}}),
     db.tournamentFixture.findMany({where:{tournamentId:event.id},orderBy:[{week:'asc'},{code:'asc'}]}),
     db.tournamentReport.findMany({where:{tournamentId:event.id,...(!actor.admin?{status:'APPROVED'}:{})},select:{id:true,fixtureId:true,gameNumber:true,status:true,source:true,platform:true,leagueGameId:true,payload:true,createdAt:true,reviewedAt:true,reviewNote:true,replacesId:true},orderBy:{createdAt:'desc'}}),
-    db.tournamentRegistration.findMany({where:{tournamentId:event.id,pool:'FLOATER'},select:{profileId:true,displayNameSnapshot:true,primaryRoleSnapshot:true}}),
+    db.tournamentRegistration.findMany({where:{tournamentId:event.id},select:{profileId:true,pool:true,displayNameSnapshot:true,primaryRoleSnapshot:true}}),
+    db.accountProfile.findMany({select:{id:true,riotName:true,riotTag:true,privacySettings:true}}),
   ]);
   if (teams.length !== 5 || fixtures.length < 10) throw new TournamentError("Tournament match setup is being prepared.",503);
   const approved = reports.filter(r=>r.status==='APPROVED');
   const tables = calculateTables(teams,fixtures,approved);
+  const publication = createTournamentPublicationPolicy(privacyProfiles);
   const semifinalOperation = actor.admin
     ? splitTwoSemifinalPreview(buildSplitTwoSemifinalInspection(event.id, teams, fixtures, approved))
     : undefined;
@@ -177,12 +180,12 @@ async function loadTournamentView(db:PrismaClient,actor:TournamentActor){
     ? splitTwoFinalPreview(buildSplitTwoFinalInspection(event.id, teams, fixtures, approved))
     : undefined;
   return {event:{id:event.id,name:event.name,timezone:'Asia/Shanghai'},
-    teams:teams.map(t=>({id:t.id,key:t.key,name:t.name,tag:t.tag,logo:t.logo,accent:t.accent,captainProfileId:t.captainProfileId,members:t.members.map(m=>({profileId:m.profileId,name:m.registration.displayNameSnapshot,role:m.registration.primaryRoleSnapshot,riotId:`${tournamentIdentity(m.registration).name}#${tournamentIdentity(m.registration).tag}`,pot:m.pot,captain:m.profileId===t.captainProfileId}))})),
+    teams:teams.map(t=>({id:t.id,key:t.key,name:t.name,tag:t.tag,logo:t.logo,accent:t.accent,captainProfileId:t.captainProfileId,members:t.members.map(m=>{const identity=tournamentIdentity(m.registration);const riotId=actor.admin?`${identity.name}#${identity.tag}`:publication.registeredRiotId({profileId:m.profileId,riotName:identity.name,riotTag:identity.tag});return {profileId:m.profileId,name:m.registration.displayNameSnapshot,role:m.registration.primaryRoleSnapshot,...(riotId?{riotId}:{}),pot:m.pot,captain:m.profileId===t.captainProfileId};})})),
     fixtures:fixtures.map(f=>{const s=f.schedule as unknown as Schedule|null;return {id:f.id,code:f.code,stage:f.stage,week:f.week,bestOf:f.bestOf,homeTeamId:f.homeTeamId,awayTeamId:f.awayTeamId,revision:f.revision,schedule:s?{state:s.state,at:s.at,byTeam:s.byTeam,revision:s.revision}:null,
       homeScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.homeTeamId).length,
       awayScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.awayTeamId).length};}),
-    reports:reports.map(({reviewNote,...r})=>({...r,...(actor.admin?{reviewNote}:{})})), ...tables,
-    ...(actor.admin?{floaters:floaters.map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation,final:finalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
+    reports:reports.map(({reviewNote,...r})=>({...r,payload:actor.admin?r.payload:publication.publicReportPayload(r.payload as unknown as MatchPayload),...(actor.admin?{reviewNote}:{})})), ...tables,
+    ...(actor.admin?{floaters:registrations.filter(f=>f.pool==='FLOATER').map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation,final:finalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
     viewer:{admin:actor.admin,profileId:actor.profileId??null,captainTeamIds:teams.filter(t=>t.captainProfileId===actor.profileId).map(t=>t.id)},
   };
 }

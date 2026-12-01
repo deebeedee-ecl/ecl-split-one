@@ -148,9 +148,17 @@ async function main() {
     assert.equal(anonymous.players[0].riotId, `${fixtures[0].profile.riotName}#${fixtures[0].profile.riotTag}`);
     await db.accountProfile.update({where:{id:fixtures[0].profile.id},data:{riotName:'RenamedPlayer',riotTag:'4567'}});
     const renamed = await (await handlers.GET(new Request('http://localhost/api'))).json();
-    assert.equal(renamed.players[0].riotId,'RenamedPlayer#4567');
+    assert.equal(renamed.players[0].riotId,`${saved.riotNameSnapshot}#${saved.riotTagSnapshot}`);
     assert.equal((await db.tournamentRegistration.findUniqueOrThrow({where:{id:saved.id}})).riotNameSnapshot,saved.riotNameSnapshot);
-    await db.accountProfile.update({where:{id:fixtures[0].profile.id},data:{riotName:fixtures[0].profile.riotName,riotTag:fixtures[0].profile.riotTag}});
+    await db.accountProfile.update({where:{id:fixtures[0].profile.id},data:{privacySettings:{showRiotId:false}}});
+    const hidden = await (await handlers.GET(new Request('http://localhost/api'))).json();
+    assert.equal(hidden.players[0].riotId,undefined);
+    assert.deepEqual(Object.keys(hidden.players[0]).sort(),["id","name","role"]);
+    await db.accountProfile.update({where:{id:fixtures[0].profile.id},data:{riotName:fixtures[0].profile.riotName,riotTag:fixtures[0].profile.riotTag,privacySettings:{showRiotId:true}}});
+    await db.accountProfile.update({where:{id:fixtures[6].profile.id},data:{riotName:saved.riotNameSnapshot,riotTag:saved.riotTagSnapshot,privacySettings:{showRiotId:false}}});
+    const duplicateOptOut = await (await handlers.GET(new Request('http://localhost/api'))).json();
+    assert.equal(duplicateOptOut.players[0].riotId,undefined);
+    await db.accountProfile.update({where:{id:fixtures[6].profile.id},data:{riotName:fixtures[6].profile.riotName,riotTag:fixtures[6].profile.riotTag,privacySettings:{showRiotId:true}}});
     assert.equal(anonymous.registration, null);
     assert.equal(anonymous.viewer.account, "signed-out");
     assert.ok(!JSON.stringify(anonymous).includes("fixture-open"));
@@ -164,7 +172,7 @@ async function main() {
       const flaky = { tournament: { findUnique: async (args: Prisma.TournamentFindUniqueArgs) => {
         if (++attempts === 1) throw transient;
         return db.tournament.findUnique(args);
-      } } } as unknown as PrismaClient;
+      } }, accountProfile: { findMany: (args: Prisma.AccountProfileFindManyArgs) => db.accountProfile.findMany(args) } } as unknown as PrismaClient;
       const readHandlers = createRegistrationHandlers(flaky, async () => null);
       const recovered = await readHandlers.GET(new Request("http://localhost/api"));
       assert.equal(recovered.status, 200);
@@ -172,7 +180,7 @@ async function main() {
       assert.equal((await recovered.json()).players.length, anonymous.players.length);
     }
     let missingReads = 0;
-    const missing = { tournament: { findUnique: async () => { missingReads++; return null; } } } as unknown as PrismaClient;
+    const missing = { tournament: { findUnique: async () => { missingReads++; return null; } }, accountProfile: { findMany: async () => [] } } as unknown as PrismaClient;
     const missingHandlers = createRegistrationHandlers(missing, async () => null);
     assert.equal((await missingHandlers.GET(new Request("http://localhost/api"))).status, 503);
     assert.equal(missingReads, 1, "Configuration failures must not be retried");
