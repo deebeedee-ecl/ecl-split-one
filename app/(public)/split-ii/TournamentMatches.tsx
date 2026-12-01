@@ -5,7 +5,17 @@ import TournamentResultList from './TournamentResultList';
 import styles from './split-ii.module.css';
 export const chinaTime=(value:string)=>new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})+' CST';
 const totalWinTime=(seconds:number)=>`${Math.floor(seconds/3600)}:${String(Math.floor(seconds%3600/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+const shortDuration=(seconds:number|null)=>seconds===null?'—':`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+const formatNumber=(value:number|null)=>value===null?'—':value.toLocaleString('en-US');
 type Fixture=TournamentData['fixtures'][number];
+type TournamentPlayer=TournamentData['players'][number];
+function LeaderList({players,value,games='statGames'}:{players:TournamentPlayer[];value:(player:TournamentPlayer)=>string;games?:'games'|'statGames'}){
+  if(!players.length)return <p>No approved stats yet.</p>;
+  return <ol>{players.map(player=><li key={player.profileId}><strong>{player.name}</strong><span>{value(player)} <small>/ {player[games]} games</small></span></li>)}</ol>;
+}
+function LeaderCard({title,players,value,games}:{title:string;players:TournamentPlayer[];value:(player:TournamentPlayer)=>string;games?:'games'|'statGames'}){
+  return <article className={styles.matchCard}><h4>{title}</h4><LeaderList players={players} value={value} games={games}/></article>;
+}
 function FixtureRows({data,fixtures}:{data:TournamentData;fixtures:Fixture[]}){
   const team=(id:string)=>data.teams.find(t=>t.id===id)!;
   return <ol className={`${styles.fixtureList} ${styles.liveFixtureList}`}>{fixtures.map(f=>{
@@ -68,5 +78,30 @@ export function TournamentResults({data}:{data:TournamentData|null}){
   return <section aria-labelledby="results-heading"><div className={styles.sectionHeading}><div><p>ECL SPLIT II / APPROVED RESULTS</p><h3 id="results-heading">Every game counts.</h3></div></div><TournamentResultList data={data}/></section>;
 }
 export function TournamentLeaders({data}:{data:TournamentData|null}){
-  return <section aria-labelledby="leaders-heading"><div className={styles.sectionHeading}><div><p>ECL SPLIT II / PLAYER STATS</p><h3 id="leaders-heading">Setting the pace.</h3></div></div><p className={styles.fixturesIntro}>Approved tournament games only. KDA = (kills + assists) / max(1, deaths). Unreported stats are excluded; MVPs are selected during review.</p><div className={styles.leaderGrid}>{(['kda','assists','mvps'] as const).map(key=><article key={key} className={styles.matchCard}><h4>Top 3 {key==='kda'?'KDA':key==='mvps'?'MVPs':'assists'}</h4>{!data?.leaders[key].length?<p>No approved stats yet.</p>:<ol>{data.leaders[key].map(p=><li key={p.profileId}><strong>{p.name}</strong><span>{key==='kda'?p.kda?.toFixed(2):p[key]} <small>/ {key==='mvps'?p.games:p.statGames} games</small></span></li>)}</ol>}</article>)}</div></section>;
+  const summary=data?.summary;
+  return <section aria-labelledby="leaders-heading">
+    <div className={styles.sectionHeading}><div><p>ECL SPLIT II / PLAYER STATS</p><h3 id="leaders-heading">Setting the pace.</h3></div></div>
+    <p className={styles.fixturesIntro}>Approved tournament games only. Ratio leaderboards require at least five complete games. KDA = (kills + assists) / max(1, deaths); DPM = champion damage per minute; KP = participation in team kills.</p>
+    <dl className={styles.tournamentSnapshot} aria-label="Split II tournament at a glance">
+      <div><dt>Games played</dt><dd>{summary?.games??'—'}</dd></div>
+      <div><dt>Total kills</dt><dd>{formatNumber(summary?.totalKills??null)}</dd></div>
+      <div><dt>Kills / game</dt><dd>{formatNumber(summary?.killsPerGame??null)}</dd></div>
+      <div><dt>Average game</dt><dd>{shortDuration(summary?.averageDurationSeconds??null)}</dd></div>
+      <div><dt>Unique champions</dt><dd>{summary?.uniqueChampions??'—'}</dd></div>
+    </dl>
+    <div className={styles.leaderGrid}>
+      <LeaderCard title="Top 3 KDA" players={data?.leaders.kda??[]} value={player=>player.kda?.toFixed(2)??'—'}/>
+      <LeaderCard title="Top 3 kills" players={data?.leaders.kills??[]} value={player=>formatNumber(player.kills)}/>
+      <LeaderCard title="Top 3 damage / minute" players={data?.leaders.damagePerMinute??[]} value={player=>`${formatNumber(player.damagePerMinute)} DPM`}/>
+      <LeaderCard title="Top 3 kill participation" players={data?.leaders.killParticipation??[]} value={player=>`${formatNumber(player.killParticipation)}%`}/>
+      <LeaderCard title="Top 3 champion pools" players={data?.leaders.championPool??[]} value={player=>`${player.championCount} champions`} games="games"/>
+      <article className={`${styles.matchCard} ${styles.awardsCard}`}>
+        <h4>Tournament awards</h4>
+        <div className={styles.awardsGrid}>
+          <section aria-labelledby="mvp-leaders"><h5 id="mvp-leaders">Top 3 MVPs</h5><LeaderList players={data?.leaders.mvps??[]} value={player=>`${player.mvps} MVP${player.mvps===1?'':'s'}`} games="games"/></section>
+          <section aria-labelledby="svp-leaders"><h5 id="svp-leaders">Top 3 SVPs</h5><LeaderList players={data?.leaders.svps??[]} value={player=>`${player.svps} SVP${player.svps===1?'':'s'}`} games="games"/></section>
+        </div>
+      </article>
+    </div>
+  </section>;
 }
