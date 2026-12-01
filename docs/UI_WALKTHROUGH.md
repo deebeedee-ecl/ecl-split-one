@@ -127,6 +127,14 @@ The authenticated pass showed the live October 2026 ladder populated with player
 
 `/hub/players/[slug]` is the public/profile-detail surface for another player and reuses the profile presentation without the authenticated user's personal controls. When `showRiotId` is disabled, the server removes Riot name and tag before serializing the profile to the client and uses a neutral page description. This privacy-sensitive lookup is not held in the cross-request profile cache, so a later page request reads the current stored choice. It renders the last verified provider snapshot and timestamp but does not implicitly sign or send Lzyumi requests through the viewer's browser, and it does not expose the owner-only manual refresh action.
 
+The own and public player profiles include a read-only LP tracker for the active
+ranked-inhouse season. It states the season baseline, sum of recorded game LP,
+current inactivity deduction, and displayed LP, then lists every season ledger
+entry with its exact `before → after` value and a link to the immutable match
+route. This is a public projection of competition results; it does not expose a
+private Riot ID when the profile has hidden it and does not provide a write or
+recalculation action.
+
 ### Champions
 
 `/hub/champions` aggregates reported inhouse champion data. It supports role tabs, champion search, minimum-games filtering, and sorting by strength, win rate, pick rate, ban rate, or games. The table presents champion, tier, role, games, win rate, and pick rate, with an explicit no-data state.
@@ -135,7 +143,7 @@ The authenticated pass showed this table populated from current reported inhouse
 
 ### Inhouses
 
-`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, and standouts. Archive links use the immutable database match ID; legacy label slugs remain readable, while an unknown match ID returns the not-found state instead of silently displaying the newest match.
+`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, standouts, and each rated player's recorded LP change with its `before → after` value. Participants without a matching ECL ranked stat are explicitly labelled `Unrated`; no LP is inferred from display names. Archive and player-ledger links use the immutable database match ID; legacy label slugs remain readable, while an unknown match ID returns the not-found state instead of silently displaying the newest match.
 
 **Known presentation risk:** when `fetchInhouseMatches()` returns no rows, all three clients currently fall back to hard-coded mock matches. That can present sample data as real history instead of an empty/error state. Treat this as a product/data-integrity defect before relying on the screen during an incident.
 
