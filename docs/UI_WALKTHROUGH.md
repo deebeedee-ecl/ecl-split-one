@@ -178,8 +178,11 @@ URL is not sufficient.
 
 `/labs/china-stats/leaderboard` presents the latest validated client snapshot
 for Ionia or Super Server. It supports Challenger, Grandmaster, and Master tier
-filters, Riot-ID search, responsive rows, coverage/freshness context, and links
-each player into the existing live profile and match-history lookup. The first
+filters, Riot-ID search, a responsive rank-ordered card grid,
+coverage/freshness context, and links each player into the existing live
+profile and match-history lookup. The top three appear once in a distinct
+podium treatment, with first place carrying the strongest emphasis; the
+remaining grid starts after them rather than repeating those players. The first
 local prototype includes up to 100 resolved players per tier. A server without
 a collected snapshot has an explicit not-collected state; an expired, invalid,
 or unreadable snapshot has a separate unavailable state. Neither state reuses

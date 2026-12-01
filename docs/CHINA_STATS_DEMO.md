@@ -102,6 +102,10 @@ The first demo is complete only when the following user journey feels coherent.
 - Use a responsive, rank-ordered card grid on desktop so the ladder uses both
   axes instead of becoming one sparse full-width list. Preserve an obvious
   linear order and collapse to one column when space is limited.
+- Give the current top three one podium treatment: first place is the visual
+  anchor, while second and third retain distinct silver and bronze emphasis.
+  Do not repeat those players in the card grid below the podium. Tier filters
+  and Riot-ID search must still return every matching player exactly once.
 - Make every player card clearly clickable and open the corresponding live
   profile.
 - Use one compact hierarchy consistent with the player-profile design; avoid a
