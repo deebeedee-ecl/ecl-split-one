@@ -23,6 +23,30 @@ const TIER_STYLE: Record<ChinaStatsLadderTier, string> = {
   MASTER: "border-violet-300/25 bg-violet-300/[0.08] text-violet-100",
 };
 
+const PODIUM_STYLE = [
+  {
+    border: "border-amber-300/55",
+    surface: "bg-[radial-gradient(circle_at_12%_0%,rgba(251,191,36,0.22),transparent_42%),linear-gradient(145deg,rgba(245,158,11,0.12),#0d131d_68%)]",
+    rank: "text-amber-200",
+    trophy: "text-amber-200",
+    glow: "shadow-[0_22px_70px_rgba(245,158,11,0.13)]",
+  },
+  {
+    border: "border-slate-300/30",
+    surface: "bg-[radial-gradient(circle_at_12%_0%,rgba(203,213,225,0.14),transparent_40%),#0d131d]",
+    rank: "text-slate-200",
+    trophy: "text-slate-300",
+    glow: "",
+  },
+  {
+    border: "border-orange-300/30",
+    surface: "bg-[radial-gradient(circle_at_12%_0%,rgba(194,120,72,0.16),transparent_40%),#0d131d]",
+    rank: "text-orange-200",
+    trophy: "text-orange-300",
+    glow: "",
+  },
+] as const;
+
 function winRate(wins: number, losses: number) {
   const games = wins + losses;
   return games ? wins / games * 100 : 0;
@@ -41,6 +65,29 @@ function ChampionPool({ championIds, compact = false }: { championIds?: number[]
 
 function tierLabel(tier: ChinaStatsLadderTier) {
   return tier[0] + tier.slice(1).toLowerCase();
+}
+
+function playerHref(server: ChinaStatsServerKey, riotId: string) {
+  return `/labs/china-stats/live?server=${server}&riotId=${encodeURIComponent(riotId)}`;
+}
+
+function LeadChampion({ championIds, size = "regular" }: { championIds?: number[]; size?: "regular" | "large" }) {
+  const championId = championIds?.[0];
+  const dimensions = size === "large" ? "h-20 w-20 sm:h-24 sm:w-24" : "h-16 w-16 sm:h-20 sm:w-20";
+
+  if (!championId) {
+    return <div aria-hidden="true" className={`${dimensions} rounded-2xl border border-white/[0.08] bg-white/[0.035]`} />;
+  }
+
+  return (
+    <Image
+      src={`/lol/champions/${championId}.png`}
+      alt={`Most played champion ${championId}`}
+      width={size === "large" ? 96 : 80}
+      height={size === "large" ? 96 : 80}
+      className={`${dimensions} rounded-2xl border border-white/15 object-cover shadow-[0_16px_32px_rgba(0,0,0,0.28)]`}
+    />
+  );
 }
 
 async function authHeaders() {
@@ -104,7 +151,10 @@ export function ChinaStatsLeaderboardClient() {
   }, [query, state, tier]);
 
   const snapshot = state.status === "ready" ? state.snapshot : null;
-  const leaders = snapshot?.rows.slice(0, 3) ?? [];
+  const showPodium = query.trim().length === 0 && (tier === "ALL" || tier === "CHALLENGER");
+  const leaders = showPodium ? snapshot?.rows.filter((row) => row.rank <= 3).slice(0, 3) ?? [] : [];
+  const podiumRanks = new Set(leaders.map((row) => row.rank));
+  const gridRows = rows.filter((row) => !podiumRanks.has(row.rank));
   const totalAvailable = snapshot?.coverage.reduce((sum, item) => sum + item.totalAvailable, 0) ?? 0;
 
   return (
@@ -195,26 +245,41 @@ export function ChinaStatsLeaderboardClient() {
       </section>
 
       {snapshot && leaders.length > 0 ? (
-        <section className="grid gap-4 md:grid-cols-3">
+        <section aria-labelledby="ladder-podium-title">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-sm font-black uppercase tracking-[0.12em] text-[#36d7ff]">Top of the ladder</p>
+              <h2 id="ladder-podium-title" className="mt-1 text-2xl font-black text-white">{CHINA_STATS_SERVERS[server].name}&apos;s leading three</h2>
+            </div>
+            <p className="hidden text-sm font-bold text-[#718097] sm:block">Current Solo/Duo snapshot</p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr_1fr]">
           {leaders.map((row, index) => (
             <Link
               key={row.riotId}
-              href={`/labs/china-stats/live?server=${server}&riotId=${encodeURIComponent(row.riotId)}`}
-              className={`group rounded-3xl border p-5 transition hover:-translate-y-1 hover:border-[#36d7ff]/40 ${index === 0 ? "border-amber-300/25 bg-gradient-to-br from-amber-300/[0.1] to-[#0d131d]" : "border-white/[0.08] bg-[#0d131d]"}`}
+              href={playerHref(server, row.riotId)}
+              className={`group relative overflow-hidden rounded-3xl border p-5 transition duration-200 hover:-translate-y-1 hover:border-[#36d7ff]/50 sm:p-6 ${PODIUM_STYLE[index].border} ${PODIUM_STYLE[index].surface} ${PODIUM_STYLE[index].glow} ${index === 0 ? "lg:-translate-y-1 lg:hover:-translate-y-2" : ""}`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-3xl font-black text-white">#{row.rank}</span>
-                <Trophy size={22} className={index === 0 ? "text-amber-200" : "text-[#65738a]"} />
+              <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" />
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className={`font-black tracking-[-0.05em] ${index === 0 ? "text-5xl" : "text-4xl"} ${PODIUM_STYLE[index].rank}`}>#{row.rank}</span>
+                  <p className="mt-1 text-xs font-black uppercase tracking-[0.13em] text-[#75849a]">{tierLabel(row.tier)}</p>
+                </div>
+                <Trophy size={index === 0 ? 30 : 24} className={PODIUM_STYLE[index].trophy} />
               </div>
-              <p className="mt-6 truncate text-xl font-black text-white group-hover:text-[#8eeaff]">{row.riotId}</p>
-              <div className="mt-3 flex items-center justify-between text-sm font-bold">
-                <span className="text-[#98a6bb]">{row.leaguePoints.toLocaleString()} LP</span>
-                {hasRecord(row)
-                  ? <span className="text-emerald-300">{winRate(row.wins, row.losses).toFixed(1)}% WR</span>
-                  : <ChampionPool championIds={row.championIds} compact />}
+              <div className={`mt-6 flex items-center gap-4 ${index === 0 ? "sm:mt-8" : ""}`}>
+                <LeadChampion championIds={row.championIds} size={index === 0 ? "large" : "regular"} />
+                <div className="min-w-0">
+                  <p className={`${index === 0 ? "text-2xl" : "text-xl"} truncate font-black text-white transition group-hover:text-[#8eeaff]`}>{row.riotId}</p>
+                  <p className="mt-2 text-lg font-black text-[#f6d76f]">{row.leaguePoints.toLocaleString()} LP</p>
+                  {hasRecord(row) ? <p className="mt-1 text-sm font-black text-emerald-300">{winRate(row.wins, row.losses).toFixed(1)}% win rate</p> : null}
+                </div>
               </div>
+              <div className="mt-5 border-t border-white/[0.08] pt-4"><ChampionPool championIds={row.championIds} compact /></div>
             </Link>
           ))}
+          </div>
         </section>
       ) : null}
 
@@ -233,30 +298,46 @@ export function ChinaStatsLeaderboardClient() {
           />
         ) : rows.length === 0 ? (
           <Status icon={<Search size={28} className="text-[#77869c]" />} title="No matching player" body="Try another Riot ID or apex tier." />
+        ) : gridRows.length === 0 ? (
+          <div className="px-6 py-8 text-center text-sm font-bold text-[#7f8da3]">The matching leaders are shown above.</div>
         ) : (
           <>
-            <div className="hidden grid-cols-[5rem_minmax(15rem,1fr)_10rem_8rem_11rem_10rem] gap-4 border-b border-white/[0.08] px-6 py-4 text-sm font-black uppercase tracking-[0.1em] text-[#65738a] md:grid">
-              <span>Rank</span><span>Player</span><span>Tier</span><span className="text-right">LP</span><span>Most played</span><span className="text-right">Record</span>
+            <div className="flex flex-col gap-1 border-b border-white/[0.08] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+              <div>
+                <p className="text-sm font-black uppercase tracking-[0.12em] text-[#36d7ff]">Ranked players</p>
+                <h2 className="mt-1 text-2xl font-black text-white">Explore the ladder</h2>
+              </div>
+              <p className="text-sm font-bold text-[#718097]">Select a player to view their profile and match history</p>
             </div>
-            <div className="divide-y divide-white/[0.06]">
-              {rows.slice(0, visible).map((row) => (
+            <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+              {gridRows.slice(0, visible).map((row) => (
                 <Link
                   key={`${row.tier}-${row.riotId}`}
-                  href={`/labs/china-stats/live?server=${server}&riotId=${encodeURIComponent(row.riotId)}`}
-                  className="grid gap-3 px-5 py-5 transition hover:bg-[#36d7ff]/[0.035] md:grid-cols-[5rem_minmax(15rem,1fr)_10rem_8rem_11rem_10rem] md:items-center md:gap-4 md:px-6 md:py-4"
+                  href={playerHref(server, row.riotId)}
+                  className="group relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101824] p-5 transition duration-200 hover:-translate-y-0.5 hover:border-[#36d7ff]/40 hover:bg-[#111d2a]"
                 >
-                  <span className="text-2xl font-black text-white md:text-lg">#{row.rank}</span>
-                  <div className="min-w-0"><p className="truncate text-base font-black text-white">{row.riotId}</p><p className="mt-1 text-sm font-semibold text-[#66758b]">View profile and match history</p></div>
-                  <span className={`w-fit rounded-full border px-3 py-1.5 text-sm font-black ${TIER_STYLE[row.tier]}`}>{tierLabel(row.tier)}</span>
-                  <span className="text-base font-black text-white md:text-right">{row.leaguePoints.toLocaleString()}</span>
-                  <ChampionPool championIds={row.championIds} />
-                  {hasRecord(row)
-                    ? <span className="text-sm font-bold text-[#9aa8bc] md:text-right"><span className="text-white">{row.wins}W {row.losses}L</span><span className="mt-1 block font-black text-emerald-300">{winRate(row.wins, row.losses).toFixed(1)}%</span></span>
-                    : <span className="text-sm font-bold text-[#77869c] md:text-right">Not provided</span>}
+                  <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#36d7ff]/70 to-[#0755C9]/20 opacity-0 transition group-hover:opacity-100" />
+                  <div className="flex min-w-0 items-start gap-4">
+                    <div className="shrink-0 text-center">
+                      <LeadChampion championIds={row.championIds} />
+                      <span className="mt-2 block text-xl font-black text-[#b8c7db]">#{row.rank}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-lg font-black text-white transition group-hover:text-[#8eeaff]">{row.riotId}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full border px-2.5 py-1 text-xs font-black ${TIER_STYLE[row.tier]}`}>{tierLabel(row.tier)}</span>
+                        <span className="text-base font-black text-[#f6d76f]">{row.leaguePoints.toLocaleString()} LP</span>
+                      </div>
+                      <div className="mt-4"><ChampionPool championIds={row.championIds} compact /></div>
+                      {hasRecord(row) ? (
+                        <p className="mt-3 text-sm font-bold text-[#8594a9]"><span className="text-white">{row.wins}W {row.losses}L</span><span className="ml-2 font-black text-emerald-300">{winRate(row.wins, row.losses).toFixed(1)}% WR</span></p>
+                      ) : null}
+                    </div>
+                  </div>
                 </Link>
               ))}
             </div>
-            {visible < rows.length ? (
+            {visible < gridRows.length ? (
               <div className="border-t border-white/[0.08] p-4 text-center">
                 <button type="button" onClick={() => setVisible((value) => value + 50)} className="rounded-xl border border-[#36d7ff]/30 px-5 py-3 text-sm font-black text-[#8eeaff] transition hover:bg-[#36d7ff]/10">Show 50 more</button>
               </div>

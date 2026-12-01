@@ -306,7 +306,13 @@ test("leaderboard UI uses player-facing coverage copy and links rows to live loo
   assert.match(source, /response\.status === 404 \? "Snapshot not collected yet" : "Snapshot unavailable"/);
   assert.match(source, /title=\{state\.status === "unavailable" \? state\.title : "Ladder unavailable"\}/);
   assert.doesNotMatch(source, /first prototype|pagination comes next/i);
-  assert.match(source, /\/labs\/china-stats\/live\?server=\$\{server\}&riotId=\$\{encodeURIComponent\(row\.riotId\)\}/);
+  assert.match(source, /\/labs\/china-stats\/live\?server=\$\{server\}&riotId=\$\{encodeURIComponent\(riotId\)\}/);
+  assert.match(source, /Top of the ladder/);
+  assert.match(source, /lg:grid-cols-\[1\.25fr_1fr_1fr\]/);
+  assert.match(source, /const podiumRanks = new Set\(leaders\.map\(\(row\) => row\.rank\)\)/);
+  assert.match(source, /const gridRows = rows\.filter\(\(row\) => !podiumRanks\.has\(row\.rank\)\)/);
+  assert.match(source, /gridRows\.slice\(0, visible\)\.map/);
+  assert.match(source, /md:grid-cols-2 xl:grid-cols-3/);
 });
 
 test("preview smoke command keeps the write window bounded and proves rollback", async () => {
