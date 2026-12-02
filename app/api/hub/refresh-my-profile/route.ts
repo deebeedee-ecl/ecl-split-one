@@ -10,6 +10,7 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
+import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "icn1";
@@ -148,11 +149,9 @@ export async function POST(request: Request) {
 
     // Save one coherent snapshot. A failed source leaves the previous snapshot
     // and timestamp untouched instead of mixing fresh and stale sections.
-    const update = await prisma.accountProfile.updateMany({
-      where: {
-        id: profile.id,
-        lzyumiLastLookupAt: profile.lzyumiLastLookupAt,
-      },
+    const replaced = await replaceLzyumiSnapshotIfCurrent({
+      database: prisma,
+      target: profile,
       data: {
         openId: refresh.identity.openId,
         lzyumiVerifiedAt: fetchedAt,
@@ -166,7 +165,7 @@ export async function POST(request: Request) {
       },
     });
 
-    if (update.count === 0) {
+    if (!replaced) {
       return NextResponse.json({
         ok: true,
         skipped: true,

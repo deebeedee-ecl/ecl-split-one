@@ -446,7 +446,14 @@ function LzyumiRefreshPanel() {
       const listRes = await fetch("/api/admin/players-for-refresh", { credentials: "include" });
       if (!listRes.ok) throw new Error("Failed to load player list.");
       const { profiles } = (await listRes.json()) as {
-        profiles: { id: string; displayName: string; riotName: string; riotTag: string | null; chinaServerId: number }[];
+        profiles: {
+          id: string;
+          displayName: string;
+          riotName: string;
+          riotTag: string | null;
+          chinaServerId: number;
+          lzyumiLastLookupAt: string | null;
+        }[];
       };
 
       if (!profiles.length) {
@@ -513,6 +520,7 @@ function LzyumiRefreshPanel() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               profileId: p.id,
+              expectedLastLookupAt: p.lzyumiLastLookupAt,
               rawProfile,
               recentStat,
               soloResponse,

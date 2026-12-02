@@ -19,6 +19,7 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
+import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
 
 const DEFAULT_LZYUMI_BROWSER_BASE = "https://a.2025lol.top/lzyumi/lol";
 
@@ -527,11 +528,9 @@ export async function consumeLzyumiRefreshPermit({
     }
 
     const ranks = getLzyumiRankRows(refresh.rawProfile);
-    const updated = await transaction.accountProfile.updateMany({
-      where: {
-        id: targetProfileId,
-        lzyumiLastLookupAt: target.lzyumiLastLookupAt,
-      },
+    const replaced = await replaceLzyumiSnapshotIfCurrent({
+      database: transaction,
+      target,
       data: {
         openId: refresh.identity.openId,
         lzyumiVerifiedAt: now,
@@ -544,7 +543,7 @@ export async function consumeLzyumiRefreshPermit({
         currentRank: ranks.solo || ranks.flex ? currentRank(refresh.rawProfile) : null,
       },
     });
-    if (updated.count !== 1) {
+    if (!replaced) {
       await rejectPermit(transaction, permit!.id, "CONCURRENT_REFRESH", now);
       return { status: "rejected" as const, code: "CONCURRENT_REFRESH" };
     }
