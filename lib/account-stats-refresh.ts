@@ -16,6 +16,7 @@ import {
   toStoredLzyumiRecentStatSnapshot,
   validateLzyumiSnapshotIdentity,
 } from "@/lib/lzyumi-snapshot";
+import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
 import { prisma } from "@/lib/prisma";
 
 export const LZYUMI_REFRESH_INTERVAL_MS = 1000 * 60 * 60 * 12;
@@ -25,7 +26,8 @@ type RefreshableProfile = {
   openId: string | null;
   chinaServerId: number | null;
   riotName: string;
-  riotTag?: string | null;
+  riotTag: string;
+  lzyumiLastLookupAt: Date | null;
 };
 
 function hasRankRows(value: unknown) {
@@ -185,10 +187,11 @@ export async function refreshAccountProfileStats(profile: RefreshableProfile) {
     recentStat.status === "fulfilled" && hasLzyumiRecentStatData(recentStat.value)
       ? toStoredLzyumiRecentStatSnapshot(recentStat.value)
       : null;
-  const updateData: Prisma.AccountProfileUpdateInput = {
+  const fetchedAt = new Date();
+  const updateData: Prisma.AccountProfileUpdateManyMutationInput = {
     openId: identity.openId,
-    lzyumiVerifiedAt: new Date(),
-    lzyumiLastLookupAt: new Date(),
+    lzyumiVerifiedAt: fetchedAt,
+    lzyumiLastLookupAt: fetchedAt,
     lzyumiRawProfile: validatedRawProfile as Prisma.InputJsonValue,
     lzyumiRankedGames: normalizedRankedGames as Prisma.InputJsonValue,
     lzyumiRecentStat: validatedRecentStat
@@ -197,14 +200,25 @@ export async function refreshAccountProfileStats(profile: RefreshableProfile) {
     currentRank: storedRankRows ? getCurrentRankFromRawProfile(profileForStorage) : null,
   };
 
-  await prisma.accountProfile.update({
-    where: { id: profile.id },
+  const replaced = await replaceLzyumiSnapshotIfCurrent({
+    database: prisma,
+    target: profile,
     data: updateData,
   });
+
+  if (!replaced) {
+    return {
+      ok: true,
+      profileId: profile.id,
+      skipped: true,
+      reason: "concurrent-refresh" as const,
+    };
+  }
 
   return {
     ok: true,
     profileId: profile.id,
+    skipped: false,
     rawProfile: "fulfilled" as const,
     rankedGames: "fulfilled" as const,
     recentStat:

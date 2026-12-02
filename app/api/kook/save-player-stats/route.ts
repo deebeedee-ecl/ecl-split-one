@@ -6,10 +6,15 @@ import {
   hasLzyumiRecentStatData,
   LzyumiSnapshotValidationError,
   normalizeLzyumiRankedGames,
+  shouldRefreshLzyumiSnapshots,
   toStoredLzyumiProfileSnapshot,
   toStoredLzyumiRecentStatSnapshot,
   validateLzyumiSnapshotIdentity,
 } from "@/lib/lzyumi-snapshot";
+import {
+  parseLzyumiSnapshotVersion,
+  replaceLzyumiSnapshotIfCurrent,
+} from "@/lib/lzyumi-snapshot-write";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +37,7 @@ export async function POST(request: NextRequest) {
 
   let body: {
     profileId?: string;
+    expectedLastLookupAt?: unknown;
     rawProfile?: unknown;
     recentStat?: unknown;
     soloGames?: unknown;
@@ -48,9 +54,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "profileId and rawProfile required" }, { status: 400 });
   }
 
-  const profile = await prisma.accountProfile.findUnique({
-    where: { id: profileId },
-    select: { id: true, riotName: true, riotTag: true, chinaServerId: true, openId: true },
+  const profile = await prisma.accountProfile.findFirst({
+    where: {
+      id: profileId,
+      accountStatus: "ACTIVE",
+      verificationStatus: "VERIFIED",
+    },
+    select: {
+      id: true,
+      riotName: true,
+      riotTag: true,
+      chinaServerId: true,
+      openId: true,
+      lzyumiLastLookupAt: true,
+      lzyumiRawProfile: true,
+      lzyumiRankedGames: true,
+    },
   });
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   if (!profile.chinaServerId) {
@@ -58,6 +77,32 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const hasExpectedVersion = Object.prototype.hasOwnProperty.call(
+      body,
+      "expectedLastLookupAt",
+    );
+    const expectedVersion = hasExpectedVersion
+      ? parseLzyumiSnapshotVersion(body.expectedLastLookupAt)
+      : null;
+    if (expectedVersion && !expectedVersion.ok) {
+      return NextResponse.json({ error: "Invalid snapshot version" }, { status: 400 });
+    }
+    if (
+      !hasExpectedVersion &&
+      !shouldRefreshLzyumiSnapshots(
+        profile.lzyumiRawProfile,
+        profile.lzyumiRankedGames,
+        profile.lzyumiLastLookupAt,
+      )
+    ) {
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        reason: "fresh-snapshot",
+        fetchedAt: profile.lzyumiLastLookupAt?.toISOString() ?? null,
+      });
+    }
+
     const identity = validateLzyumiSnapshotIdentity({
       rawProfile,
       riotName: profile.riotName,
@@ -72,12 +117,19 @@ export async function POST(request: NextRequest) {
     const validatedRecentStat = hasLzyumiRecentStatData(recentStat)
       ? toStoredLzyumiRecentStatSnapshot(recentStat)
       : null;
-    await prisma.accountProfile.update({
-      where: { id: profile.id },
+    const fetchedAt = new Date();
+    const replaced = await replaceLzyumiSnapshotIfCurrent({
+      database: prisma,
+      target: {
+        ...profile,
+        lzyumiLastLookupAt: expectedVersion?.ok
+          ? expectedVersion.value
+          : profile.lzyumiLastLookupAt,
+      },
       data: {
         openId: identity.openId,
-        lzyumiVerifiedAt: new Date(),
-        lzyumiLastLookupAt: new Date(),
+        lzyumiVerifiedAt: fetchedAt,
+        lzyumiLastLookupAt: fetchedAt,
         lzyumiRawProfile: validatedRawProfile as Prisma.InputJsonValue,
         lzyumiRecentStat: validatedRecentStat
           ? (validatedRecentStat as Prisma.InputJsonValue)
@@ -86,9 +138,17 @@ export async function POST(request: NextRequest) {
         currentRank: hasRanks ? getCurrentRank(rawProfile) : null,
       },
     });
+    if (!replaced) {
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        reason: "concurrent-refresh",
+      });
+    }
 
     return NextResponse.json({
       ok: true,
+      skipped: false,
       hasRanks,
       hasRecentStat: Boolean(validatedRecentStat),
       openId: identity.openId,

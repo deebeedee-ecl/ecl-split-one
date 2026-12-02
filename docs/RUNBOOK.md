@@ -318,6 +318,8 @@ Record the reviewed production values before enabling the flag. Deploy schema su
 
 The reviewed initial rollout policy is a two-minute permit TTL, five-minute target-profile cooldown, one-minute requester cooldown, 24-hour requester window, and at most 20 permits per requester in that window. In milliseconds the configured values are `120000`, `300000`, `60000`, and `86400000`; the maximum is `20`. Changing any value is a separate reviewed production-configuration operation.
 
+For any profile-refresh writer change, run the focused cross-writer concurrency regression in addition to the permit tests. It must prove that two writers starting from the same snapshot version commit at most once; an identity change with a still-null timestamp rejects the older writer; admin refresh routes authorize before parsing/provider/database work; every snapshot writer uses the shared identity/freshness guard; and queue claim/finalization is bound to one exact lease attempt. Do not production-smoke this boundary by racing real provider writes. Use synthetic local/preview evidence, then limit production verification to authorization failures and ordinary read-only profile rendering unless a separately approved test identity and write plan exist.
+
 For the approved Split II semifinal release, use
 `scripts/release-split-ii-semifinals.ts`. Run `check --target=production` first,
 review the standings, planned `SF01`/`SF02` matchups, blockers, and fingerprint,
