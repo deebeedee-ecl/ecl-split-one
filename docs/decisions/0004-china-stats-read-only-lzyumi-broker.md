@@ -1,6 +1,6 @@
 # ADR 0004: China Stats uses an ECL-owned read-only Lzyumi broker
 
-Status: accepted for implementation; rollout pending explicit approval
+Status: accepted; active for the allowlisted production demo
 
 Date: 2026-11-29
 
@@ -36,6 +36,7 @@ Route Handlers.
 - Detail responses revalidate the searched participant and are projected before
   leaving the worker.
 - No database/provider write or viewer snapshot persistence is included.
+- The existing China Stats capability is read-only and is not authority for replacing an ECL public-profile snapshot. ADR 0006 may extend the same trusted worker runtime through a dedicated internal refresh job contract rather than reusing that capability.
 
 ## Consequences
 
@@ -46,9 +47,16 @@ environment, but provider network policy remains an operational dependency.
 
 Capabilities disappear on restart and after their TTL. This is intentional for
 the demo and keeps the slice free of new persistence. Warm-instance rate limits
-are not sufficient for a public-scale product. Rollout therefore remains
-allowlisted, disabled by default, and subject to preview verification before
-production activation.
+are not sufficient for a public-scale product. Production therefore remains
+allowlisted and disabled by default for unconfigured environments; every
+material access/configuration expansion still requires preview verification
+and separate production approval.
+
+Issue #62 retains viewer-triggered durable ECL profile refresh through the
+separate ADR 0006 job boundary. Broadening China Stats access or adding China
+Stats-specific persistence remains a different product decision; neither path
+may write through the owner-refresh permit or treat an in-memory China Stats
+capability as durable authorization.
 
 Provider-side changes belong to the provider and are unavailable to this
 project. The ECL web routes and `report-engine` broker both belong to this
