@@ -51,7 +51,8 @@ After explicit production read authorization:
 ```powershell
 npm run db:baseline:inspect -- `
   --target=production-read-only `
-  --execute-read-only
+  --execute-read-only `
+  --fail-on-drift
 ```
 
 The command runs Prisma 6 `migrate diff` from the datasource described by the live database to the checked-in datamodel. It writes only to:
@@ -61,6 +62,8 @@ The command runs Prisma 6 `migrate diff` from the datasource described by the li
 - `.tmp/prisma-baseline/manifest.json`
 
 The console output is bounded to target, drift status, and artifact paths. Review the ignored artifacts locally. A generated SQL diff is evidence, not an approved migration and must not be executed.
+
+With `--fail-on-drift`, any live-to-datamodel difference exits with code `2` after the artifacts and manifest are written. This includes reviewed public-schema SQL that Prisma cannot represent, so the non-zero result is a mandatory human review boundary rather than proof that the difference is unsafe. The live check is not part of credential-free Web CI. Run it from a trusted operator process before each production schema release authorization and after a known out-of-band public-schema change, then record the classified result in the focused migration review.
 
 Also compare a schema-only logical dump for database objects Prisma cannot represent, including policies, triggers, functions, extensions, grants, and manually created indexes. Classify every difference as:
 

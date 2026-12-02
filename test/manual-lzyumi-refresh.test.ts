@@ -167,13 +167,18 @@ test("verified identity must match the server-bound history openId", async () =>
 
 test("provider core failure does not consume or replace the stored snapshot", async () => {
   const calls: string[] = [];
-  const fetcher: typeof fetch = async (input) => {
+  let outcomeBody: Record<string, unknown> | null = null;
+  const fetcher: typeof fetch = async (input, init) => {
     const url = String(input);
     calls.push(url);
     if (url === "/api/hub/lzyumi-refresh-permits") return json(issuedPermit());
     if (url.includes("/profile?")) return json({ code: 7, data: [] });
     if (url.includes("/solo?")) return json(history("synthetic-solo-game"));
     if (url.includes("/flex?")) return json(history("synthetic-flex-game"));
+    if (url === "/api/hub/lzyumi-refresh-permits/outcome") {
+      outcomeBody = JSON.parse(String(init?.body));
+      return json({ ok: true, changed: true });
+    }
     throw new Error(`Unexpected request: ${url}`);
   };
 
@@ -184,6 +189,12 @@ test("provider core failure does not consume or replace the stored snapshot", as
   assert.equal(calls.some((url) => url.includes("/solo?")), false);
   assert.equal(calls.some((url) => url.includes("/flex?")), false);
   assert.equal(calls.includes("/api/hub/lzyumi-refresh-permits/consume"), false);
+  assert.ok(outcomeBody);
+  const recordedOutcome = outcomeBody as Record<string, unknown>;
+  assert.equal(recordedOutcome.code, "THROTTLED");
+  assert.equal(recordedOutcome.identityAttempts, 1);
+  assert.equal(typeof recordedOutcome.durationMs, "number");
+  assert.equal("message" in recordedOutcome, false);
 });
 
 test("optional recent-stat failure is consumed as explicitly unavailable", async () => {

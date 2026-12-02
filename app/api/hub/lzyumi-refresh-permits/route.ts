@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
+import { recordLzyumiOwnerRefreshEvent } from "@/lib/lzyumi-refresh-observability";
 import {
   issueLzyumiRefreshPermit,
   LzyumiRefreshPermitConfigurationError,
@@ -21,6 +22,7 @@ function rejectionStatus(code: string) {
 }
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   const account = await getAccountFromRequest(request);
   if (!account) {
     return NextResponse.json({ message: "Not authenticated" }, { status: 401 });
@@ -47,6 +49,11 @@ export async function POST(request: Request) {
       policy: readLzyumiRefreshPermitPolicy(),
     });
     if (result.status === "rejected") {
+      recordLzyumiOwnerRefreshEvent({
+        operation: "issue",
+        terminalCode: result.code,
+        durationMs: performance.now() - startedAt,
+      });
       return NextResponse.json({
         ok: false,
         code: result.code,
@@ -54,6 +61,12 @@ export async function POST(request: Request) {
       }, { status: rejectionStatus(result.code) });
     }
 
+    recordLzyumiOwnerRefreshEvent({
+      operation: "issue",
+      terminalCode: "PERMIT_ISSUED",
+      durationMs: performance.now() - startedAt,
+      identityAttempts: result.requests.identityAttempts.length,
+    });
     return NextResponse.json({
       ok: true,
       permitToken: result.permitToken,
@@ -63,6 +76,11 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof LzyumiRefreshPermitConfigurationError) {
+      recordLzyumiOwnerRefreshEvent({
+        operation: "issue",
+        terminalCode: "PERMITS_UNAVAILABLE",
+        durationMs: performance.now() - startedAt,
+      });
       return NextResponse.json({
         ok: false,
         code: "PERMITS_UNAVAILABLE",
