@@ -2,12 +2,14 @@
 
 - Status: Accepted
 - Date: 2026-11-13
-- Amended: 2026-11-24
+- Amended: 2026-12-03
 - Tracking: GitHub issues #62 and #4
 
 ## Context
 
-Opening another player's public profile no longer starts an implicit Lzyumi refresh. ECL still intends to let an authenticated user explicitly refresh a stale public profile through a residential browser, but the signed request URL authenticates only the request parameters. Lzyumi does not provide a server-verifiable signature over the browser response, so ECL cannot prove that a viewer did not alter rank/history data before submitting it for another profile.
+Opening another player's public profile no longer starts an implicit Lzyumi refresh. The original design left explicit viewer refresh as a possible later feature, but the signed request URL authenticates only request parameters: it does not prove that a viewer left the provider response unchanged before submitting it for another profile.
+
+PRs #115 and #116 later established a separate trusted server-side China Stats broker. That boundary verifies full Riot ID, China server, and `openId` and returns a bounded read-only projection without accepting a browser provider payload. This supersedes the missing-provenance blocker, but its caller-bound in-memory capability is not durable snapshot-write authorization. ADR 0006 retains viewer refresh as a separate broker-backed product flow with its own durable job and anti-abuse controls; it does not widen this browser permit.
 
 That explicit action needs both per-profile and per-requester pressure controls. An in-memory limiter is not sufficient in a serverless web runtime because concurrent instances and restarts would not share it. The existing `LzyumiRefreshQueue` is also not the correct store: it owns scheduled cloud refresh leases, has one row per target profile, and has no requester identity or one-use browser-permit lifecycle.
 
@@ -19,7 +21,8 @@ The reviewed Prisma baseline and metadata-table privilege lock are active. The d
 
 - Only an authenticated ECL profile may request a permit.
 - The storage/API slice is owner-only: the requester profile ID must equal the target profile ID at issuance and again at consumption. A pre-existing or manually inserted viewer-bound permit is rejected without changing the target snapshot or timestamp.
-- Viewer refresh remains an intended later capability, but it requires a reviewed provider-attestation or equivalent trusted-response design. A browser-generated hash or the existing signed request URL is not sufficient.
+- Public viewers cannot issue or consume this owner permit for another profile. The retained viewer-refresh requirement uses the separate server-to-server contract in ADR 0006.
+- The China Stats broker and its in-memory capability remain read-only and must not be reused as durable profile-write authorization.
 - The target must be active, verified, stale under the existing snapshot-freshness rule, and have a complete stored full Riot ID, China server, and `openId`.
 - The server loads the target identity. Browser-supplied Riot identity, server, `openId`, freshness, cooldown facts, or requester counts are never authoritative.
 
@@ -60,14 +63,15 @@ The storage/API PR must include concurrency tests against a disposable database 
 ### API and rollout boundary
 
 - The storage/API slice adds the dedicated ledger and authenticated issue/consume routes but no UI. It follows the reviewed expand/deploy/migrate sequence from `docs/RUNBOOK.md` and fails closed until its schema and policy configuration are available.
-- The owner-only OP.GG-style UI is a separate PR after durable issuance and consumption are available. Viewer refresh is not enabled by this contract.
+- The owner-only OP.GG-style UI remains complete for self-refresh. Viewer refresh is outside this permit contract and is delivered separately under ADR 0006.
 - Existing owner background refresh and scheduled/admin flows are unchanged by this decision. They must not be silently routed through the manual permit ledger.
 - Disable the manual-refresh entry point as the first rollback. The additive ledger may remain inert until a later reviewed cleanup; rollback must not require deleting history.
 
 ## Consequences
 
 - Manual owner refresh can be explicit and rate-limited across serverless instances without turning page view into an implicit scout action.
-- Viewer refresh remains unavailable because browser transport alone cannot attest provider response contents. Enabling it requires a separate trust-boundary decision and regression coverage.
+- Viewer persistence remains unavailable through browser transport or this owner permit. ADR 0006 authorizes a separately implemented server-to-server broker job only for active ECL requesters with verified KOOK linkage.
+- Owner and viewer cooldowns/budgets remain independent so scouting traffic cannot block self-refresh.
 - The browser will still be able to inspect the external provider request and response because residential-browser transport is the reason for this flow. Security does not depend on hiding the provider.
 - Issue #4 becomes a hard dependency for durable storage implementation, but contract and policy tests can be reviewed independently now.
 - Existing scheduled refresh behavior is not overloaded with requester-specific semantics.
