@@ -67,6 +67,7 @@ export async function GET(req: NextRequest) {
         "openId",
         attempt.useSavedOpenId ? profile.openId?.trim() ?? "" : "",
       );
+      url.searchParams.set("modelId", "1");
       url.searchParams.set("lzyumiSign", lzyumiSign);
       url.searchParams.set("signStr", signStr);
       return { kind: attempt.kind, url: url.toString() };
@@ -131,7 +132,8 @@ export async function GET(req: NextRequest) {
   const url =
     `${LZYUMI_BASE}/info?nickname=${encodedNick}&allCount=${allCount}` +
     `&areaId=${server.id}&areaName=${encodeURIComponent(server.name)}` +
-    `&seleMe=1&filter=${filter}&openId=${encodedOpenId}&lzyumiSign=${lzyumiSign}&signStr=${signStr}`;
+    `&seleMe=1&filter=${filter}&openId=${encodedOpenId}&modelId=1` +
+    `&lzyumiSign=${lzyumiSign}&signStr=${signStr}`;
 
   return NextResponse.json({ url });
 }
