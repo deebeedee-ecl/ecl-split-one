@@ -54,6 +54,8 @@ model AccountProfile {
   lzyumiRefreshQueue  LzyumiRefreshQueue?
   requestedLzyumiRefreshPermits LzyumiRefreshPermit[] @relation("LzyumiRefreshPermitRequester")
   targetedLzyumiRefreshPermits  LzyumiRefreshPermit[] @relation("LzyumiRefreshPermitTarget")
+  requestedLzyumiViewerRefreshJobs LzyumiViewerRefreshJob[] @relation("LzyumiViewerRefreshJobRequester")
+  targetedLzyumiViewerRefreshJobs  LzyumiViewerRefreshJob[] @relation("LzyumiViewerRefreshJobTarget")
   tournamentRegistrations TournamentRegistration[]
   tournamentCaptaincies TournamentTeam[] @relation("TournamentCaptain")
   tournamentMemberships TournamentMember[]
@@ -325,6 +327,49 @@ enum LzyumiRefreshPermitStatus {
   COMPLETED
   REJECTED
   EXPIRED
+}
+
+model LzyumiViewerRefreshJob {
+  id                 String                           @id @default(uuid()) @db.Uuid
+  requesterProfileId String                           @map("requester_profile_id")
+  targetProfileId    String                           @map("target_profile_id")
+  requesterProfile   AccountProfile                   @relation("LzyumiViewerRefreshJobRequester", fields: [requesterProfileId], references: [id], onDelete: Restrict)
+  targetProfile      AccountProfile                   @relation("LzyumiViewerRefreshJobTarget", fields: [targetProfileId], references: [id], onDelete: Restrict)
+  status             LzyumiViewerRefreshJobStatus     @default(PENDING)
+  attemptCount       Int                              @default(0) @map("attempt_count")
+  leaseTokenHash     String?                          @unique @map("lease_token_hash")
+  leaseExpiresAt     DateTime?                        @map("lease_expires_at") @db.Timestamptz(3)
+  attemptedAt        DateTime?                        @map("attempted_at") @db.Timestamptz(3)
+  terminalCode       LzyumiViewerRefreshTerminalCode? @map("terminal_code")
+  requestedAt        DateTime                         @default(now()) @map("requested_at") @db.Timestamptz(3)
+  completedAt        DateTime?                        @map("completed_at") @db.Timestamptz(3)
+  updatedAt          DateTime                         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([targetProfileId, requestedAt], map: "lzyumi_viewer_refresh_jobs_target_requested_idx")
+  @@index([requesterProfileId, requestedAt], map: "lzyumi_viewer_refresh_jobs_requester_requested_idx")
+  @@index([status, requestedAt], map: "lzyumi_viewer_refresh_jobs_status_requested_idx")
+  @@index([status, leaseExpiresAt], map: "lzyumi_viewer_refresh_jobs_status_lease_idx")
+  @@map("lzyumi_viewer_refresh_jobs")
+}
+
+enum LzyumiViewerRefreshJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+enum LzyumiViewerRefreshTerminalCode {
+  SNAPSHOT_REPLACED
+  PROVIDER_UNAVAILABLE
+  IDENTITY_MISMATCH
+  TARGET_CHANGED
+  TARGET_INELIGIBLE
+  SNAPSHOT_SUPERSEDED
+  LEASE_EXPIRED
+  INTERNAL_ERROR
 }
 
 model KookVerification {
