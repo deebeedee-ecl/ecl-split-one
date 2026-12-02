@@ -217,7 +217,7 @@ These are current code risks, not desired architecture:
 
 - The ranked-inhouse confirmation path protects its durable result with a transaction, deduplication, and an advisory lock. Other legacy result/stat/LP endpoints may still perform separate writes and retain partial-write or retry risk; continue tracking the broader atomicity work in GitHub issue #3.
 - The repository has a validated and production-activated Prisma `0_init` baseline for the existing `public` schema. The metadata table is not exposed to Supabase browser roles. Every later schema change still requires a separate reviewed migration, rollback boundary, and production authorization.
-- The repository has no committed CI workflow; track the cross-runtime checks in issue #5.
+- The committed Web CI remains credential-free and therefore cannot perform a live production-schema comparison. The read-only drift gate is an explicit trusted-operator release check; production credentials and schema artifacts do not enter CI.
 - Admin auth currently contains fallback credentials and compares a raw shared value in the cookie. Several write/read exposure concerns are grouped in security issue #13.
 - `report-engine/` currently has no lockfile, reducing reproducibility and supply-chain reviewability.
 - The repo includes overlapping generations of tournament, match reporting, and desktop workflows. Do not consolidate them without data and rollout analysis.

@@ -320,6 +320,8 @@ The reviewed initial rollout policy is a two-minute permit TTL, five-minute targ
 
 For any profile-refresh writer change, run the focused cross-writer concurrency regression in addition to the permit tests. It must prove that two writers starting from the same snapshot version commit at most once; an identity change with a still-null timestamp rejects the older writer; admin refresh routes authorize before parsing/provider/database work; every snapshot writer uses the shared identity/freshness guard; and queue claim/finalization is bound to one exact lease attempt. Do not production-smoke this boundary by racing real provider writes. Use synthetic local/preview evidence, then limit production verification to authorization failures and ordinary read-only profile rendering unless a separately approved test identity and write plan exist.
 
+Browser failures after a permit is issued but before consumption must call the authenticated outcome boundary with only the permit token, target profile ID, one allowlisted terminal code, bounded duration, and identity-attempt count. The server rechecks owner binding and records the one-use terminal transition. Do not report raw error text or terminalize `CONSUME_NETWORK_ERROR`: a lost HTTP response cannot prove that the consume transaction did not commit.
+
 For the approved Split II semifinal release, use
 `scripts/release-split-ii-semifinals.ts`. Run `check --target=production` first,
 review the standings, planned `SF01`/`SF02` matchups, blockers, and fingerprint,
@@ -501,6 +503,21 @@ For an incident or integration change:
 6. Only then propose a mutation, retry, backfill, or deployment.
 
 For Hub performance diagnostics, run the documented command in `docs/performance/HUB_BASELINE.md`. Each benchmark sample uses a random `X-ECL-Performance-Request-ID`; match it to the structured `ecl.performance` server log. Do not add account, profile, Riot, KOOK, query-string, SQL-argument, or provider fields to performance logs. `Server-Timing` is available on private/uncached instrumented read-API responses, while post-routing page/database phases and publicly cacheable requests are available in the correlated server log.
+
+### Prisma schema-drift review gate
+
+Web CI is deliberately credential-free and does not contact production PostgreSQL. The live drift check runs only from a trusted operator process after explicit production read authorization. Run the credential-free plan first, then the read-only gate:
+
+```powershell
+npm run db:baseline:inspect -- --target=production-read-only
+
+npm run db:baseline:inspect -- `
+  --target=production-read-only `
+  --execute-read-only `
+  --fail-on-drift
+```
+
+Run this gate before requesting authorization for every production schema migration and after any known out-of-band public-schema change. Drift exits with code `2` only after writing the ignored `.tmp/prisma-baseline` manifest, summary, and SQL evidence. Stop the schema release, review those files locally, and classify every difference against `docs/database/PRISMA_MIGRATION_BASELINE.md`. The established manual SQL that Prisma cannot model still counts as a difference and therefore requires the same explicit review; the flag is a stop signal, not an automatic approval mechanism. Never execute generated diff SQL, copy connection details into CI, or commit the ignored artifacts. Record the review outcome in the focused migration PR or authorized operation before continuing.
 
 Useful read-only worker probe syntax is documented in the root README. Provider probes may still expose personal/provider data, so use a known approved test identity and do not commit their output.
 

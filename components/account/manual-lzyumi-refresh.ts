@@ -34,6 +34,16 @@ type RejectedPermit = {
   message?: string;
 };
 
+const REPORTABLE_BROWSER_FAILURES = new Set([
+  "IDENTITY_NOT_FOUND",
+  "IDENTITY_MISMATCH",
+  "INCOMPLETE_LOOKUP",
+  "THROTTLED",
+  "AUTH_FAILURE",
+  "INVALID_PERMIT_RESPONSE",
+  "PROVIDER_CORE_UNAVAILABLE",
+]);
+
 export type ManualLzyumiRefreshResult =
   | {
       status: "success";
@@ -169,6 +179,7 @@ export async function runManualLzyumiRefresh({
   expectedAreaId: number;
   fetcher?: ManualRefreshFetcher;
 }): Promise<ManualLzyumiRefreshResult> {
+  const startedAt = performance.now();
   const headers = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${accessToken}`,
@@ -199,6 +210,26 @@ export async function runManualLzyumiRefresh({
     };
   }
 
+  const reportBrowserFailure = async (code: string, identityAttempts: number) => {
+    if (!REPORTABLE_BROWSER_FAILURES.has(code)) return;
+    try {
+      await fetcher("/api/hub/lzyumi-refresh-permits/outcome", {
+        method: "POST",
+        headers,
+        signal: AbortSignal.timeout(5_000),
+        body: JSON.stringify({
+          permitToken: issueBody.permitToken,
+          targetProfileId,
+          code,
+          durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          identityAttempts,
+        }),
+      });
+    } catch {
+      // Outcome recording is best-effort and must never replace the user-facing failure.
+    }
+  };
+
   const identity = await resolveLzyumiBrowserIdentity({
     attempts: issueBody.requests.identityAttempts,
     expectedRiotId,
@@ -211,6 +242,7 @@ export async function runManualLzyumiRefresh({
     ),
   });
   if (identity.status !== "RESOLVED") {
+    await reportBrowserFailure(identity.status, identity.attempts.length);
     return {
       status: "failure",
       code: identity.status,
@@ -231,6 +263,7 @@ export async function runManualLzyumiRefresh({
     }
   });
   if (boundOpenIds.some((openId) => !openId || openId !== identity.openId)) {
+    await reportBrowserFailure("INVALID_PERMIT_RESPONSE", identity.attempts.length + 1);
     return {
       status: "failure",
       code: "INVALID_PERMIT_RESPONSE",
@@ -248,6 +281,7 @@ export async function runManualLzyumiRefresh({
       fetchLzyumiBrowserResponse(issueBody.requests.flex, "history", 15_000, fetcher),
     ]);
   } catch {
+    await reportBrowserFailure("PROVIDER_CORE_UNAVAILABLE", identity.attempts.length + 1);
     return {
       status: "failure",
       code: "PROVIDER_CORE_UNAVAILABLE",

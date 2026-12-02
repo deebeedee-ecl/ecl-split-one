@@ -36,6 +36,11 @@ const {
 } = require("./lzyumi-discovery.cjs");
 const { findFirstRecentGameSource } = require("./report-sources.cjs");
 const {
+  classifyLzyumiLookupFailure,
+  discoveryErrorTerminal,
+  recordLzyumiDiscoveryEvent,
+} = require("./operational-telemetry.cjs");
+const {
   createSerializedOperationQueue,
   shouldFallbackToLzyumiBrowser,
   summarizeLzyumiTokenStatus,
@@ -2291,8 +2296,7 @@ async function debugProbeNetwork() {
 }
 
 async function findMatchingGameBounded(job) {
-  lzyumiDiscoveryCooldown.assertAvailable();
-
+  const startedAt = Date.now();
   const players = job.session.players;
   const searchPlayers = [
     ...players.filter((player) => player.kookUserId === job.requestedByKookId),
@@ -2302,9 +2306,30 @@ async function findMatchingGameBounded(job) {
     historyLimit: LZYUMI_HISTORY_REQUEST_LIMIT,
     detailLimit: LZYUMI_DETAIL_REQUEST_LIMIT,
   });
+  const failureClasses = { transport: 0, provider: 0, unknown: 0 };
+
+  let terminalRecorded = false;
+  const recordTerminal = ({ terminal, retryable, result }) => {
+    terminalRecorded = true;
+    recordLzyumiDiscoveryEvent({
+      terminal,
+      retryable,
+      durationMs: Date.now() - startedAt,
+      attempt: job.attempts,
+      budget: result?.budget ?? budget.snapshot(),
+      candidatesConsidered: result?.candidatesConsidered,
+      sourcesChecked: result?.sourcesChecked,
+      historyFailures: result?.historyFailures,
+      detailFailures: result?.detailFailures,
+      transportFailures: failureClasses.transport,
+      providerFailures: failureClasses.provider,
+      unknownFailures: failureClasses.unknown,
+    });
+  };
 
   let result;
   try {
+    lzyumiDiscoveryCooldown.assertAvailable();
     result = await findBoundedLzyumiMatch({
       players: searchPlayers,
       filters: LZYUMI_FILTERS,
@@ -2335,6 +2360,7 @@ async function findMatchingGameBounded(job) {
       matchRoster: (detail) => matchVerifiedRoster(players, detail),
       requiredMatches: REQUIRED_MATCHES,
       onLookupError: ({ stage, error, playerIndex, filter }) => {
+        failureClasses[classifyLzyumiLookupFailure(error)] += 1;
         console.warn(`[lzyumi-discovery] ${stage} lookup failed ${JSON.stringify({
           playerIndex,
           filter,
@@ -2344,8 +2370,15 @@ async function findMatchingGameBounded(job) {
       },
     });
   } catch (error) {
+    failureClasses[classifyLzyumiLookupFailure(error)] += 1;
     if (lzyumiDiscoveryCooldown.record(error)) {
       console.warn("[lzyumi-discovery] provider pressure started a bounded discovery cooldown.");
+    }
+    if (!terminalRecorded) {
+      recordTerminal({
+        terminal: discoveryErrorTerminal(error),
+        retryable: true,
+      });
     }
     throw error;
   }
@@ -2363,11 +2396,16 @@ async function findMatchingGameBounded(job) {
   });
 
   const outcome = classifyLzyumiDiscoveryResult(result);
-  if (outcome.kind === "match") return outcome.match;
+  if (outcome.kind === "match") {
+    recordTerminal({ terminal: "match", retryable: false, result });
+    return outcome.match;
+  }
   if (outcome.kind === "provider-incomplete") {
+    recordTerminal({ terminal: "provider-incomplete", retryable: true, result });
     throw new RetryableReportDiscoveryError(formatIncompleteLzyumiDiscovery(outcome));
   }
   if (outcome.kind === "roster-miss") {
+    recordTerminal({ terminal: "roster-miss", retryable: false, result });
     throw new Error(
       `${formatRosterMiss(outcome.best.rosterMatch)} Best candidate: ${formatCandidateSummary(
         outcome.best,
@@ -2376,6 +2414,7 @@ async function findMatchingGameBounded(job) {
     );
   }
   if (outcome.kind === "out-of-window") {
+    recordTerminal({ terminal: "out-of-window", retryable: true, result });
     throw new RetryableReportDiscoveryError(
       `No matching inhouse found in the expected time window; ${gameTimeWindowIssue(
         outcome.closestOutOfWindow.game,
@@ -2384,6 +2423,7 @@ async function findMatchingGameBounded(job) {
     );
   }
 
+  recordTerminal({ terminal: "no-match", retryable: true, result });
   throw new RetryableReportDiscoveryError(
     `No matching inhouse was found within the bounded Lzyumi request budget ` +
     `(${result.budget.history.used}/${result.budget.history.limit} history, ` +
@@ -2647,11 +2687,12 @@ async function processNextJob() {
     if (result.reply) {
       await sendKookMessage(result.responseChannelId, result.reply);
     }
-    console.error(
-      status === "DISCOVERY_RETRY"
-        ? `Report discovery will retry: ${message}`
-        : `Report job failed: ${message}`,
-    );
+    console.error(JSON.stringify({
+      schemaVersion: 1,
+      event: "ecl.report.discovery-job",
+      terminal: status === "DISCOVERY_RETRY" ? "retry" : "failed",
+      attempt: Math.min(20, Math.max(0, Number(job.attempts) || 0)),
+    }));
   }
 }
 

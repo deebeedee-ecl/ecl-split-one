@@ -8,6 +8,7 @@ import {
   issueLzyumiRefreshPermit,
   LzyumiRefreshPermitConfigurationError,
   orderedLzyumiRefreshPermitLockKeys,
+  recordLzyumiRefreshPermitFailure,
   readLzyumiRefreshPermitPolicy,
 } from "../lib/lzyumi-refresh-permit-runtime";
 import type { LzyumiRefreshPermitPolicy } from "../lib/lzyumi-refresh-permit";
@@ -141,6 +142,7 @@ class TransactionFaithfulFakeDatabase {
             targetProfileId: permit.targetProfileId,
             status: permit.status,
             expiresAt: permit.expiresAt,
+            terminalCode: permit.terminalCode,
           }] : [];
         }
         if (text.includes('FROM public."AccountProfile"')) {
@@ -396,6 +398,63 @@ test("provider failure rejects the permit without replacing snapshot or freshnes
   assert.equal(database.target.lzyumiLastLookupAt, previousTimestamp);
 });
 
+test("browser failure terminalizes an issued permit once and is idempotent", async () => {
+  const database = new TransactionFaithfulFakeDatabase();
+  const issued = await issueLzyumiRefreshPermit({
+    requesterUserId: "synthetic-owner-user",
+    targetProfileId: targetId,
+    policy,
+    now,
+    database: database as never,
+  });
+  assert.equal(issued.status, "issued");
+  if (issued.status !== "issued") return;
+
+  const input = {
+    requesterUserId: "synthetic-owner-user",
+    targetProfileId: targetId,
+    permitToken: issued.permitToken,
+    code: "THROTTLED" as const,
+    now: new Date(now.getTime() + 30_000),
+    database: database as never,
+  };
+  assert.deepEqual(await recordLzyumiRefreshPermitFailure(input), {
+    status: "recorded",
+    changed: true,
+  });
+  assert.deepEqual(await recordLzyumiRefreshPermitFailure(input), {
+    status: "recorded",
+    changed: false,
+  });
+  assert.equal(database.permits[0].status, "REJECTED");
+  assert.equal(database.permits[0].terminalCode, "THROTTLED");
+});
+
+test("browser failure outcome remains owner-bound", async () => {
+  const database = new TransactionFaithfulFakeDatabase();
+  const permitToken = "synthetic-viewer-permit-token-with-sufficient-length";
+  database.permits.push({
+    id: "00000000-0000-4000-8000-000000000003",
+    tokenHash: hashLzyumiRefreshPermitToken(permitToken),
+    requesterProfileId: requesterId,
+    targetProfileId: targetId,
+    status: "ISSUED",
+    issuedAt: now,
+    expiresAt: new Date(now.getTime() + policy.permitTtlMs),
+    terminalCode: null,
+  });
+
+  assert.deepEqual(await recordLzyumiRefreshPermitFailure({
+    requesterUserId: "synthetic-requester-user",
+    targetProfileId: targetId,
+    permitToken,
+    code: "IDENTITY_MISMATCH",
+    now: new Date(now.getTime() + 30_000),
+    database: database as never,
+  }), { status: "rejected", code: "OWNER_ONLY" });
+  assert.equal(database.permits[0].status, "ISSUED");
+});
+
 test("a viewer cannot use correct target identity with forged history to replace another profile", async () => {
   const database = new TransactionFaithfulFakeDatabase();
   const previousProfile = { marker: "previous-profile" };
@@ -463,17 +522,20 @@ test("the additive migration keeps the ledger private and retention-safe", async
   assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE)\b/im);
 });
 
-test("permit routes reject unauthenticated issuance and consumption", async () => {
-  const [{ POST: issue }, { POST: consume }] = await Promise.all([
+test("permit routes reject unauthenticated issuance, consumption, and outcomes", async () => {
+  const [{ POST: issue }, { POST: consume }, { POST: outcome }] = await Promise.all([
     import("../app/api/hub/lzyumi-refresh-permits/route"),
     import("../app/api/hub/lzyumi-refresh-permits/consume/route"),
+    import("../app/api/hub/lzyumi-refresh-permits/outcome/route"),
   ]);
-  const [issueResponse, consumeResponse] = await Promise.all([
+  const [issueResponse, consumeResponse, outcomeResponse] = await Promise.all([
     issue(new Request("http://localhost/api/hub/lzyumi-refresh-permits", { method: "POST" })),
     consume(new Request("http://localhost/api/hub/lzyumi-refresh-permits/consume", { method: "POST" })),
+    outcome(new Request("http://localhost/api/hub/lzyumi-refresh-permits/outcome", { method: "POST" })),
   ]);
   assert.equal(issueResponse.status, 401);
   assert.equal(consumeResponse.status, 401);
+  assert.equal(outcomeResponse.status, 401);
 });
 
 test("the legacy background-save route remains owner-bound", async () => {
