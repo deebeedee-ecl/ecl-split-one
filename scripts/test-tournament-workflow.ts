@@ -56,10 +56,13 @@ export async function testMatchWorkflow(db:PrismaClient,connection:Connection,pr
   try{
     await db.accountProfile.update({where:{id:identityPlayer.profileId},data:{riotName:'Different Hub account',riotTag:'99999'}});
     const frozen=await tournamentView(db);assert.equal(frozen.teams.find(t=>t.id===home.id)!.members[0].riotId,identityPlayer.riotId);
+    await db.accountProfile.update({where:{id:identityPlayer.profileId},data:{privacySettings:{showRiotId:false}}});
+    const hidden=await tournamentView(db);assert.equal(hidden.teams.find(t=>t.id===home.id)!.members[0].riotId,undefined);
+    const adminFrozen=await tournamentView(db,{admin:true});assert.equal(adminFrozen.teams.find(t=>t.id===home.id)!.members[0].riotId,identityPlayer.riotId);
     const candidate=parseReport(firstInput);await normalizedReport(db,event.id,candidate);
     assert.equal(candidate.payload.players.find(p=>p.profileId===identityPlayer.profileId)!.riotId,identityPlayer.riotId);
-  }finally{await db.accountProfile.update({where:{id:identityPlayer.profileId},data:{riotName:originalProfile.riotName,riotTag:originalProfile.riotTag,updatedAt:originalProfile.updatedAt}});}
-  console.log('PASS: tournament roster and report identities stay separate from later Hub account changes');
+  }finally{await db.accountProfile.update({where:{id:identityPlayer.profileId},data:{riotName:originalProfile.riotName,riotTag:originalProfile.riotTag,privacySettings:originalProfile.privacySettings??Prisma.JsonNull,updatedAt:originalProfile.updatedAt}});}
+  console.log('PASS: immutable tournament identities stay separate from Hub edits while public projection follows privacy');
   await assert.rejects(()=>submitTournamentReport(db,homeActor,firstInput),/admin/);
   const first=await submitTournamentReport(db,{admin:true},firstInput);assert.equal(first.status,'PENDING');
   const savedPayload=(await db.tournamentReport.findUniqueOrThrow({where:{id:first.id}})).payload as unknown as {players:{items:number[];damage:number;gold:number}[]};
@@ -69,7 +72,7 @@ export async function testMatchWorkflow(db:PrismaClient,connection:Connection,pr
   const published=await reviewTournamentReport(db,first.id,'approve','Checked actual lineup, screenshot, duration and stats');assert.equal(published.status,'APPROVED');
   const retry=await reviewTournamentReport(db,first.id,'approve','Idempotent retry');assert.ok('duplicate' in retry&&retry.duplicate);
   assert.equal(await db.tournamentFloaterAppearance.count(),1);
-  view=await tournamentView(db,{admin:true});assert.equal(view.standings.find(t=>t.id===home.id)?.wins,1);assert.equal(view.leaders.kda[0].kda,7.5);assert.equal(view.leaders.assists[0].assists,10);assert.equal(view.leaders.mvps[0].mvps,1);
+  view=await tournamentView(db,{admin:true});assert.equal(view.standings.find(t=>t.id===home.id)?.wins,1);assert.equal(view.leaders.kda.length,0);assert.equal(view.leaders.assists[0].assists,10);assert.equal(view.leaders.mvps[0].mvps,1);
   const repeated=view.fixtures.find(v=>v.id!==f.id&&v.homeTeamId===home.id)!;
   const repeat=await submitTournamentReport(db,{admin:true},reportFor(repeated,'100002',true));await assert.rejects(()=>reviewTournamentReport(db,repeat.id,'approve','Attempt repeat floater'),/already played/);
   assert.equal((await db.tournamentReport.findUniqueOrThrow({where:{id:repeat.id}})).status,'PENDING');
@@ -83,6 +86,10 @@ export async function testMatchWorkflow(db:PrismaClient,connection:Connection,pr
   const guestPublished=await reviewTournamentReport(db,guestReport.id,'approve','Verified last-minute guest substitute and Lzyumi provider identity',undefined,{notify:false});assert.equal(guestPublished.status,'APPROVED');assert.ok('notificationQueued' in guestPublished);assert.equal(guestPublished.notificationQueued,false);assert.equal(guestPublished.lpApplied,false);
   const guestPayload=(await db.tournamentReport.findUniqueOrThrow({where:{id:guestReport.id}})).payload as unknown as {players:{profileId:string;riotId:string;substitute:boolean;guestSubstitute?:boolean}[]};
   assert.ok(guestPayload.players.some(p=>p.riotId==='EmergencySub#85175'&&p.profileId.startsWith('guest:')&&p.substitute&&p.guestSubstitute));
+  const publicGuest=(await tournamentView(db)).reports.find(report=>report.id===guestReport.id)!.payload as unknown as {players:{profileId:string;riotId:string}[]};
+  assert.equal(publicGuest.players.find(player=>player.profileId.startsWith('guest:'))!.riotId,'');
+  const adminGuest=(await tournamentView(db,{admin:true})).reports.find(report=>report.id===guestReport.id)!.payload as unknown as {players:{profileId:string;riotId:string}[]};
+  assert.equal(adminGuest.players.find(player=>player.profileId.startsWith('guest:'))!.riotId,'EmergencySub#85175');
   const duplicateGuest=reportFor(view.fixtures.find(v=>![f.id,repeated.id,opposite.id,guestFixture.id].includes(v.id))!,'100005');Object.assign(duplicateGuest,{leagueGameId:null,providerId:'opaque-provider-guest-1'});
   await assert.rejects(()=>submitTournamentReport(db,{admin:true},duplicateGuest),/Lzyumi game already has/);
   const fix=await submitTournamentReport(db,{admin:true},{...reportFor(f,'100001',false),replacesId:first.id});await reviewTournamentReport(db,fix.id,'approve','Corrected actual lineup');assert.equal((await db.tournamentReport.findUniqueOrThrow({where:{id:first.id}})).status,'REPLACED');assert.equal(await db.tournamentFloaterAppearance.count(),1);
@@ -113,7 +120,7 @@ export async function testMatchWorkflow(db:PrismaClient,connection:Connection,pr
   await assert.rejects(()=>importTournamentLcu(db,owner,queueFixture.id,1,raw),/Admin/);
   const imported=await importTournamentLcu(db,{admin:true},queueFixture.id,1,{...raw,gameId:100087});assert.equal(imported.status,'PENDING');
   assert.equal((await db.tournamentReport.findUniqueOrThrow({where:{id:imported.id}})).source,'JSON');
-  const privateView=await tournamentView(db);assert.ok(!JSON.stringify(privateView).includes('puuid-'));assert.ok(!JSON.stringify(privateView).includes('Checked actual lineup'));
+  const privateView=await tournamentView(db);assert.ok(!JSON.stringify(privateView).includes('puuid-'));assert.ok(!JSON.stringify(privateView).includes('Checked actual lineup'));assert.ok(!JSON.stringify(privateView).includes('EmergencySub#85175'));
   assert.deepEqual(await fingerprint(),before);
   console.log('PASS: own-account collection, exact Game ID, parsed ten-player sides, private raw data and pending-only uploads');
   process.env.KOOK_BOT_TOKEN='fixture-token-not-real';let sent=0;

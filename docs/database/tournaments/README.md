@@ -35,8 +35,12 @@ when implementing later phases; do not create another scoring engine.
   prohibit edits to saved registration snapshots.
 - Browser roles have no direct table privileges; RLS is enabled. The existing
   backend role's CREATE/RLS bypass and profile ID type have been verified read-only.
-- Public responses contain roster registration IDs, display names and roles only.
-  League identity keys, profile IDs, emails and consent records are not public.
+- Public registration responses contain roster registration IDs, display names,
+  roles, and only those immutable snapshot Riot IDs currently allowed by the
+  linked profile's `showRiotId` choice. Matching duplicate-account opt-outs fail
+  closed. Public match views also use stable profile IDs to join roster and
+  report statistics; they do not expose emails, consent records, provider
+  evidence, or guest full Riot IDs. Admin review retains the stored snapshots.
 - Terms are frozen in lib/tournaments/ecl-terms-2026-10-16.ts. Published registration
   rules and identifiers are in split-ii-config.ts. Keep accepted versions immutable
   after launch; new wording requires a new version, not an edit to old evidence.

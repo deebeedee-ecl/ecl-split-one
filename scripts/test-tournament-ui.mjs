@@ -154,12 +154,12 @@ try {
   assert.equal(riotIdFor('Bernardt'),'ChangedName#9012');
   state.players.push({id:'duplicate-yasser',name:'yasser',role:'Support',riotId:'DifferentAccount#9999'});
   await act(async()=>window.dispatchEvent(new Event('focus')));
-  await until(()=>riotIdFor('Yasser')==='Riot ID unavailable');
+  await until(()=>riotIdFor('Yasser')==='Riot ID hidden');
   state.players = [];
   state.count = 0;
   await act(async()=>window.dispatchEvent(new Event('focus')));
-  await until(()=>riotIdFor('fayimo')==='Riot ID unavailable');
-  console.log('PASS: grey Riot ID labels use current API identities, case-normalized exact names, distinct players and safe ambiguity/missing-data handling');
+  await until(()=>riotIdFor('fayimo')==='Riot ID hidden');
+  console.log('PASS: grey Riot ID labels use privacy-projected API identities, case-normalized exact names, distinct players and fail-closed ambiguity/missing-data handling');
   console.log('PASS: five final team cards, correct captains, 25 unique players, original pot labels, hosted logos and separate subs section');
   await act(async()=>button('Tournament format').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));
   await until(()=>document.getElementById('format-heading'));
@@ -413,7 +413,7 @@ try {
   assert.equal(seriesDialog.querySelectorAll('.scoreboard').length,8);
   await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,finalButton);
   console.log('PASS: Results groups round robin, semifinals and final; playoff cards show aggregate scores and chronological multi-game scoreboards');
-  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Top 3 SVPs'));assert.ok(container.textContent.includes('Test MVP'));
+  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Most valuable player'));assert.ok(container.textContent.includes('Standout losing player'));assert.ok(container.textContent.includes('Test MVP'));
   assert.deepEqual([...container.querySelectorAll('[aria-label="Split II tournament at a glance"] dd')].map(item=>item.textContent),['9','401','44.6','31:42','63']);
   assert.ok(container.textContent.includes('1,111 DPM'));assert.ok(container.textContent.includes('78.4%'));assert.ok(container.textContent.includes('6 champions'));assert.ok(container.textContent.includes('Opponent'));
   const championPoolCard=container.querySelector('[data-stat-board="champion-pool"]');
@@ -423,7 +423,7 @@ try {
   assert.ok(container.querySelector('#mvp-leaders').closest('section').querySelector('ol li').textContent.includes('Test MVPOpponent'));
   assert.deepEqual([...container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
   assert.ok(container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')[1].textContent.includes('Second SVP ASecond SVP B'));
-  console.log('PASS: shared fixture data renders China time, approved results and match details, standings and Top 3 leaders');
+  console.log('PASS: shared fixture data renders China time, approved results and match details, standings and ranked leaders');
   const completed=structuredClone(matchState);
   matchState=null;await act(async()=>window.dispatchEvent(new Event('focus')));await until(()=>container.textContent.includes('Reconnecting automatically'));
   await mount({preserveCache:true});await activate('Fixtures');assert.ok(container.querySelector('.fixtureTeam.fixtureWin').textContent.includes('BallBreakers'));

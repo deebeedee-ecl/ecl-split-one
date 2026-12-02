@@ -293,6 +293,8 @@ Settings loads an editable settings projection rather than the full account row.
 
 The current main dashboard and public navigation are centered on Split II. Event behavior is implemented by the Split II registration/dashboard components and event-specific admin routes.
 
+Split II keeps registration and result identities as immutable event snapshots, but the public roster and scoreboards treat full Riot ID as a privacy-controlled projection. Registered players show their snapshot Riot ID only while the linked profile allows `showRiotId`; matching duplicate-account opt-outs fail closed. Hidden identities render as `Riot ID hidden` without removing the player's display name, team membership, statistics, MVP/SVP, or substitute marker. Guest substitutes retain their full Riot ID only in admin/private evidence because the accepted event terms did not create a public-identity exception; their approved display label and result remain visible. Admin tournament operations continue to receive the full stored identity needed for review and correction.
+
 The Results tab separates Round robin, Semifinals, and Final. Round-robin games
 remain individual chronological result cards. Each completed playoff fixture is
 one series card with its aggregate score; opening it shows every approved game

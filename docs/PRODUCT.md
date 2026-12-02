@@ -77,6 +77,8 @@ ECL must reconcile several identities without treating mutable names as keys:
 
 ELO/LP and match history belong to the stable ECL player identity, not an email, Riot spelling, or KOOK username that can change.
 
+Tournament registration and approved-result identities are immutable event evidence; a later Hub rename never rewrites them. Immutability does not make the stored full Riot ID permanently public. Split II's accepted terms authorize ECL to store identity, results, and statistics but do not grant a separate perpetual-publication exception. Public registration, roster, and result projections therefore show a registered participant's snapshot Riot ID only while the linked profile currently allows `showRiotId`; a matching opt-out on a duplicate account wins. Admin/review flows retain the exact stored snapshot. An unregistered guest has no ECL privacy choice or explicit publication consent, so the guest's full Riot ID remains private evidence while the approved display label, substitute status, and competitive result remain public.
+
 ## Current navigation
 
 **Verified current from the 2026-11-07 code, supplied account screenshot, and an authenticated read-only Playwright walkthrough of the deployed Hub.**
