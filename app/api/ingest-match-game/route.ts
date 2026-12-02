@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateLpChange, chinaDayBounds } from "@/lib/elo";
+import { hasPrivateEvidenceIngressAccess } from "@/lib/private-evidence-access";
 import { getRankedSeason, isRankedInhouse, assertCurrentRankedWrite, loadRankedSeasonStates, ArchivedRankedMatchError } from "@/lib/ranked-season";
 
 type ParsedPlayer = {
@@ -144,6 +145,13 @@ function scoreSideAgainstRoster(
 }
 
 export async function POST(req: Request) {
+  if (!hasPrivateEvidenceIngressAccess(req)) {
+    return NextResponse.json(
+      { error: "Private evidence writer authorization required" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
   try {
     const body = await req.json();
 

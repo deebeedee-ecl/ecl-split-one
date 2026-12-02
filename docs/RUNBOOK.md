@@ -631,6 +631,23 @@ back both deployments to the last mutually compatible version; do not restore
 the anonymous provider endpoint as an ad-hoc fallback. No database recovery is
 needed because this flow has no durable writes.
 
+### Private evidence retention and cleanup gate
+
+The accepted inventory and policy are in [`decisions/0005-private-match-evidence-retention.md`](decisions/0005-private-match-evidence-retention.md). Cleanup is currently disabled. Do not null, rewrite, export, bulk-delete, or age-filter `TournamentReport.raw`/`evidence`/`reviewNote`, `InhouseReportJob.rawMatchData`/`lastError`, `InhouseSession.reportRawJson`, `MatchGame.ocrRawJson`, or `LzyumiRefreshQueue.lastError` merely because a target interval has elapsed.
+
+The target clocks are 180 days after terminal review/completion for full match evidence and screenshots, and 30 days for queue error text or closed ignored discovery artifacts. Pending/processing/confirmation rows and explicit legal, dispute, incident, or recovery holds do not age out. Normalized competition history and minimal stable dedupe/provenance keys remain durable.
+
+Before proposing a cleanup apply:
+
+1. Prove every reader has moved to the normalized replacement listed in ADR 0005; source search alone is not enough when JSON paths are queried through Prisma or SQL.
+2. Ship compatible schema and backfill/read changes first, with focused projection, dedupe, retry, correction, and recovery tests. Do not bundle evidence reduction into that release.
+3. Produce a read-only dry run that reports only policy/cutoff, field classes, counts/bytes, holds, and blockers. Keep row values and identities out of output and artifacts.
+4. Record a fresh backup, owner, retention, restore target, and tested recovery plan. A backup or restore is its own authorized operation.
+5. Require a new explicit production authorization for an exact operation ID and fingerprint. Apply bounded batches with exact terminal/cutoff/hold predicates and compare-and-swap or row locks.
+6. Persist a sanitized cleanup audit, rerun to prove zero additional changes, and verify public/admin/worker flows before considering destructive schema cleanup in a later release.
+
+If any normalized replacement, hold state, backup, fingerprint, or rollback proof is missing, stop. The correct result is a blocked cleanup, not a broader delete.
+
 ## High-risk operations
 
 The following require explicit approval naming the target environment and operation:
