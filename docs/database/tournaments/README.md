@@ -44,6 +44,10 @@ when implementing later phases; do not create another scoring engine.
 - Terms are frozen in lib/tournaments/ecl-terms-2026-10-16.ts. Published registration
   rules and identifiers are in split-ii-config.ts. Keep accepted versions immutable
   after launch; new wording requires a new version, not an edit to old evidence.
+- Private report JSON, screenshots, and review notes follow ADR 0005. Its 180-day
+  terminal-evidence target is not active cleanup authorization: tournament
+  dedupe, recovery, and screenshot-only correction still require normalized
+  replacements, hold support, backup, dry run, audit, and rollback first.
 - Profile/event deletion is restricted while registrations exist. An account
   erasure request needs an explicit retention/anonymization workflow.
 
