@@ -8,6 +8,20 @@ const metadataLockMigrationPath =
   "prisma/migrations/20261117095944_lock_prisma_migration_metadata/migration.sql";
 const productionBaselineChecksum =
   "49587901e862df8530d1f52e0cfe1f21ccfc48b364245664508bef08031082a4";
+const stableLfMigrations = [
+  {
+    path: "prisma/migrations/20261117143000_add_lzyumi_refresh_permits/migration.sql",
+    checksum: "0b256a6e633f99972194182833716867fd783014abf23694bda2a335972cf5ad",
+  },
+  {
+    path: "prisma/migrations/20261126180000_add_china_stats_ladder_v2/migration.sql",
+    checksum: "385e3ed4d7c26c6ec13f616c07a35159e01e1f156db6e61dcc5609b6e9ede11e",
+  },
+  {
+    path: "prisma/migrations/20261203023000_add_lzyumi_viewer_refresh_jobs/migration.sql",
+    checksum: "0853cffdf67b6e2da7cb9d847e990e308a8182ef8b1d638f40a7efdc6a8b0350",
+  },
+] as const;
 
 async function read(path: string) {
   return readFile(path, "utf8");
@@ -36,6 +50,24 @@ test("recorded production baseline checksum remains immutable", async () => {
   const checksum = createHash("sha256").update(migration).digest("hex");
 
   assert.equal(checksum, productionBaselineChecksum);
+});
+
+test("reviewed profile migrations retain their LF checksums", async () => {
+  const attributes = await read(".gitattributes");
+
+  for (const migration of stableLfMigrations) {
+    assert.match(
+      attributes,
+      new RegExp(`^${migration.path.replaceAll("/", "\\/")} text eol=lf$`, "m"),
+    );
+    const contents = await readFile(migration.path);
+    assert.equal(contents.includes(13), false, `${migration.path} contains CR bytes`);
+    assert.equal(
+      createHash("sha256").update(contents).digest("hex"),
+      migration.checksum,
+      migration.path,
+    );
+  }
 });
 
 test("metadata lock migration only revokes Supabase browser roles", async () => {
