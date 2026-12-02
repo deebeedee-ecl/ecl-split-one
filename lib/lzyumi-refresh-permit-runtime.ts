@@ -193,6 +193,7 @@ function infoUrl({
   url.searchParams.set("seleMe", "1");
   url.searchParams.set("filter", String(filter));
   url.searchParams.set("openId", openId);
+  url.searchParams.set("modelId", "1");
   url.searchParams.set("lzyumiSign", lzyumiSign);
   url.searchParams.set("signStr", signStr);
   return url.toString();

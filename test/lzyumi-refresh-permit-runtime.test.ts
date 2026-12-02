@@ -281,13 +281,25 @@ test("simultaneous issuance for one target creates one permit and one cooldown r
     identityQueries.map((query) => query.get("openId")),
     ["", "", "synthetic-open-id", "synthetic-open-id", "synthetic-open-id"],
   );
+  assert.deepEqual(
+    identityQueries.map((query) => query.get("modelId")),
+    ["1", "1", "1", "1", "1"],
+  );
   assert.equal(
     new URL(issued.requests.solo).searchParams.get("openId"),
     "synthetic-open-id",
   );
   assert.equal(
+    new URL(issued.requests.solo).searchParams.get("modelId"),
+    "1",
+  );
+  assert.equal(
     new URL(issued.requests.flex).searchParams.get("openId"),
     "synthetic-open-id",
+  );
+  assert.equal(
+    new URL(issued.requests.flex).searchParams.get("modelId"),
+    "1",
   );
 });
 
