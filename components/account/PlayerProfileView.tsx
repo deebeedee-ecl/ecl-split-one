@@ -48,6 +48,11 @@ import {
   runManualLzyumiRefresh,
   type ManualLzyumiRefreshResult,
 } from "./manual-lzyumi-refresh";
+import {
+  getViewerLzyumiRefreshState,
+  startViewerLzyumiRefresh,
+  type ViewerLzyumiRefreshResult,
+} from "./viewer-lzyumi-refresh";
 import { profileLoadErrorMessage } from "./profile-request";
 import type { PlayerProfileDto } from "@/lib/account-profile-dto";
 import { inhouseMatchHref } from "@/lib/inhouse-match-route";
@@ -558,10 +563,12 @@ async function performLzyumiProfileRefresh(
 export default function PlayerProfileView({
   initialProfile,
   manualRefreshPermitsEnabled = false,
+  viewerRefreshEnabled = false,
   showPersonalMatchPreview = true,
 }: {
   initialProfile?: AccountProfile;
   manualRefreshPermitsEnabled?: boolean;
+  viewerRefreshEnabled?: boolean;
   showPersonalMatchPreview?: boolean;
 } = {}) {
   const { status: hubStatus, accessToken, session: hubSession } = useHubBootstrap();
@@ -574,6 +581,8 @@ export default function PlayerProfileView({
   const [statRefreshError, setStatRefreshError] = useState("");
   const [statRefreshSucceeded, setStatRefreshSucceeded] = useState(false);
   const [manualRefreshResult, setManualRefreshResult] = useState<ManualLzyumiRefreshResult | null>(null);
+  const [viewerRefreshResult, setViewerRefreshResult] = useState<ViewerLzyumiRefreshResult | null>(null);
+  const [viewerRefreshStarting, setViewerRefreshStarting] = useState(false);
   const [inhouseData, setInhouseData] = useState<InhouseProfileData | null>(null);
   const [inhouseLoading, setInhouseLoading] = useState(true);
   const [codeRequesting, setCodeRequesting] = useState(false);
@@ -596,6 +605,11 @@ export default function PlayerProfileView({
     const hubUserId = hubSession?.user.id ?? null;
     const userChanged = activeHubUserId.current !== hubUserId;
     activeHubUserId.current = hubUserId;
+
+    if (userChanged) {
+      setViewerRefreshResult(null);
+      setViewerRefreshStarting(false);
+    }
 
     if (!initialProfile && userChanged) {
       setLoading(true);
@@ -742,6 +756,110 @@ export default function PlayerProfileView({
   }, []);
 
   const profile = loadedProfile ?? initialProfile;
+  const viewerTargetNeedsRefresh = Boolean(profile && shouldRefreshStats(profile));
+  const viewerRefreshJobId = viewerRefreshResult && (
+    viewerRefreshResult.status === "queued" || viewerRefreshResult.status === "refreshing"
+  )
+    ? viewerRefreshResult.jobId
+    : null;
+
+  useEffect(() => {
+    if (
+      !viewerRefreshEnabled ||
+      !initialProfile ||
+      !accessToken ||
+      hubStatus === "loading"
+    ) {
+      setViewerRefreshResult(null);
+      return;
+    }
+    if (!viewerTargetNeedsRefresh) {
+      setViewerRefreshResult((current) => current?.status === "success" ? current : null);
+      return;
+    }
+    if (viewerRefreshResult) return;
+
+    const controller = new AbortController();
+    void getViewerLzyumiRefreshState({
+      targetProfileId: initialProfile.id,
+      accessToken,
+      signal: controller.signal,
+    }).then((result) => {
+      if (!controller.signal.aborted) {
+        setViewerRefreshResult(result.status === "hidden" ? null : result);
+      }
+    }).catch(() => {
+      // An aborted eligibility check is expected during navigation or session changes.
+    });
+
+    return () => controller.abort();
+  }, [
+    accessToken,
+    hubStatus,
+    initialProfile,
+    viewerRefreshEnabled,
+    viewerRefreshJobId,
+    viewerRefreshResult,
+    viewerTargetNeedsRefresh,
+  ]);
+
+  useEffect(() => {
+    if (!initialProfile || !accessToken || !viewerRefreshJobId) return;
+
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    const poll = async () => {
+      const result = await getViewerLzyumiRefreshState({
+        targetProfileId: initialProfile.id,
+        accessToken,
+        jobId: viewerRefreshJobId,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (result.status === "queued" || result.status === "refreshing") {
+        setViewerRefreshResult(result);
+        timeout = setTimeout(poll, 2500);
+        return;
+      }
+      if (result.status === "success") {
+        setViewerRefreshResult(result);
+        setNow(Date.now());
+        router.refresh();
+        return;
+      }
+      if (result.status === "unavailable") {
+        const availability = await getViewerLzyumiRefreshState({
+          targetProfileId: initialProfile.id,
+          accessToken,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setViewerRefreshResult(
+          availability.status === "hidden" ? result : availability,
+        );
+        return;
+      }
+      setViewerRefreshResult(result.status === "hidden" ? null : result);
+    };
+
+    timeout = setTimeout(() => {
+      void poll().catch(() => {
+        if (!controller.signal.aborted) {
+          setViewerRefreshResult({
+            status: "failure",
+            code: "STATUS_NETWORK_ERROR",
+            retryAt: null,
+            message: "Refresh status is temporarily unavailable. The previous snapshot was kept.",
+          });
+        }
+      });
+    }, 1000);
+
+    return () => {
+      controller.abort();
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [accessToken, initialProfile, router, viewerRefreshJobId]);
 
   // Auto-report when opened via bot link (?autoreport=1) — redirect to confirm page
   useEffect(() => {
@@ -847,7 +965,19 @@ export default function PlayerProfileView({
     !manualCooldownActive
     ? null
     : manualRefreshResult;
-  const snapshotStatusMessage = visibleManualRefreshResult &&
+  const viewerCooldownActive = viewerRefreshResult?.status === "cooldown" && (
+    !viewerRefreshResult.retryAt || new Date(viewerRefreshResult.retryAt).getTime() > now
+  );
+  const viewerRefreshActive = viewerRefreshStarting ||
+    viewerRefreshResult?.status === "queued" ||
+    viewerRefreshResult?.status === "refreshing";
+  const snapshotStatusMessage = viewerRefreshResult && (
+    (viewerRefreshResult.status === "cooldown" && viewerCooldownActive) ||
+    viewerRefreshResult.status === "unavailable" ||
+    viewerRefreshResult.status === "failure"
+  )
+    ? viewerRefreshResult.message
+    : visibleManualRefreshResult &&
     visibleManualRefreshResult.status !== "success" &&
     visibleManualRefreshResult.status !== "up-to-date"
     ? visibleManualRefreshResult.message
@@ -928,6 +1058,20 @@ export default function PlayerProfileView({
       );
     } finally {
       setRefreshingStats(false);
+    }
+  }
+
+  async function refreshViewedLeagueData() {
+    if (!initialProfile || !accessToken) return;
+    setViewerRefreshStarting(true);
+    try {
+      const result = await startViewerLzyumiRefresh({
+        targetProfileId: initialProfile.id,
+        accessToken,
+      });
+      setViewerRefreshResult(result.status === "hidden" ? null : result);
+    } finally {
+      setViewerRefreshStarting(false);
     }
   }
 
@@ -1055,8 +1199,16 @@ export default function PlayerProfileView({
             <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#aeb5da]">
               Ranked stats
             </p>
-            {refreshingStats ? (
+            {viewerRefreshActive || refreshingStats ? (
               <p className="mt-1 text-sm font-black text-[#ffd84d] animate-pulse">Refreshing...</p>
+            ) : viewerCooldownActive ? (
+              <p className="mt-1 text-sm font-black text-[#ffd84d]">Refresh on cooldown</p>
+            ) : viewerRefreshResult?.status === "unavailable" ? (
+              <p className="mt-1 text-sm font-black text-[#ff6b6b]">Refresh unavailable</p>
+            ) : viewerRefreshResult?.status === "failure" ? (
+              <p className="mt-1 text-sm font-black text-[#ff6b6b]">Update failed</p>
+            ) : viewerRefreshResult?.status === "success" ? (
+              <p className="mt-1 text-sm font-black text-[#48f0df]">Stats updated</p>
             ) : visibleManualRefreshResult?.status === "cooldown" ? (
               <p className="mt-1 text-sm font-black text-[#ffd84d]">Refresh on cooldown</p>
             ) : visibleManualRefreshResult?.status === "unavailable" ? (
@@ -1085,6 +1237,16 @@ export default function PlayerProfileView({
                 })}.
               </p>
             )}
+            {viewerCooldownActive && viewerRefreshResult?.status === "cooldown" && viewerRefreshResult.retryAt && (
+              <p className="mt-2 text-[11px] font-bold text-[#ffd84d]">
+                Available after {new Date(viewerRefreshResult.retryAt).toLocaleString([], {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}.
+              </p>
+            )}
             {isOwnerProfileRoute && (
               <div className="mt-4 border-t border-white/[0.08] pt-4">
                 <button
@@ -1104,6 +1266,35 @@ export default function PlayerProfileView({
                       : manualRefreshNeeded
                         ? "Refresh stats"
                         : "Up to date"}
+                </button>
+              </div>
+            )}
+            {!isOwnerProfileRoute && viewerRefreshResult && (
+              <div className="mt-4 border-t border-white/[0.08] pt-4">
+                <button
+                  type="button"
+                  onClick={refreshViewedLeagueData}
+                  disabled={
+                    viewerRefreshActive ||
+                    viewerCooldownActive ||
+                    viewerRefreshResult.status === "unavailable" ||
+                    viewerRefreshResult.status === "success"
+                  }
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-4 py-2.5 text-xs font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={`h-4 w-4 ${viewerRefreshActive ? "animate-spin" : ""}`}
+                  />
+                  {viewerRefreshActive
+                    ? "Refreshing..."
+                    : viewerCooldownActive
+                      ? "Refresh on cooldown"
+                      : viewerRefreshResult.status === "success"
+                        ? "Updated"
+                        : viewerRefreshResult.status === "unavailable"
+                          ? "Refresh unavailable"
+                          : "Refresh stats"}
                 </button>
               </div>
             )}
