@@ -13,6 +13,12 @@ import {
   orderedLzyumiViewerRefreshLockKeys,
   readLzyumiViewerRefreshPolicy,
 } from "../lib/lzyumi-viewer-refresh-runtime";
+import {
+  claimNextLzyumiViewerRefreshJob,
+  finalizeLzyumiViewerRefreshJob,
+  readLzyumiViewerRefreshLeaseMs,
+  readLzyumiViewerRefreshWorkerPolicy,
+} from "../lib/lzyumi-viewer-refresh-worker-runtime";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -206,6 +212,20 @@ test("configuration and inconsistent persistence facts fail closed", () => {
   assert.throws(() => evaluateLzyumiViewerRefreshRequest(requestInput({
     targetWindow: { count: 1, oldestAt: null, latestAt: null },
   }), policy), /targetWindow/);
+  assert.throws(
+    () => readLzyumiViewerRefreshLeaseMs({}),
+    LzyumiViewerRefreshConfigurationError,
+  );
+  assert.deepEqual(readLzyumiViewerRefreshWorkerPolicy({
+    LZYUMI_VIEWER_REFRESH_LEASE_MS: String(5 * minute),
+    LZYUMI_VIEWER_REFRESH_MAX_CONCURRENT_JOBS: "1",
+  }), { leaseMs: 5 * minute, maxConcurrentJobs: 1 });
+  assert.throws(
+    () => readLzyumiViewerRefreshLeaseMs({
+      LZYUMI_VIEWER_REFRESH_LEASE_MS: String(10 * minute + 1),
+    }),
+    LzyumiViewerRefreshConfigurationError,
+  );
 });
 
 test("viewer refresh locks queue, requester, and target in deterministic order", () => {
@@ -384,6 +404,367 @@ test("simultaneous viewers converge on one active target job", async () => {
   assert.equal(first.jobId, second.jobId);
 });
 
+type WorkerJob = {
+  id: string;
+  targetProfileId: string;
+  status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "SKIPPED" | "CANCELLED";
+  attemptCount: number;
+  requestedAt: Date;
+  attemptedAt: Date | null;
+  leaseTokenHash: string | null;
+  leaseExpiresAt: Date | null;
+  terminalCode: string | null;
+  completedAt: Date | null;
+};
+
+class ViewerWorkerFakeDatabase {
+  readonly profile = {
+    id: targetId,
+    accountStatus: "ACTIVE",
+    verificationStatus: "VERIFIED",
+    riotName: "SyntheticTarget",
+    riotTag: "T100",
+    chinaServerId: 1 as number | null,
+    openId: "synthetic-open-id" as string | null,
+    lzyumiRawProfile: null as unknown,
+    lzyumiRecentStat: null as unknown,
+    lzyumiRankedGames: null as unknown,
+    lzyumiLastLookupAt: null as Date | null,
+    lzyumiVerifiedAt: null as Date | null,
+    currentRank: null as string | null,
+  };
+  readonly jobs: WorkerJob[] = [{
+    id: "00000000-0000-4000-8000-000000000010",
+    targetProfileId: targetId,
+    status: "PENDING",
+    attemptCount: 0,
+    requestedAt: now,
+    attemptedAt: null,
+    leaseTokenHash: null,
+    leaseExpiresAt: null,
+    terminalCode: null,
+    completedAt: null,
+  }];
+
+  accountProfile = {
+    findUnique: async ({ where }: { where: { id: string } }) =>
+      where.id === this.profile.id ? this.profile : null,
+    updateMany: async ({ where, data }: {
+      where: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }) => {
+      const sameDate = (left: unknown, right: Date | null) =>
+        (left instanceof Date ? left.getTime() : left) === right?.getTime() ||
+        (left === null && right === null);
+      const matches = where.id === this.profile.id &&
+        where.riotName === this.profile.riotName &&
+        where.riotTag === this.profile.riotTag &&
+        where.chinaServerId === this.profile.chinaServerId &&
+        where.openId === this.profile.openId &&
+        sameDate(where.lzyumiLastLookupAt, this.profile.lzyumiLastLookupAt);
+      if (!matches) return { count: 0 };
+      Object.assign(this.profile, data);
+      return { count: 1 };
+    },
+  };
+
+  $transaction = async <T>(operation: (transaction: unknown) => Promise<T>) =>
+    operation(this.transaction());
+
+  private transaction() {
+    return {
+      accountProfile: this.accountProfile,
+      $queryRaw: async (query: { strings?: readonly string[]; values?: unknown[] }) => {
+        const text = sqlText(query);
+        const values = query.values ?? [];
+        if (text.includes("FROM public.\"AccountProfile\"")) {
+          return values[0] === this.profile.id ? [{ id: this.profile.id }] : [];
+        }
+        if (text.includes("lease_token_hash")) {
+          const job = this.jobs.find((candidate) => candidate.id === values[0]);
+          return job ? [{
+            id: job.id,
+            target_profile_id: job.targetProfileId,
+            status: job.status,
+            lease_token_hash: job.leaseTokenHash,
+            lease_expires_at: job.leaseExpiresAt,
+            terminal_code: job.terminalCode,
+          }] : [];
+        }
+        if (text.includes("COUNT(*)::bigint") && text.includes("PROCESSING")) {
+          return [{
+            count: BigInt(this.jobs.filter((candidate) => candidate.status === "PROCESSING").length),
+          }];
+        }
+        if (text.includes("attempt_count = 0") && text.includes("SKIP LOCKED")) {
+          const job = this.jobs
+            .filter((candidate) => candidate.status === "PENDING" && candidate.attemptCount === 0)
+            .sort((left, right) => left.requestedAt.getTime() - right.requestedAt.getTime())[0];
+          return job ? [{ id: job.id, target_profile_id: job.targetProfileId }] : [];
+        }
+        throw new Error(`Unhandled worker fake query: ${text}`);
+      },
+      $executeRaw: async (query: SqlLike, ...tagValues: unknown[]) => {
+        const text = sqlText(query);
+        const values = Array.isArray(query)
+          ? tagValues
+          : (query as { values?: unknown[] }).values ?? [];
+        if (text.includes("pg_advisory_xact_lock")) return 1;
+        if (text.includes("lease_expires_at <=") && text.includes("LEASE_EXPIRED")) {
+          const cutoff = values[2] as Date;
+          let count = 0;
+          for (const job of this.jobs) {
+            if (
+              job.status === "PROCESSING" &&
+              job.leaseExpiresAt &&
+              job.leaseExpiresAt <= cutoff
+            ) {
+              job.status = "FAILED";
+              job.terminalCode = "LEASE_EXPIRED";
+              job.completedAt = values[0] as Date;
+              count += 1;
+            }
+          }
+          return count;
+        }
+        if (text.includes("attempt_count = 1") && text.includes("lease_token_hash")) {
+          const job = this.jobs.find((candidate) => candidate.id === values[4]);
+          if (!job || job.status !== "PENDING" || job.attemptCount !== 0) return 0;
+          job.status = "PROCESSING";
+          job.attemptCount = 1;
+          job.leaseTokenHash = String(values[0]);
+          job.leaseExpiresAt = values[1] as Date;
+          job.attemptedAt = values[2] as Date;
+          return 1;
+        }
+        if (text.includes("terminal_code =") && text.includes("completed_at")) {
+          const job = this.jobs.find((candidate) => candidate.id === values[4]);
+          if (!job || (job.status !== "PENDING" && job.status !== "PROCESSING")) return 0;
+          job.status = String(values[0]) as WorkerJob["status"];
+          job.terminalCode = String(values[1]);
+          job.completedAt = values[2] as Date;
+          return 1;
+        }
+        throw new Error(`Unhandled worker fake execute: ${text}`);
+      },
+    };
+  }
+}
+
+function viewerWorkerSnapshot() {
+  return {
+    profileResponse: {
+      code: 1,
+      battleInfo: {
+        nameInfoNew: "SyntheticTarget#T100",
+        openId: "synthetic-open-id",
+        areaId: 1,
+        mapOneInfoList: [{
+          type: "RANKED_SOLO_5x5",
+          tier: "EMERALD II",
+          winPoint: 76,
+          wins: 10,
+          losses: 5,
+        }],
+      },
+      data: [{ gameId: "profile-game", championId: 1, isWin: 1 }],
+    },
+    soloResponse: { code: 1, data: [{ gameId: "solo-game", championId: 1, isWin: 1 }] },
+    flexResponse: { code: 1, data: [{ gameId: "flex-game", championId: 2, isWin: 0 }] },
+    recentStat: { status: "unavailable", reason: "network-rejected" },
+  };
+}
+
+test("worker claim is single-attempt and success atomically replaces the snapshot", async () => {
+  const database = new ViewerWorkerFakeDatabase();
+  const claim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 5 * minute,
+    maxConcurrentJobs: 1,
+    database: database as never,
+  });
+  assert.ok(claim);
+  assert.equal(database.jobs[0].status, "PROCESSING");
+  assert.equal(database.jobs[0].attemptCount, 1);
+  database.jobs.push({
+    ...database.jobs[0],
+    id: "00000000-0000-4000-8000-000000000011",
+    status: "PENDING",
+    attemptCount: 0,
+    attemptedAt: null,
+    leaseTokenHash: null,
+    leaseExpiresAt: null,
+    terminalCode: null,
+    completedAt: null,
+  });
+  assert.equal(await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 5 * minute,
+    maxConcurrentJobs: 1,
+    database: database as never,
+  }), null);
+  assert.equal(database.jobs[1].status, "PENDING");
+
+  const result = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + minute),
+    database: database as never,
+    input: {
+      jobId: claim.id,
+      leaseToken: claim.leaseToken,
+      outcome: {
+        status: "SUCCEEDED",
+        expectedTarget: claim.target,
+        snapshot: viewerWorkerSnapshot(),
+      },
+    },
+  });
+  assert.deepEqual(result, {
+    status: "COMPLETED",
+    terminalCode: "SNAPSHOT_REPLACED",
+    targetProfileId: targetId,
+    replayed: false,
+  });
+  assert.equal(database.jobs[0].status, "COMPLETED");
+  assert.equal(database.profile.lzyumiLastLookupAt?.toISOString(), "2026-12-03T00:01:00.000Z");
+  assert.equal(database.profile.currentRank, "EMERALD II");
+
+  const replay = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + 2 * minute),
+    database: database as never,
+    input: {
+      jobId: claim.id,
+      leaseToken: claim.leaseToken,
+      outcome: { status: "FAILED", terminalCode: "INTERNAL_ERROR" },
+    },
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.terminalCode, "SNAPSHOT_REPLACED");
+});
+
+test("wrong and expired leases cannot replace a snapshot", async () => {
+  const wrongTokenDatabase = new ViewerWorkerFakeDatabase();
+  const wrongTokenClaim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 30_000,
+    maxConcurrentJobs: 1,
+    database: wrongTokenDatabase as never,
+  });
+  assert.ok(wrongTokenClaim);
+  await assert.rejects(
+    finalizeLzyumiViewerRefreshJob({
+      now,
+      database: wrongTokenDatabase as never,
+      input: {
+        jobId: wrongTokenClaim.id,
+        leaseToken: "b".repeat(64),
+        outcome: { status: "FAILED", terminalCode: "INTERNAL_ERROR" },
+      },
+    }),
+    /lease is invalid/,
+  );
+  assert.equal(wrongTokenDatabase.jobs[0].status, "PROCESSING");
+
+  const expiredDatabase = new ViewerWorkerFakeDatabase();
+  const expiredClaim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 30_000,
+    maxConcurrentJobs: 1,
+    database: expiredDatabase as never,
+  });
+  assert.ok(expiredClaim);
+  const expired = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + 30_001),
+    database: expiredDatabase as never,
+    input: {
+      jobId: expiredClaim.id,
+      leaseToken: expiredClaim.leaseToken,
+      outcome: {
+        status: "SUCCEEDED",
+        expectedTarget: expiredClaim.target,
+        snapshot: viewerWorkerSnapshot(),
+      },
+    },
+  });
+  assert.equal(expired.terminalCode, "LEASE_EXPIRED");
+  assert.equal(expiredDatabase.profile.lzyumiLastLookupAt, null);
+});
+
+test("identity edits and newer owner snapshots win races without mixed writes", async () => {
+  const identityDatabase = new ViewerWorkerFakeDatabase();
+  const identityClaim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 5 * minute,
+    maxConcurrentJobs: 1,
+    database: identityDatabase as never,
+  });
+  assert.ok(identityClaim);
+  identityDatabase.profile.riotName = "ChangedIdentity";
+  const changed = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + minute),
+    database: identityDatabase as never,
+    input: {
+      jobId: identityClaim.id,
+      leaseToken: identityClaim.leaseToken,
+      outcome: {
+        status: "SUCCEEDED",
+        expectedTarget: identityClaim.target,
+        snapshot: viewerWorkerSnapshot(),
+      },
+    },
+  });
+  assert.equal(changed.terminalCode, "TARGET_CHANGED");
+  assert.equal(identityDatabase.profile.lzyumiRawProfile, null);
+
+  const ownerDatabase = new ViewerWorkerFakeDatabase();
+  const ownerClaim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 5 * minute,
+    maxConcurrentJobs: 1,
+    database: ownerDatabase as never,
+  });
+  assert.ok(ownerClaim);
+  ownerDatabase.profile.lzyumiLastLookupAt = new Date(now.getTime() + 1);
+  const superseded = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + minute),
+    database: ownerDatabase as never,
+    input: {
+      jobId: ownerClaim.id,
+      leaseToken: ownerClaim.leaseToken,
+      outcome: {
+        status: "SUCCEEDED",
+        expectedTarget: ownerClaim.target,
+        snapshot: viewerWorkerSnapshot(),
+      },
+    },
+  });
+  assert.equal(superseded.terminalCode, "SNAPSHOT_SUPERSEDED");
+  assert.equal(ownerDatabase.profile.lzyumiRawProfile, null);
+});
+
+test("provider failure is terminal and preserves the previous snapshot", async () => {
+  const database = new ViewerWorkerFakeDatabase();
+  database.profile.lzyumiRawProfile = { previous: true };
+  const claim = await claimNextLzyumiViewerRefreshJob({
+    now,
+    leaseMs: 5 * minute,
+    maxConcurrentJobs: 1,
+    database: database as never,
+  });
+  assert.ok(claim);
+  const failed = await finalizeLzyumiViewerRefreshJob({
+    now: new Date(now.getTime() + minute),
+    database: database as never,
+    input: {
+      jobId: claim.id,
+      leaseToken: claim.leaseToken,
+      outcome: { status: "FAILED", terminalCode: "PROVIDER_UNAVAILABLE" },
+    },
+  });
+  assert.equal(failed.terminalCode, "PROVIDER_UNAVAILABLE");
+  assert.deepEqual(database.profile.lzyumiRawProfile, { previous: true });
+  assert.equal(database.profile.lzyumiLastLookupAt, null);
+});
+
 test("the additive migration is private, bounded, and contains no provider identity", async () => {
   const migration = await readFile(
     "prisma/migrations/20261203023000_add_lzyumi_viewer_refresh_jobs/migration.sql",
@@ -414,4 +795,19 @@ test("viewer refresh route rejects unauthenticated requests and accepts only tar
   assert.match(source, /fields\.length !== 1/);
   assert.match(source, /Only targetProfileId is accepted/);
   assert.doesNotMatch(source, /profileResponse|soloResponse|flexResponse|recentStat/);
+});
+
+test("viewer refresh worker route authenticates before claim or finalization work", async () => {
+  const { GET, POST } = await import("../app/api/jobs/lzyumi-viewer-refresh/route");
+  const [claim, finalize] = await Promise.all([
+    GET(new Request("http://localhost/api/jobs/lzyumi-viewer-refresh")),
+    POST(new Request("http://localhost/api/jobs/lzyumi-viewer-refresh", {
+      method: "POST",
+      body: "{}",
+    })),
+  ]);
+  assert.equal(claim.status, 401);
+  assert.equal(finalize.status, 401);
+  assert.equal(claim.headers.get("cache-control"), "private, no-store");
+  assert.equal(finalize.headers.get("cache-control"), "private, no-store");
 });
