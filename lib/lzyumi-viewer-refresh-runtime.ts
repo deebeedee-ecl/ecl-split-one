@@ -96,6 +96,11 @@ type WindowRow = {
   latest: Date | null;
 };
 
+type ViewerRefreshReadDatabase = Pick<
+  Prisma.TransactionClient,
+  "accountProfile" | "$queryRaw"
+>;
+
 function windowFacts(row: WindowRow | undefined): LzyumiViewerRefreshWindowFacts {
   return {
     count: Number(row?.count ?? BigInt(0)),
@@ -137,6 +142,253 @@ export type EnqueueLzyumiViewerRefreshResult =
       retryAt: Date | null;
     };
 
+export type InspectLzyumiViewerRefreshResult =
+  | {
+      status: "ready";
+      targetProfileId: string;
+    }
+  | {
+      status: "active";
+      jobId: string;
+      targetProfileId: string;
+      jobStatus: "PENDING" | "PROCESSING";
+    }
+  | {
+      status: "rejected";
+      code: string;
+      retryAt: Date | null;
+    };
+
+export type LzyumiViewerRefreshJobStatusResult =
+  | {
+      status: "found";
+      jobId: string;
+      targetProfileId: string;
+      jobStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "SKIPPED" | "CANCELLED";
+      terminalCode:
+        | "SNAPSHOT_REPLACED"
+        | "PROVIDER_UNAVAILABLE"
+        | "IDENTITY_MISMATCH"
+        | "TARGET_CHANGED"
+        | "TARGET_INELIGIBLE"
+        | "SNAPSHOT_SUPERSEDED"
+        | "LEASE_EXPIRED"
+        | "INTERNAL_ERROR"
+        | null;
+    }
+  | {
+      status: "rejected";
+      code: "REQUESTER_UNAVAILABLE" | "REQUESTER_INELIGIBLE" | "OWNER_PATH_REQUIRED" | "JOB_UNAVAILABLE";
+    };
+
+async function evaluateViewerRefreshRequestFromDatabase({
+  database,
+  requesterProfileId,
+  targetProfileId,
+  policy,
+  now,
+}: {
+  database: ViewerRefreshReadDatabase;
+  requesterProfileId: string;
+  targetProfileId: string;
+  policy: LzyumiViewerRefreshPolicy;
+  now: Date;
+}) {
+  const [currentRequester, target] = await Promise.all([
+    database.accountProfile.findUnique({
+      where: { id: requesterProfileId },
+      select: requesterSelect,
+    }),
+    database.accountProfile.findUnique({
+      where: { id: targetProfileId },
+      select: targetSelect,
+    }),
+  ]);
+
+  const targetWindowStart = new Date(now.getTime() - policy.targetWindowMs);
+  const requesterWindowStart = new Date(now.getTime() - policy.requesterWindowMs);
+  const [activeJobs, targetRows, requesterRows, pendingRows] = await Promise.all([
+    database.$queryRaw<Array<{ id: string; status: "PENDING" | "PROCESSING" }>>(Prisma.sql`
+      SELECT id, status
+      FROM public.lzyumi_viewer_refresh_jobs
+      WHERE target_profile_id = ${targetProfileId}
+        AND status IN ('PENDING', 'PROCESSING')
+      ORDER BY requested_at ASC
+      LIMIT 1
+    `),
+    database.$queryRaw<WindowRow[]>(Prisma.sql`
+      SELECT
+        COUNT(*)::bigint AS count,
+        MIN(COALESCE(attempted_at, requested_at)) AS oldest,
+        MAX(COALESCE(attempted_at, requested_at)) AS latest
+      FROM public.lzyumi_viewer_refresh_jobs
+      WHERE target_profile_id = ${targetProfileId}
+        AND COALESCE(attempted_at, requested_at) >= ${targetWindowStart}
+    `),
+    database.$queryRaw<WindowRow[]>(Prisma.sql`
+      SELECT
+        COUNT(*)::bigint AS count,
+        MIN(COALESCE(attempted_at, requested_at)) AS oldest,
+        MAX(COALESCE(attempted_at, requested_at)) AS latest
+      FROM public.lzyumi_viewer_refresh_jobs
+      WHERE requester_profile_id = ${requesterProfileId}
+        AND COALESCE(attempted_at, requested_at) >= ${requesterWindowStart}
+    `),
+    database.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+      SELECT COUNT(*)::bigint AS count
+      FROM public.lzyumi_viewer_refresh_jobs
+      WHERE status IN ('PENDING', 'PROCESSING')
+    `),
+  ]);
+
+  const selectedRequester = currentRequester ?? {
+    id: "",
+    accountStatus: "",
+    verificationStatus: "",
+    kookId: null,
+  };
+  const selectedTarget = target ?? {
+    id: targetProfileId,
+    accountStatus: "",
+    verificationStatus: "",
+    riotName: "",
+    riotTag: "",
+    chinaServerId: null,
+    openId: null,
+    lzyumiRawProfile: null,
+    lzyumiRankedGames: null,
+    lzyumiLastLookupAt: null,
+  };
+
+  return evaluateLzyumiViewerRefreshRequest({
+    now,
+    requester: {
+      profileId: selectedRequester.id || null,
+      active: selectedRequester.accountStatus === "ACTIVE",
+      verified: selectedRequester.verificationStatus === "VERIFIED",
+      hasKookId: Boolean(selectedRequester.kookId?.trim()),
+    },
+    target: {
+      profileId: selectedTarget.id,
+      active: selectedTarget.accountStatus === "ACTIVE",
+      verified: selectedTarget.verificationStatus === "VERIFIED",
+      riotName: selectedTarget.riotName,
+      riotTag: selectedTarget.riotTag,
+      chinaServerId: selectedTarget.chinaServerId,
+      openId: selectedTarget.openId,
+      snapshotIsStale: shouldRefreshLzyumiSnapshots(
+        selectedTarget.lzyumiRawProfile,
+        selectedTarget.lzyumiRankedGames,
+        selectedTarget.lzyumiLastLookupAt,
+        now.getTime(),
+      ),
+    },
+    activeJob: activeJobs[0] ?? null,
+    targetWindow: windowFacts(targetRows[0]),
+    requesterWindow: windowFacts(requesterRows[0]),
+    pendingJobCount: Number(pendingRows[0]?.count ?? BigInt(0)),
+  }, policy);
+}
+
+export async function inspectLzyumiViewerRefresh({
+  requesterUserId,
+  targetProfileId,
+  policy,
+  now = new Date(),
+  database = prisma,
+}: {
+  requesterUserId: string;
+  targetProfileId: string;
+  policy: LzyumiViewerRefreshPolicy;
+  now?: Date;
+  database?: typeof prisma;
+}): Promise<InspectLzyumiViewerRefreshResult> {
+  const requester = await database.accountProfile.findUnique({
+    where: { userId: requesterUserId },
+    select: requesterSelect,
+  });
+  if (!requester) {
+    return { status: "rejected", code: "REQUESTER_UNAVAILABLE", retryAt: null };
+  }
+
+  const decision = await database.$transaction((transaction) =>
+    evaluateViewerRefreshRequestFromDatabase({
+      database: transaction,
+      requesterProfileId: requester.id,
+      targetProfileId,
+      policy,
+      now,
+    }), {
+    isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    maxWait: 10_000,
+    timeout: 15_000,
+  });
+
+  if (decision.status === "allowed") {
+    return { status: "ready", targetProfileId };
+  }
+  if (decision.status === "deduplicated") {
+    return {
+      status: "active",
+      jobId: decision.jobId,
+      targetProfileId,
+      jobStatus: decision.jobStatus,
+    };
+  }
+  return decision;
+}
+
+export async function readLzyumiViewerRefreshJobStatus({
+  requesterUserId,
+  targetProfileId,
+  jobId,
+  database = prisma,
+}: {
+  requesterUserId: string;
+  targetProfileId: string;
+  jobId: string;
+  database?: typeof prisma;
+}): Promise<LzyumiViewerRefreshJobStatusResult> {
+  const [requester, job] = await Promise.all([
+    database.accountProfile.findUnique({
+      where: { userId: requesterUserId },
+      select: requesterSelect,
+    }),
+    database.lzyumiViewerRefreshJob.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true,
+        targetProfileId: true,
+        status: true,
+        terminalCode: true,
+      },
+    }),
+  ]);
+
+  if (!requester) return { status: "rejected", code: "REQUESTER_UNAVAILABLE" };
+  if (
+    requester.accountStatus !== "ACTIVE" ||
+    requester.verificationStatus !== "VERIFIED" ||
+    !requester.kookId?.trim()
+  ) {
+    return { status: "rejected", code: "REQUESTER_INELIGIBLE" };
+  }
+  if (requester.id === targetProfileId) {
+    return { status: "rejected", code: "OWNER_PATH_REQUIRED" };
+  }
+  if (!job || job.targetProfileId !== targetProfileId) {
+    return { status: "rejected", code: "JOB_UNAVAILABLE" };
+  }
+
+  return {
+    status: "found",
+    jobId: job.id,
+    targetProfileId: job.targetProfileId,
+    jobStatus: job.status,
+    terminalCode: job.terminalCode,
+  };
+}
+
 export async function enqueueLzyumiViewerRefresh({
   requesterUserId,
   targetProfileId,
@@ -163,100 +415,13 @@ export async function enqueueLzyumiViewerRefresh({
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
     }
 
-    const [currentRequester, target] = await Promise.all([
-      transaction.accountProfile.findUnique({
-        where: { id: requester.id },
-        select: requesterSelect,
-      }),
-      transaction.accountProfile.findUnique({
-        where: { id: targetProfileId },
-        select: targetSelect,
-      }),
-    ]);
-
-    const targetWindowStart = new Date(now.getTime() - policy.targetWindowMs);
-    const requesterWindowStart = new Date(now.getTime() - policy.requesterWindowMs);
-    const [activeJobs, targetRows, requesterRows, pendingRows] = await Promise.all([
-      transaction.$queryRaw<Array<{ id: string; status: "PENDING" | "PROCESSING" }>>(Prisma.sql`
-        SELECT id, status
-        FROM public.lzyumi_viewer_refresh_jobs
-        WHERE target_profile_id = ${targetProfileId}
-          AND status IN ('PENDING', 'PROCESSING')
-        ORDER BY requested_at ASC
-        LIMIT 1
-      `),
-      transaction.$queryRaw<WindowRow[]>(Prisma.sql`
-        SELECT
-          COUNT(*)::bigint AS count,
-          MIN(COALESCE(attempted_at, requested_at)) AS oldest,
-          MAX(COALESCE(attempted_at, requested_at)) AS latest
-        FROM public.lzyumi_viewer_refresh_jobs
-        WHERE target_profile_id = ${targetProfileId}
-          AND COALESCE(attempted_at, requested_at) >= ${targetWindowStart}
-      `),
-      transaction.$queryRaw<WindowRow[]>(Prisma.sql`
-        SELECT
-          COUNT(*)::bigint AS count,
-          MIN(COALESCE(attempted_at, requested_at)) AS oldest,
-          MAX(COALESCE(attempted_at, requested_at)) AS latest
-        FROM public.lzyumi_viewer_refresh_jobs
-        WHERE requester_profile_id = ${requester.id}
-          AND COALESCE(attempted_at, requested_at) >= ${requesterWindowStart}
-      `),
-      transaction.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
-        SELECT COUNT(*)::bigint AS count
-        FROM public.lzyumi_viewer_refresh_jobs
-        WHERE status IN ('PENDING', 'PROCESSING')
-      `),
-    ]);
-
-    const selectedRequester = currentRequester ?? {
-      id: "",
-      accountStatus: "",
-      verificationStatus: "",
-      kookId: null,
-    };
-    const selectedTarget = target ?? {
-      id: targetProfileId,
-      accountStatus: "",
-      verificationStatus: "",
-      riotName: "",
-      riotTag: "",
-      chinaServerId: null,
-      openId: null,
-      lzyumiRawProfile: null,
-      lzyumiRankedGames: null,
-      lzyumiLastLookupAt: null,
-    };
-    const activeJob = activeJobs[0] ?? null;
-    const decision = evaluateLzyumiViewerRefreshRequest({
+    const decision = await evaluateViewerRefreshRequestFromDatabase({
+      database: transaction,
+      requesterProfileId: requester.id,
+      targetProfileId,
+      policy,
       now,
-      requester: {
-        profileId: selectedRequester.id || null,
-        active: selectedRequester.accountStatus === "ACTIVE",
-        verified: selectedRequester.verificationStatus === "VERIFIED",
-        hasKookId: Boolean(selectedRequester.kookId?.trim()),
-      },
-      target: {
-        profileId: selectedTarget.id,
-        active: selectedTarget.accountStatus === "ACTIVE",
-        verified: selectedTarget.verificationStatus === "VERIFIED",
-        riotName: selectedTarget.riotName,
-        riotTag: selectedTarget.riotTag,
-        chinaServerId: selectedTarget.chinaServerId,
-        openId: selectedTarget.openId,
-        snapshotIsStale: shouldRefreshLzyumiSnapshots(
-          selectedTarget.lzyumiRawProfile,
-          selectedTarget.lzyumiRankedGames,
-          selectedTarget.lzyumiLastLookupAt,
-          now.getTime(),
-        ),
-      },
-      activeJob,
-      targetWindow: windowFacts(targetRows[0]),
-      requesterWindow: windowFacts(requesterRows[0]),
-      pendingJobCount: Number(pendingRows[0]?.count ?? BigInt(0)),
-    }, policy);
+    });
 
     if (decision.status === "rejected") return decision;
     if (decision.status === "deduplicated") {

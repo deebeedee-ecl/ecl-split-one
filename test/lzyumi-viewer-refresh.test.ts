@@ -9,8 +9,10 @@ import {
 } from "../lib/lzyumi-viewer-refresh";
 import {
   enqueueLzyumiViewerRefresh,
+  inspectLzyumiViewerRefresh,
   LzyumiViewerRefreshConfigurationError,
   orderedLzyumiViewerRefreshLockKeys,
+  readLzyumiViewerRefreshJobStatus,
   readLzyumiViewerRefreshPolicy,
 } from "../lib/lzyumi-viewer-refresh-runtime";
 import {
@@ -404,6 +406,112 @@ test("simultaneous viewers converge on one active target job", async () => {
   assert.equal(first.jobId, second.jobId);
 });
 
+test("viewer eligibility inspection is read-only and rejoins active target work", async () => {
+  const database = new ViewerRefreshFakeDatabase();
+  const ready = await inspectLzyumiViewerRefresh({
+    requesterUserId: "viewer-one-user",
+    targetProfileId: targetId,
+    policy,
+    now,
+    database: database as never,
+  });
+  assert.deepEqual(ready, { status: "ready", targetProfileId: targetId });
+  assert.equal(database.jobs.length, 0);
+
+  const queued = await enqueueLzyumiViewerRefresh({
+    requesterUserId: "viewer-one-user",
+    targetProfileId: targetId,
+    policy,
+    now,
+    database: database as never,
+  });
+  assert.notEqual(queued.status, "rejected");
+  if (queued.status === "rejected") return;
+
+  const active = await inspectLzyumiViewerRefresh({
+    requesterUserId: "viewer-two-user",
+    targetProfileId: targetId,
+    policy,
+    now,
+    database: database as never,
+  });
+  assert.deepEqual(active, {
+    status: "active",
+    jobId: queued.jobId,
+    targetProfileId: targetId,
+    jobStatus: "PENDING",
+  });
+  assert.equal(database.jobs.length, 1);
+});
+
+test("viewer job status requires an eligible requester and exact target binding", async () => {
+  const jobId = "00000000-0000-4000-8000-000000000010";
+  const profiles = [
+    {
+      id: viewerOneId,
+      userId: "viewer-one-user",
+      accountStatus: "ACTIVE",
+      verificationStatus: "VERIFIED",
+      kookId: "kook-viewer-one",
+    },
+    {
+      id: targetId,
+      userId: "target-user",
+      accountStatus: "ACTIVE",
+      verificationStatus: "VERIFIED",
+      kookId: "kook-target",
+    },
+    {
+      id: viewerTwoId,
+      userId: "viewer-two-user",
+      accountStatus: "ACTIVE",
+      verificationStatus: "VERIFIED",
+      kookId: "kook-viewer-two",
+    },
+  ];
+  const database = {
+    accountProfile: {
+      findUnique: async ({ where }: { where: { userId?: string; id?: string } }) =>
+        profiles.find((profile) =>
+          where.userId ? profile.userId === where.userId : profile.id === where.id
+        ) ?? null,
+    },
+    lzyumiViewerRefreshJob: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        where.id === jobId
+          ? {
+              id: jobId,
+              targetProfileId: targetId,
+              status: "COMPLETED",
+              terminalCode: "SNAPSHOT_REPLACED",
+            }
+          : null,
+    },
+  };
+
+  const found = await readLzyumiViewerRefreshJobStatus({
+    requesterUserId: "viewer-one-user",
+    targetProfileId: targetId,
+    jobId,
+    database: database as never,
+  });
+  assert.deepEqual(found, {
+    status: "found",
+    jobId,
+    targetProfileId: targetId,
+    jobStatus: "COMPLETED",
+    terminalCode: "SNAPSHOT_REPLACED",
+  });
+
+  const foreignTarget = await readLzyumiViewerRefreshJobStatus({
+    requesterUserId: "viewer-one-user",
+    targetProfileId: viewerTwoId,
+    jobId,
+    database: database as never,
+  });
+  assert.deepEqual(foreignTarget, { status: "rejected", code: "JOB_UNAVAILABLE" });
+});
+
 type WorkerJob = {
   id: string;
   targetProfileId: string;
@@ -782,19 +890,41 @@ test("the additive migration is private, bounded, and contains no provider ident
   assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE)\b/im);
 });
 
+test("public profile viewer refresh stays server-flagged and separate from the owner action", async () => {
+  const [page, view] = await Promise.all([
+    readFile("app/(hub)/hub/players/[slug]/page.tsx", "utf8"),
+    readFile("components/account/PlayerProfileView.tsx", "utf8"),
+  ]);
+  assert.match(
+    page,
+    /viewerRefreshEnabled=\{process\.env\.LZYUMI_VIEWER_REFRESH_ENABLED === "true"\}/,
+  );
+  assert.match(view, /!isOwnerProfileRoute && viewerRefreshResult/);
+  assert.match(view, /isOwnerProfileRoute &&/);
+  assert.match(view, /getViewerLzyumiRefreshState/);
+  assert.match(view, /router\.refresh\(\)/);
+});
+
 test("viewer refresh route rejects unauthenticated requests and accepts only targetProfileId", async () => {
-  const [{ POST }, source] = await Promise.all([
+  const [{ GET, POST }, source] = await Promise.all([
     import("../app/api/hub/lzyumi-viewer-refresh-jobs/route"),
     readFile("app/api/hub/lzyumi-viewer-refresh-jobs/route.ts", "utf8"),
   ]);
-  const response = await POST(new Request(
-    "http://localhost/api/hub/lzyumi-viewer-refresh-jobs",
-    { method: "POST" },
-  ));
-  assert.equal(response.status, 401);
+  const [statusResponse, enqueueResponse] = await Promise.all([
+    GET(new Request("http://localhost/api/hub/lzyumi-viewer-refresh-jobs")),
+    POST(new Request(
+      "http://localhost/api/hub/lzyumi-viewer-refresh-jobs",
+      { method: "POST" },
+    )),
+  ]);
+  assert.equal(statusResponse.status, 401);
+  assert.equal(enqueueResponse.status, 401);
+  assert.equal(statusResponse.headers.get("cache-control"), "private, no-store");
+  assert.equal(enqueueResponse.headers.get("cache-control"), "private, no-store");
   assert.match(source, /fields\.length !== 1/);
   assert.match(source, /Only targetProfileId is accepted/);
   assert.doesNotMatch(source, /profileResponse|soloResponse|flexResponse|recentStat/);
+  assert.doesNotMatch(source, /openId|riotName|riotTag/);
 });
 
 test("viewer refresh worker route authenticates before claim or finalization work", async () => {

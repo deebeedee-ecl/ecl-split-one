@@ -79,7 +79,7 @@ ELO/LP and match history belong to the stable ECL player identity, not an email,
 
 ### Profile freshness ownership
 
-**Product requirement.** ECL profiles are scouting surfaces. An authenticated ECL member with an active, KOOK-verified profile should be able to request refresh of another active verified player's stale public League snapshot without waiting for that target owner to visit `/hub/me`. The current production UI remains owner-only until the separately reviewed broker-backed viewer flow in ADR 0006 is implemented and activated.
+**Product requirement.** ECL profiles are scouting surfaces. An authenticated ECL member with an active, KOOK-verified profile should be able to request refresh of another active verified player's stale public League snapshot without waiting for that target owner to visit `/hub/me`. The repository includes the separately reviewed broker-backed viewer flow and public-profile control from ADR 0006, but the current production UI remains owner-only while its dedicated feature flag is disabled; activation is a separate release decision.
 
 Viewer refresh never accepts provider data from the viewer's browser. ECL's report-engine broker verifies the stored target's full Riot ID, China server, and `openId`, and a dedicated durable requester/target job applies strict cross-instance cooldowns, rolling budgets, deduplication, lease ownership, and atomic snapshot replacement. The target does not opt in separately; `showRiotId` continues to control identity disclosure, while every refreshed public response still passes the existing privacy projection. The owner path remains independent and higher priority.
 
