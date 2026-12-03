@@ -20,6 +20,7 @@ const {
 } = require("./lzyumi-client.cjs");
 const { startChinaStatsBrokerServer } = require("./china-stats-broker-server.cjs");
 const { ChinaStatsBrokerError, createChinaStatsBroker } = require("./china-stats-broker.cjs");
+const { processViewerRefreshJob } = require("./viewer-refresh-worker.cjs");
 const {
   mapWithConcurrency,
   retryProviderCode,
@@ -61,6 +62,9 @@ const REPORT_ENGINE_SECRET = process.env.ECL_REPORT_ENGINE_SECRET || process.env
 const KOOK_BOT_TOKEN = process.env.KOOK_BOT_TOKEN;
 const WORKER_ID = process.env.REPORT_ENGINE_WORKER_ID || "ecl-report-engine";
 const POLL_MS = Number(process.env.REPORT_ENGINE_POLL_MS || 5000);
+const LZYUMI_VIEWER_REFRESH_ENABLED = clean(
+  process.env.LZYUMI_VIEWER_REFRESH_ENABLED,
+).toLowerCase() === "true";
 const LZYUMI_TIMEOUT_MS = Number(process.env.REPORT_ENGINE_LZYUMI_TIMEOUT_MS || 15000);
 const FETCH_MODE = clean(process.env.REPORT_ENGINE_FETCH_MODE || "browser").toLowerCase();
 const LZYUMI_MANUAL_LOGIN = process.argv.includes("--lzyumi-login-manual");
@@ -2696,6 +2700,32 @@ async function processNextJob() {
   }
 }
 
+async function processNextViewerRefreshJob() {
+  if (!LZYUMI_VIEWER_REFRESH_ENABLED) return;
+  const { job } = await siteGet("/api/jobs/lzyumi-viewer-refresh");
+  if (!job) return;
+
+  const result = await processViewerRefreshJob({
+    job,
+    lookupProvider: chinaStatsBrokerLookupProvider,
+    finalize: async (input) => {
+      const response = await sitePost(
+        "/api/jobs/lzyumi-viewer-refresh",
+        input,
+        30_000,
+      );
+      return response.result;
+    },
+  });
+  console.log(JSON.stringify({
+    schemaVersion: 1,
+    event: "ecl.lzyumi.viewer-refresh-job",
+    terminal: clean(result?.status).toLowerCase() || "unknown",
+    terminalCode: clean(result?.terminalCode) || "UNKNOWN",
+    replayed: Boolean(result?.replayed),
+  }));
+}
+
 async function main() {
   if (!REPORT_ENGINE_SECRET) {
     throw new Error("Missing ECL_REPORT_ENGINE_SECRET, ECL_JOB_SECRET, or ECL_KOOK_BOT_SECRET.");
@@ -2722,6 +2752,7 @@ async function main() {
   for (;;) {
     try {
       await processNextJob();
+      await processNextViewerRefreshJob();
     } catch (error) {
       console.error("Report Engine loop error:", error.response?.data || error.message);
     }

@@ -120,6 +120,7 @@ test("every profile snapshot writer uses the shared identity and freshness guard
   const guardedWriters = [
     "lib/account-stats-refresh.ts",
     "lib/lzyumi-refresh-permit-runtime.ts",
+    "lib/lzyumi-viewer-refresh-worker-runtime.ts",
     "app/api/admin/save-lzyumi/route.ts",
     "app/api/hub/refresh-my-profile/route.ts",
     "app/api/kook/save-player-stats/route.ts",
