@@ -42,6 +42,7 @@ const {
   recordLzyumiDiscoveryEvent,
 } = require("./operational-telemetry.cjs");
 const {
+  createSharedExclusiveOperationGate,
   createSerializedOperationQueue,
   shouldFallbackToLzyumiBrowser,
   summarizeLzyumiTokenStatus,
@@ -157,6 +158,7 @@ const LZYUMI_HEADERS = {
 
 let browserContextPromise = null;
 let browserPagePromise = null;
+const browserSessionGate = createSharedExclusiveOperationGate();
 const serializeBrowserPageFlow = createSerializedOperationQueue();
 const lzyumiDiscoveryCooldown = createProviderPressureCooldown({
   cooldownMs: LZYUMI_PRESSURE_COOLDOWN_MS,
@@ -429,7 +431,7 @@ async function getBrowserPage() {
   return browserPagePromise;
 }
 
-async function resetBrowserSession(reason) {
+async function resetBrowserSessionNow(reason) {
   debugLzyumi("browser-reset", { reason: reason || "unknown" });
 
   const context = await browserContextPromise?.catch(() => null);
@@ -441,31 +443,37 @@ async function resetBrowserSession(reason) {
   }
 }
 
+async function resetBrowserSession(reason) {
+  return browserSessionGate.runExclusive(() => resetBrowserSessionNow(reason));
+}
+
 async function lzyumiFetchBrowserOnce(url) {
-  const page = await getBrowserPage();
-  return page.evaluate(
-    async ({ requestUrl, timeoutMs }) => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const response = await fetch(requestUrl, {
-          headers: {
-            Accept: "application/json, text/plain, */*",
-          },
-          credentials: "include",
-          signal: controller.signal,
-        });
-        const text = await response.text();
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+  return browserSessionGate.runShared(async () => {
+    const page = await getBrowserPage();
+    return page.evaluate(
+      async ({ requestUrl, timeoutMs }) => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const response = await fetch(requestUrl, {
+            headers: {
+              Accept: "application/json, text/plain, */*",
+            },
+            credentials: "include",
+            signal: controller.signal,
+          });
+          const text = await response.text();
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+          }
+          return JSON.parse(text);
+        } finally {
+          clearTimeout(timeout);
         }
-        return JSON.parse(text);
-      } finally {
-        clearTimeout(timeout);
-      }
-    },
-    { requestUrl: url, timeoutMs: LZYUMI_TIMEOUT_MS },
-  );
+      },
+      { requestUrl: url, timeoutMs: LZYUMI_TIMEOUT_MS },
+    );
+  });
 }
 
 async function lzyumiFetchPageFlowOnce({ nickname, openId, areaId, filter = 1, allCount = LZYUMI_ALL_COUNT }) {
@@ -519,7 +527,8 @@ async function lzyumiFetchPageFlowOnce({ nickname, openId, areaId, filter = 1, a
 }
 
 async function lzyumiFetchPageFlow(input) {
-  return serializeBrowserPageFlow(() => lzyumiFetchPageFlowOnce(input));
+  return serializeBrowserPageFlow(() =>
+    browserSessionGate.runShared(() => lzyumiFetchPageFlowOnce(input)));
 }
 
 async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId }) {
@@ -576,7 +585,8 @@ async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId }) {
 }
 
 async function lzyumiDetailPageFlow(input) {
-  return serializeBrowserPageFlow(() => lzyumiDetailPageFlowOnce(input));
+  return serializeBrowserPageFlow(() =>
+    browserSessionGate.runShared(() => lzyumiDetailPageFlowOnce(input)));
 }
 
 async function firstVisibleLocator(page, selector) {
@@ -612,7 +622,7 @@ async function visibleControlSummary(page) {
   }).catch(() => []);
 }
 
-async function lzyumiLogin() {
+async function lzyumiLoginWithExclusiveAccess() {
   if (!LZYUMI_LOGIN_ID || !LZYUMI_LOGIN_PASSWORD) {
     throw new Error("Missing REPORT_ENGINE_LZYUMI_LOGIN_ID or REPORT_ENGINE_LZYUMI_LOGIN_PASSWORD.");
   }
@@ -681,10 +691,14 @@ async function lzyumiLogin() {
 
   console.log("Lzyumi login attempted.");
   console.log(`Browser session authenticated: ${authenticated ? "yes" : "no"}.`);
-  await resetBrowserSession("login-complete");
+  await resetBrowserSessionNow("login-complete");
   if (!authenticated) {
     throw new Error("Lzyumi login did not establish an authenticated browser session.");
   }
+}
+
+async function lzyumiLogin() {
+  return browserSessionGate.runExclusive(lzyumiLoginWithExclusiveAccess);
 }
 
 async function lzyumiBrowserSessionIsAuthenticated(page) {
@@ -708,7 +722,7 @@ async function lzyumiBrowserSessionIsAuthenticated(page) {
   }).catch(() => false);
 }
 
-async function lzyumiManualLogin() {
+async function lzyumiManualLoginWithExclusiveAccess() {
   const page = await getBrowserPage();
   await page.goto(LZYUMI_LOGIN_URL, {
     waitUntil: "domcontentloaded",
@@ -720,13 +734,17 @@ async function lzyumiManualLogin() {
   while (Date.now() < deadline) {
     if (await lzyumiBrowserSessionIsAuthenticated(page)) {
       console.log("Lzyumi browser session authenticated.");
-      await resetBrowserSession("manual-login-complete");
+      await resetBrowserSessionNow("manual-login-complete");
       return;
     }
     await page.waitForTimeout(1000);
   }
 
   throw new Error("Timed out waiting for the manual Lzyumi login.");
+}
+
+async function lzyumiManualLogin() {
+  return browserSessionGate.runExclusive(lzyumiManualLoginWithExclusiveAccess);
 }
 
 async function recoverLzyumiBrowserSession() {
@@ -742,24 +760,26 @@ async function recoverLzyumiBrowserSession() {
 }
 
 async function browserTextFetch(url) {
-  await getBrowserPage().catch(() => null);
-  const context = await browserContextPromise;
-  const page = await context.newPage();
+  return browserSessionGate.runShared(async () => {
+    await getBrowserPage().catch(() => null);
+    const context = await browserContextPromise;
+    const page = await context.newPage();
 
-  try {
-    const response = await page.goto(url, {
-      waitUntil: "domcontentloaded",
-      timeout: LZYUMI_TIMEOUT_MS,
-    });
-    const text = await page.locator("body").innerText({ timeout: 5000 }).catch(async () => page.content());
-    return {
-      ok: Boolean(response?.ok()),
-      status: response?.status() || 0,
-      text,
-    };
-  } finally {
-    await page.close().catch(() => null);
-  }
+    try {
+      const response = await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: LZYUMI_TIMEOUT_MS,
+      });
+      const text = await page.locator("body").innerText({ timeout: 5000 }).catch(async () => page.content());
+      return {
+        ok: Boolean(response?.ok()),
+        status: response?.status() || 0,
+        text,
+      };
+    } finally {
+      await page.close().catch(() => null);
+    }
+  });
 }
 
 async function directTextFetch(url) {
