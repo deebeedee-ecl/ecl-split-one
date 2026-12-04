@@ -10,7 +10,7 @@ The website uses PostgreSQL through Prisma, Supabase Auth for player accounts, a
 
 ## Requirements
 
-- Node.js 20.9 or newer (Node.js 22 LTS is recommended)
+- Node.js 22 LTS, pinned by `.nvmrc`
 - npm, using the committed `package-lock.json`
 - PostgreSQL for database-backed pages and API routes
 - A Supabase project for sign-in and account features

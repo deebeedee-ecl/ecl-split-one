@@ -323,9 +323,106 @@ test("live matchup pairs exactly one same-role opponent from final-state detail"
   assert.ok(matchup.opponent.killParticipation !== null && Math.abs(matchup.opponent.killParticipation - (900 / 11)) < 0.000_001);
   assert.equal(matchup.searchedTeam.result, "Win");
   assert.equal(matchup.opponentTeam.turrets, 2);
-  assert.equal(matchup.junglers?.allied.riotId, "Synthetic1#LAB");
-  assert.equal(matchup.junglers?.enemy.riotId, "Synthetic6#LAB");
+  assert.equal(matchup.supportingCast?.role, "Jungle");
+  assert.equal(matchup.supportingCast?.allied.riotId, "Synthetic1#LAB");
+  assert.equal(matchup.supportingCast?.enemy.riotId, "Synthetic6#LAB");
   assert.doesNotMatch(JSON.stringify(matchup), /openId|providerGameId|synthetic-private-open-id/i);
+
+  const inconsistentDetail = structuredClone(detail);
+  inconsistentDetail.teams[0].context.kills = 15;
+  const inconsistentMatchup = deriveChinaStatsLiveMatchup(inconsistentDetail);
+  assert.equal(inconsistentMatchup.status, "available");
+  if (inconsistentMatchup.status === "available") {
+    assert.equal(inconsistentMatchup.searched.killParticipation, null);
+  }
+});
+
+test("live matchup chooses the role-relevant supporting pair without inference", () => {
+  const roles = ["Top", "Jungle", "Middle", "Bottom", "Support"] as const;
+  const expectedSupportingRole = {
+    Top: "Jungle",
+    Jungle: "Middle",
+    Middle: "Jungle",
+    Bottom: "Support",
+    Support: "Bottom",
+  } as const;
+  const player = (team: "allied" | "enemy", role: typeof roles[number], searchedPlayer: boolean) => ({
+    riotId: `${team}-${role}#LAB`,
+    profileRiotId: `${team}-${role}#LAB`,
+    championId: "103",
+    champion: "Ahri",
+    role,
+    kda: "1/2/3",
+    kills: 1,
+    deaths: 2,
+    assists: 3,
+    gold: 10_000,
+    damage: 20_000,
+    score: 8.5,
+    wasMvp: false,
+    wasSvp: false,
+    items: ["1001", null, null, null, null, null, null],
+    searchedPlayer,
+  });
+
+  for (const searchedRole of roles) {
+    const detail = {
+      gameType: "MATCHED_GAME" as const,
+      gameMode: "CLASSIC",
+      durationSeconds: 1_800,
+      teams: [
+        {
+          id: "allied",
+          result: "Win" as const,
+          context: { kills: 10, gold: 50_000, turrets: 5, dragons: 2, barons: 1 },
+          players: roles.map((role) => player("allied", role, role === searchedRole)),
+        },
+        {
+          id: "enemy",
+          result: "Loss" as const,
+          context: { kills: 8, gold: 45_000, turrets: 2, dragons: 1, barons: 0 },
+          players: roles.map((role) => player("enemy", role, false)),
+        },
+      ],
+    };
+    const matchup = deriveChinaStatsLiveMatchup(detail);
+    assert.equal(matchup.status, "available");
+    if (matchup.status !== "available") continue;
+    assert.equal(matchup.supportingCast?.role, expectedSupportingRole[searchedRole]);
+    assert.equal(matchup.supportingCast?.allied.riotId, `allied-${expectedSupportingRole[searchedRole]}#LAB`);
+    assert.equal(matchup.supportingCast?.enemy.riotId, `enemy-${expectedSupportingRole[searchedRole]}#LAB`);
+  }
+
+  const ambiguousSupportingDetail = {
+    gameType: "MATCHED_GAME" as const,
+    gameMode: "CLASSIC",
+    durationSeconds: 1_800,
+    teams: [
+      {
+        id: "allied",
+        result: "Win" as const,
+        context: { kills: 10, gold: 50_000, turrets: 5, dragons: 2, barons: 1 },
+        players: [
+          player("allied", "Top", false),
+          player("allied", "Jungle", false),
+          { ...player("allied", "Jungle", false), riotId: "allied-second-jungle#LAB" },
+          player("allied", "Middle", true),
+          player("allied", "Support", false),
+        ],
+      },
+      {
+        id: "enemy",
+        result: "Loss" as const,
+        context: { kills: 8, gold: 45_000, turrets: 2, dragons: 1, barons: 0 },
+        players: roles.map((role) => player("enemy", role, false)),
+      },
+    ],
+  };
+  const ambiguousSupportingMatchup = deriveChinaStatsLiveMatchup(ambiguousSupportingDetail);
+  assert.equal(ambiguousSupportingMatchup.status, "available");
+  if (ambiguousSupportingMatchup.status === "available") {
+    assert.equal(ambiguousSupportingMatchup.supportingCast, null);
+  }
 });
 
 test("live matchup refuses unavailable or ambiguous role pairing", () => {
@@ -400,9 +497,8 @@ test("live lookup stays on the authenticated broker read-only contract", async (
 
 test("live lookup labels role and optional recent-stat samples without unsupported claims", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
-  assert.match(source, /Summary KDA/);
-  assert.match(source, /games in summary/);
-  assert.match(source, /different sample from the loaded match history/);
+  assert.match(source, /KDA/);
+  assert.match(source, /Recent form may cover different games from the list below/);
   assert.match(source, /match\.role \?\? "Role unavailable"/);
   assert.match(source, /Role mix:/);
   assert.doesNotMatch(source, /30-day KDA/);
@@ -450,7 +546,7 @@ test("live lookup renders intentional loading, partial, empty, retry, and budget
   assert.match(source, /The queue loaded successfully but returned no ranked history/);
   assert.match(source, /Retry player data/);
   assert.match(source, /Retry match details/);
-  assert.match(source, /Detail limit reached/);
+  assert.match(source, /You have opened five games in this search/);
   assert.match(source, /canRequestChinaStatsDetail/);
   assert.match(source, /shouldRetainChinaStatsResult/);
   assert.match(source, /profile\.serverName/);
@@ -475,17 +571,25 @@ test("live lookup renders local filters, reset, zero results, and safe participa
 test("live lookup renders bounded final-state Matchups on the shared detail budget", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.match(source, /aria-label="Player data views"/);
-  assert.match(source, /Matchups/);
-  assert.match(source, /Final scoreboard data only/);
+  assert.match(source, /End-of-game comparisons/);
+  assert.match(source, /minute-by-minute play is not available/);
   assert.match(source, /deriveChinaStatsLiveMatchup/);
-  assert.match(source, /Shared detail limit reached/);
-  assert.match(source, /Load matchup/);
+  assert.match(source, /Five games have been opened/);
+  assert.match(source, /Compare this game/);
   assert.match(source, /Retry matchup detail/);
   assert.match(source, /Same-role opponent/);
-  assert.match(source, /Jungle context/);
-  assert.match(source, /label="KP"/);
+  assert.match(source, /MatchupComparisonBar/);
+  assert.match(source, /label="Kill participation"/);
+  assert.match(source, /percentage \? 100 : Math\.max/);
+  assert.match(source, /label="Champion damage"/);
+  assert.match(source, /size="matchup"/);
+  assert.match(source, /mirrored \? "justify-end" : "justify-start"/);
+  assert.match(source, /pairs\.map\(\(\[label, left, right\]\) => <MatchupComparisonBar/);
+  assert.match(source, /supportingCast/);
+  assert.match(source, /Key teammates/);
+  assert.match(source, /formatChinaStatsDuration\(detail\.durationSeconds\)/);
   assert.match(source, /loadMatchup=\{loadDetail\}/);
-  assert.doesNotMatch(source, /lane[- ]at[- ]15|build order|gank attribution data/i);
+  assert.doesNotMatch(source, /lane[- ]at[- ]15|build order|gank attribution data|damage taken/i);
 });
 
 test("live detail scoreboard renders final items, standout markers, damage, score, and duration", async () => {
@@ -499,4 +603,25 @@ test("live detail scoreboard renders final items, standout markers, damage, scor
   assert.match(source, /label="Damage"/);
   assert.match(source, /formatChinaStatsDuration\(detail\.durationSeconds\)/);
   assert.doesNotMatch(source, /item timeline|build order data/i);
+});
+
+test("loaded match rows reuse verified detail data without inventing stats for unopened games", async () => {
+  const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
+  assert.match(source, /detail\?\.status === "available" \? detail\.detail : null/);
+  assert.match(source, /find\(\(player\) => player\.searchedPlayer\)/);
+  assert.match(source, /aria-label="Final build"/);
+  assert.match(source, /size="row"/);
+  assert.match(source, /View game details/);
+  assert.match(source, /Final build, K\/D\/A, damage, gold, and full scoreboard/);
+  assert.match(source, /formatChinaStatsDuration\(loadedDetail\.durationSeconds\)/);
+  assert.doesNotMatch(source, /match\.kda|match\.damage|match\.gold|match\.items/);
+});
+
+test("successful lookups switch to a compact search and player summary", async () => {
+  const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
+  assert.match(source, /Look up another Ionia or Super Server player/);
+  assert.match(source, /snapshot \? "Change player" : "Search player"/);
+  assert.match(source, /LiveRankSummary/);
+  assert.match(source, /LiveRecentSummary/);
+  assert.match(source, /Choose a game to see the final build, player stats, and complete 5v5 scoreboard/);
 });

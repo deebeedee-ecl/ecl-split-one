@@ -1,11 +1,12 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { tournamentIdentity } from './identity';
+import { createTournamentPublicationPolicy } from './publication';
 import { SPLIT_II_SLUG } from "./split-ii-config";
 import { SPLIT_II_TEAMS, SPLIT_II_FIXTURE_WEEKS } from "./split-ii-fixtures";
 import { buildSplitTwoSemifinalInspection, inspectSplitTwoSemifinals, SPLIT_II_SEMIFINAL_OPERATION, splitTwoSemifinalPreview } from "./split-ii-release";
 import { buildSplitTwoFinalInspection, inspectSplitTwoFinal, SPLIT_II_FINAL_OPERATION, splitTwoFinalPreview } from "./split-ii-final-release";
 import { SPLIT_II_ROSTERS } from "./split-ii-rosters";
-import { TournamentError, calculateTables, guestParticipantId, instant, integer, parseReport, storedProviderId, text, type MatchPayload, type Schedule } from "./match-policy";
+import { TournamentError, calculateTables, guestParticipantId, instant, integer, parseReport, screenshotOnlyAwardCorrectionBlockers, storedProviderId, text, type MatchPayload, type Schedule } from "./match-policy";
 
 type Tx = Prisma.TransactionClient;
 export type TournamentActor = { profileId?: string; admin: boolean };
@@ -17,6 +18,7 @@ export type TournamentRecoveryApproval = {
   allowIdentityDriftProfileIds: string[];
   allowMissingProviderKeyProfileIds: string[];
   allowExistingRankedCollision: boolean;
+  allowScreenshotOnlyAwardCorrection: boolean;
 };
 type TournamentRecoveryOptions = { recoveryApproval?: TournamentRecoveryApproval };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -160,15 +162,17 @@ export async function tournamentView(db: PrismaClient, actor: TournamentActor = 
 async function loadTournamentView(db:PrismaClient,actor:TournamentActor){
   const event = await db.tournament.findUnique({where:{slug:SPLIT_II_SLUG},select:{id:true,name:true,startsOn:true,endsOn:true}});
   if (!event) throw new TournamentError("Tournament is not configured.",503);
-  const [teams,fixtures,reports,floaters] = await Promise.all([
-    db.tournamentTeam.findMany({where:{tournamentId:event.id},include:{members:{orderBy:{id:'asc'},include:{profile:{select:{riotName:true,riotTag:true}},registration:{select:{displayNameSnapshot:true,primaryRoleSnapshot:true,riotNameSnapshot:true,riotTagSnapshot:true}}}}},orderBy:{key:'asc'}}),
+  const [teams,fixtures,reports,registrations,privacyProfiles] = await Promise.all([
+    db.tournamentTeam.findMany({where:{tournamentId:event.id},include:{members:{orderBy:{id:'asc'},include:{registration:{select:{displayNameSnapshot:true,primaryRoleSnapshot:true,riotNameSnapshot:true,riotTagSnapshot:true}}}}},orderBy:{key:'asc'}}),
     db.tournamentFixture.findMany({where:{tournamentId:event.id},orderBy:[{week:'asc'},{code:'asc'}]}),
     db.tournamentReport.findMany({where:{tournamentId:event.id,...(!actor.admin?{status:'APPROVED'}:{})},select:{id:true,fixtureId:true,gameNumber:true,status:true,source:true,platform:true,leagueGameId:true,payload:true,createdAt:true,reviewedAt:true,reviewNote:true,replacesId:true},orderBy:{createdAt:'desc'}}),
-    db.tournamentRegistration.findMany({where:{tournamentId:event.id,pool:'FLOATER'},select:{profileId:true,displayNameSnapshot:true,primaryRoleSnapshot:true}}),
+    db.tournamentRegistration.findMany({where:{tournamentId:event.id},select:{profileId:true,pool:true,displayNameSnapshot:true,primaryRoleSnapshot:true}}),
+    db.accountProfile.findMany({select:{id:true,riotName:true,riotTag:true,privacySettings:true}}),
   ]);
   if (teams.length !== 5 || fixtures.length < 10) throw new TournamentError("Tournament match setup is being prepared.",503);
   const approved = reports.filter(r=>r.status==='APPROVED');
   const tables = calculateTables(teams,fixtures,approved);
+  const publication = createTournamentPublicationPolicy(privacyProfiles);
   const semifinalOperation = actor.admin
     ? splitTwoSemifinalPreview(buildSplitTwoSemifinalInspection(event.id, teams, fixtures, approved))
     : undefined;
@@ -176,12 +180,12 @@ async function loadTournamentView(db:PrismaClient,actor:TournamentActor){
     ? splitTwoFinalPreview(buildSplitTwoFinalInspection(event.id, teams, fixtures, approved))
     : undefined;
   return {event:{id:event.id,name:event.name,timezone:'Asia/Shanghai'},
-    teams:teams.map(t=>({id:t.id,key:t.key,name:t.name,tag:t.tag,logo:t.logo,accent:t.accent,captainProfileId:t.captainProfileId,members:t.members.map(m=>({profileId:m.profileId,name:m.registration.displayNameSnapshot,role:m.registration.primaryRoleSnapshot,riotId:`${tournamentIdentity(m.registration).name}#${tournamentIdentity(m.registration).tag}`,pot:m.pot,captain:m.profileId===t.captainProfileId}))})),
+    teams:teams.map(t=>({id:t.id,key:t.key,name:t.name,tag:t.tag,logo:t.logo,accent:t.accent,captainProfileId:t.captainProfileId,members:t.members.map(m=>{const identity=tournamentIdentity(m.registration);const riotId=actor.admin?`${identity.name}#${identity.tag}`:publication.registeredRiotId({profileId:m.profileId,riotName:identity.name,riotTag:identity.tag});return {profileId:m.profileId,name:m.registration.displayNameSnapshot,role:m.registration.primaryRoleSnapshot,...(riotId?{riotId}:{}),pot:m.pot,captain:m.profileId===t.captainProfileId};})})),
     fixtures:fixtures.map(f=>{const s=f.schedule as unknown as Schedule|null;return {id:f.id,code:f.code,stage:f.stage,week:f.week,bestOf:f.bestOf,homeTeamId:f.homeTeamId,awayTeamId:f.awayTeamId,revision:f.revision,schedule:s?{state:s.state,at:s.at,byTeam:s.byTeam,revision:s.revision}:null,
       homeScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.homeTeamId).length,
       awayScore:approved.filter(r=>r.fixtureId===f.id&&(r.payload as unknown as MatchPayload).winnerTeamId===f.awayTeamId).length};}),
-    reports:reports.map(({reviewNote,...r})=>({...r,...(actor.admin?{reviewNote}:{})})), ...tables,
-    ...(actor.admin?{floaters:floaters.map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation,final:finalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
+    reports:reports.map(({reviewNote,...r})=>({...r,payload:actor.admin?r.payload:publication.publicReportPayload(r.payload as unknown as MatchPayload),...(actor.admin?{reviewNote}:{})})), ...tables,
+    ...(actor.admin?{floaters:registrations.filter(f=>f.pool==='FLOATER').map(f=>({profileId:f.profileId,name:f.displayNameSnapshot,role:f.primaryRoleSnapshot})),operations:{semifinals:semifinalOperation,final:finalOperation},notifications:await db.tournamentNotification.findMany({where:{tournamentId:event.id,status:{not:'SENT'}},select:{id:true,status:true,attempts:true,nextAttemptAt:true},orderBy:{createdAt:'asc'},take:50})}:{}),
     viewer:{admin:actor.admin,profileId:actor.profileId??null,captainTeamIds:teams.filter(t=>t.captainProfileId===actor.profileId).map(t=>t.id)},
   };
 }
@@ -248,7 +252,8 @@ export async function normalizedReport(tx:Tx|PrismaClient,eventId:string,input:R
   return fixture;
 }
 export async function submitTournamentReport(db:PrismaClient,actor:TournamentActor,value:unknown,options:TournamentRecoveryOptions={}) {
-  const input=parseReport(value);
+  const screenshotOnlyAward=options.recoveryApproval?.allowScreenshotOnlyAwardCorrection===true;
+  const input=parseReport(value,{allowMissingExternalGameIdentity:screenshotOnlyAward});
   if(!actor.admin&&input.source!=='HUB')throw new TournamentError("Manual reports require admin access.",403);
   if(!actor.admin&&!input.payload.players.some(p=>p.profileId===actor.profileId))throw new TournamentError("The reporting account must have played this game.",403);
   if(input.source==='HUB'&&!input.leagueGameId)throw new TournamentError("Hub reports require the exact League Game ID.");
@@ -256,7 +261,12 @@ export async function submitTournamentReport(db:PrismaClient,actor:TournamentAct
     const eventId=await eventLock(tx);
     await normalizedReport(tx,eventId,input,options.recoveryApproval);
     if(!actor.admin)throw new TournamentError("Use the validated tournament collection endpoint for Hub uploads.",403);
-    if(input.replacesId&&!await tx.tournamentReport.findFirst({where:{id:input.replacesId,tournamentId:eventId,fixtureId:input.fixtureId,gameNumber:input.gameNumber,status:'APPROVED'}}))throw new TournamentError("The result being corrected is no longer current.",409);
+    const predecessor=input.replacesId?await tx.tournamentReport.findFirst({where:{id:input.replacesId,tournamentId:eventId,fixtureId:input.fixtureId,gameNumber:input.gameNumber,status:'APPROVED'}}):null;
+    if(input.replacesId&&!predecessor)throw new TournamentError("The result being corrected is no longer current.",409);
+    if(screenshotOnlyAward){
+      const blockers=screenshotOnlyAwardCorrectionBlockers(input,predecessor??undefined);
+      if(blockers.length)throw new TournamentError(blockers[0],409);
+    }
     const prior=await tx.tournamentReport.findFirst({where:{fixtureId:input.fixtureId,gameNumber:input.gameNumber,status:'PENDING',payload:{equals:json(input.payload)},leagueGameId:input.leagueGameId,replacesId:input.replacesId??null,source:input.source}});
     if(prior)return {id:prior.id,status:prior.status,duplicate:true};
     if(input.providerId&&await tx.tournamentReport.findFirst({where:{status:{in:['PENDING','APPROVED']},raw:{path:['providerGameId'],equals:input.providerId},...(input.replacesId?{id:{not:input.replacesId}}:{})},select:{id:true}}))throw new TournamentError("This Lzyumi game already has a pending or approved tournament result.",409);
@@ -277,7 +287,8 @@ export async function reviewTournamentReport(db:PrismaClient,reportId:string,dec
     if(report.status===(decision==='approve'?'APPROVED':'REJECTED'))return {id:report.id,status:report.status,duplicate:true};
     if(report.status!=='PENDING')throw new TournamentError("This report is no longer awaiting review.",409);
     if(decision==='reject')return tx.tournamentReport.update({where:{id:report.id},data:{status:'REJECTED',reviewNote:note,reviewedAt:new Date()},select:{id:true,status:true}});
-    const input=parseReport({fixtureId:report.fixtureId,gameNumber:report.gameNumber,platform:report.platform,leagueGameId:report.leagueGameId,providerId:storedProviderId(report.raw),source:report.source,payload:report.payload,raw:report.raw});
+    const screenshotOnlyAward=recoveryApproval?.allowScreenshotOnlyAwardCorrection===true;
+    const input=parseReport({fixtureId:report.fixtureId,gameNumber:report.gameNumber,platform:report.platform,leagueGameId:report.leagueGameId,providerId:storedProviderId(report.raw),source:report.source,payload:report.payload,raw:report.raw,replacesId:report.replacesId},{allowMissingExternalGameIdentity:screenshotOnlyAward});
     if(mvpProfileId!==undefined){
       if(mvpProfileId&&!input.payload.players.some(p=>p.profileId===mvpProfileId&&p.teamId===input.payload.winnerTeamId))throw new TournamentError('Select an MVP from the winning lineup.');
       for(const p of input.payload.players)p.mvp=p.profileId===mvpProfileId;
@@ -308,6 +319,10 @@ export async function reviewTournamentReport(db:PrismaClient,reportId:string,dec
     if(report.replacesId){
       const replaced=approved.find(r=>r.id===report.replacesId);
       if(!replaced||replaced.gameNumber!==report.gameNumber)throw new TournamentError("The result changed before this correction was approved.",409);
+      if(screenshotOnlyAward){
+        const blockers=screenshotOnlyAwardCorrectionBlockers(input,replaced);
+        if(blockers.length)throw new TournamentError(blockers[0],409);
+      }
       await tx.tournamentFloaterAppearance.deleteMany({where:{reportId:replaced.id}});
       await tx.tournamentReport.update({where:{id:replaced.id},data:{status:'REPLACED'}});
     }

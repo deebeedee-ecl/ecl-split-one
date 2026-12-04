@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
+import { hasAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!hasAdminSession(request)) {
+    return NextResponse.json(
+      { message: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
   const profiles = await prisma.accountProfile.findMany({
     where: {
       accountStatus: "ACTIVE",
@@ -19,6 +27,7 @@ export async function GET() {
       riotName: true,
       riotTag: true,
       chinaServerId: true,
+      lzyumiLastLookupAt: true,
     },
   });
 

@@ -90,6 +90,8 @@ The Hub navigation does not currently include the existing World Cup route famil
 
 `/hub/dashboard` is currently event-specific, not a neutral product dashboard. It renders the completed Split II tournament surface and is described in the sidebar as the home of the champions, results, bracket, and player stats. Registration records remain visible as historical tournament context.
 
+Once the final has a winner, the event hero names the ECL Split II champion, the five-player championship roster, and the 2026 season. The winner and roster are derived from the approved tournament final and stored team membership; the pre-completion hero remains the generic Split II treatment.
+
 The authenticated desktop and mobile pass confirmed that this is a large event microsite embedded inside the Hub shell rather than a compact overview dashboard.
 
 ### My Profile
@@ -107,7 +109,7 @@ The authenticated desktop and mobile pass confirmed that this is a large event m
 
 The route-specific profile request renders the last coherent stored snapshot first. When manual refresh permits are enabled, `/hub/me` leaves a stale or incomplete snapshot visible and actionable instead of starting the legacy signed-browser refresh during page entry. Disabling the flag restores that implicit owner refresh as the immediate rollback. A completed refresh replaces the snapshot only after the complete identity-checked snapshot is accepted, and freshness remains tied to the last successful coherent replacement.
 
-The explicit owner action uses concise refresh, success, unavailable, failure, and durable cooldown states. Core profile/Solo/Flex failure keeps the previous snapshot and timestamp; optional recent champion data may be marked unavailable. The action is not rendered on `/hub/players/[slug]`, because a signed provider request does not attest a viewer-supplied response body.
+The explicit owner action uses concise refresh, success, unavailable, failure, and durable cooldown states. Core profile/Solo/Flex failure keeps the previous snapshot and timestamp; optional recent champion data may be marked unavailable. `/hub/players/[slug]` contains a separate feature-flagged server-to-server viewer action for an active ECL requester with verified KOOK linkage; it does not reuse the owner browser permit. Production remains owner-only while the viewer flag is disabled.
 
 Historical walkthrough evidence from 2026-11-07 captured “Loading profile...” at 2.5 seconds because the provider refresh blocked the stored snapshot. The current flow still waits for the route-specific account profile request, but no longer waits for the browser-based Lzyumi refresh before rendering a valid saved snapshot.
 
@@ -123,7 +125,15 @@ The authenticated pass showed the live October 2026 ladder populated with player
 
 `/hub/players` lists verified ECL profiles with display name, roles, and event/team status where available. Riot ID is searchable and displayed only when that profile's `showRiotId` privacy choice allows it; the same server-side projection applies to the shared World Cup player directory. It supports text search plus primary/secondary role filters. World Cup player/free-agent filtering is conditionally shown when the loaded data includes World Cup status.
 
-`/hub/players/[slug]` is the public/profile-detail surface for another player and reuses the profile presentation without the authenticated user's personal controls. When `showRiotId` is disabled, the server removes Riot name and tag before serializing the profile to the client and uses a neutral page description. This privacy-sensitive lookup is not held in the cross-request profile cache, so a later page request reads the current stored choice. It renders the last verified provider snapshot and timestamp but does not implicitly sign or send Lzyumi requests through the viewer's browser, and it does not expose the owner-only manual refresh action.
+`/hub/players/[slug]` is the public/profile-detail surface for another player and reuses the profile presentation without the authenticated user's personal controls. When `showRiotId` is disabled, the server removes Riot name and tag before serializing the profile to the client and uses a neutral page description. This privacy-sensitive lookup is not held in the cross-request profile cache, so a later page request reads the current stored choice. The route renders the last verified provider snapshot and timestamp and never implicitly signs or sends Lzyumi requests through the viewer's browser. When ADR 0006's dedicated flag is enabled, its control appears only after a server-side eligibility check for an active KOOK-verified ECL requester and eligible stale target. It polls only the bounded job lifecycle, shows queued/refreshing, success, unavailable, and cooldown states, then refreshes the privacy-projected Server Component after a successful atomic replacement. With the flag disabled, production exposes no viewer action and keeps the last coherent snapshot unchanged.
+
+The own and public player profiles include a read-only LP tracker for the active
+ranked-inhouse season. It states the season baseline, sum of recorded game LP,
+current inactivity deduction, and displayed LP, then lists every season ledger
+entry with its exact `before → after` value and a link to the immutable match
+route. This is a public projection of competition results; it does not expose a
+private Riot ID when the profile has hidden it and does not provide a write or
+recalculation action.
 
 ### Champions
 
@@ -133,7 +143,7 @@ The authenticated pass showed this table populated from current reported inhouse
 
 ### Inhouses
 
-`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, and standouts.
+`/hub/inhouses` presents five recent matches and a selected broadcast-style report. `/hub/inhouses/archive` lists the full archive, and `/hub/inhouses/[matchId]` shows draft, game stats, damage, objectives, standouts, and each rated player's recorded LP change with its `before → after` value. Participants without a matching ECL ranked stat are explicitly labelled `Unrated`; no LP is inferred from display names. Archive and player-ledger links use the immutable database match ID; legacy label slugs remain readable, while an unknown match ID returns the not-found state instead of silently displaying the newest match.
 
 **Known presentation risk:** when `fetchInhouseMatches()` returns no rows, all three clients currently fall back to hard-coded mock matches. That can present sample data as real history instead of an empty/error state. Treat this as a product/data-integrity defect before relying on the screen during an incident.
 
@@ -176,8 +186,11 @@ URL is not sufficient.
 
 `/labs/china-stats/leaderboard` presents the latest validated client snapshot
 for Ionia or Super Server. It supports Challenger, Grandmaster, and Master tier
-filters, Riot-ID search, responsive rows, coverage/freshness context, and links
-each player into the existing live profile and match-history lookup. The first
+filters, Riot-ID search, a responsive rank-ordered card grid,
+coverage/freshness context, and links each player into the existing live
+profile and match-history lookup. The top three appear once in a distinct
+podium treatment, with first place carrying the strongest emphasis; the
+remaining grid starts after them rather than repeating those players. The first
 local prototype includes up to 100 resolved players per tier. A server without
 a collected snapshot has an explicit not-collected state; an expired, invalid,
 or unreadable snapshot has a separate unavailable state. Neither state reuses
@@ -241,8 +254,17 @@ five-unique-detail ceiling; opening a scoreboard and opening its matchup never
 create two unique detail requests. A final-state matchup renders only when the
 searched player has one reliable normalized role and the opposing team has
 exactly one player on that role. It shows final K/D/A, gold, champion damage,
-kill participation, result, team kills and available objectives, plus allied
-and enemy junglers only when both are unambiguous. Missing or ambiguous roles
+kill participation, numeric post-game score, MVP/SVP, result, final items,
+match duration, team kills, gold, and available objectives. Exact values stay
+visible beside symmetric horizontal comparison bars. Loaded collapsed rows
+retain both champion portraits, final builds, K/D/A, damage, and compact team-
+context visuals so the list remains useful before expansion. Team context
+stacks kills, gold, towers, dragons, and barons as symmetric bars;
+the searched player's portrait, identity, and items mirror the opponent side.
+The supporting pair depends on the searched role: Top and Middle use junglers,
+Jungle uses middle players, Bottom uses supports, and Support uses bottom
+players. It is
+shown only when both participants are unambiguous. Missing or ambiguous roles
 produce an intentional unavailable state rather than a guessed lane pairing.
 The view explicitly makes no lane-phase, gank-attribution, build-order, or
 timeline claim. Participant links retain the same full-Riot-ID and selected-
@@ -271,6 +293,8 @@ Settings loads an editable settings projection rather than the full account row.
 
 The current main dashboard and public navigation are centered on Split II. Event behavior is implemented by the Split II registration/dashboard components and event-specific admin routes.
 
+Split II keeps registration and result identities as immutable event snapshots, but the public roster and scoreboards treat full Riot ID as a privacy-controlled projection. Registered players show their snapshot Riot ID only while the linked profile allows `showRiotId`; matching duplicate-account opt-outs fail closed. Hidden identities render as `Riot ID hidden` without removing the player's display name, team membership, statistics, MVP/SVP, or substitute marker. Guest substitutes retain their full Riot ID only in admin/private evidence because the accepted event terms did not create a public-identity exception; their approved display label and result remain visible. Admin tournament operations continue to receive the full stored identity needed for review and correction.
+
 The Results tab separates Round robin, Semifinals, and Final. Round-robin games
 remain individual chronological result cards. Each completed playoff fixture is
 one series card with its aggregate score; opening it shows every approved game
@@ -283,6 +307,17 @@ tournament feed instead of retaining winner placeholders.
 The Standings tab orders teams by wins and then by lower total duration of the
 games they won. It displays that `Win time` value; only teams equal on both
 wins and total winning time retain the provisional `*` marker.
+
+The Player stats tab opens with a tournament-wide snapshot of approved games,
+total and per-game kills, average duration, and unique champion picks. It then
+shows Top 3 KDA, kills, damage per minute, kill participation, champion-pool,
+MVP, and SVP leaders. Ratio leaderboards require five complete games; totals
+and awards retain their explicit game counts so users can judge sample size.
+Champion-pool, MVP, and SVP lists use dense ranking: equal totals share one
+position, the next position is not skipped, and all players in the first three
+positions are shown. The UI uses one shared performance board for KDA, kills,
+DPM, and KP, then rank lanes that group tied champion-pool and award leaders in
+the same row.
 
 The Fixtures tab shows confirmed playoff series before the completed
 round-robin weeks. The final card appears first as Bo5 and first to three wins;

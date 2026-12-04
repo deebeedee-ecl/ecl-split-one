@@ -43,6 +43,7 @@ function approval(): TournamentRecoveryApproval {
     allowIdentityDriftProfileIds: [],
     allowMissingProviderKeyProfileIds: [],
     allowExistingRankedCollision: false,
+    allowScreenshotOnlyAwardCorrection: false,
   };
 }
 
@@ -55,12 +56,14 @@ test("recovery approval parsing is bounded, sorted and fixture-scoped", () => {
       allowCrossTeamProfileIds: ["profile-4", "profile-2"],
       allowMissingProviderKeyProfileIds: ["profile-9"],
       allowExistingRankedCollision: true,
+      allowScreenshotOnlyAwardCorrection: true,
     },
   });
   assert.equal(parsed.approval.fixtureCode, "SF01");
   assert.deepEqual(parsed.approval.allowCrossTeamProfileIds, ["profile-2", "profile-4"]);
   assert.deepEqual(parsed.approval.allowMissingProviderKeyProfileIds, ["profile-9"]);
   assert.equal(parsed.approval.allowExistingRankedCollision, true);
+  assert.equal(parsed.approval.allowScreenshotOnlyAwardCorrection, true);
   assert.throws(() => parseTournamentRecovery({
     report: report(),
     approval: { ...approval(), allowCrossTeamProfileIds: ["profile-4", "profile-4"] },
@@ -80,6 +83,13 @@ test("recovery collision exceptions default closed", () => {
   });
   assert.deepEqual(parsed.approval.allowMissingProviderKeyProfileIds, []);
   assert.equal(parsed.approval.allowExistingRankedCollision, false);
+  assert.equal(parsed.approval.allowScreenshotOnlyAwardCorrection, false);
+});
+
+test("ordinary reports still require an external game identity", () => {
+  const missingIdentity = { ...report(), leagueGameId: null, providerId: null };
+  assert.throws(() => parseReport(missingIdentity), /exact League Game ID or verified Lzyumi provider ID/);
+  assert.doesNotThrow(() => parseReport(missingIdentity, { allowMissingExternalGameIdentity: true }));
 });
 
 test("normal report validation rejects cross-team players unless the recovery approval names that stable profile", async () => {
@@ -176,10 +186,95 @@ function exactRecovery(overrides: Partial<TournamentRecoveryApproval> = {}) {
       allowIdentityDriftProfileIds: [],
       allowMissingProviderKeyProfileIds: [],
       allowExistingRankedCollision: false,
+      allowScreenshotOnlyAwardCorrection: false,
       ...overrides,
     },
   };
 }
+
+function storedPayload() {
+  const payload = structuredClone(parseReport(report()).payload);
+  payload.players.forEach((player, index) => {
+    player.name = `Player ${index}`;
+    player.riotId = `Player${index}#${String(index).padStart(5, "0")}`;
+    player.substitute = false;
+  });
+  return payload;
+}
+
+function screenshotAwardCorrection({ mutate = false, evidence = true }: { mutate?: boolean; evidence?: boolean } = {}) {
+  const currentPayload = storedPayload();
+  const current = {
+    id: "approved-screenshot-current",
+    fixtureId: "event:SF01",
+    gameNumber: 1,
+    status: "APPROVED",
+    platform: "HN1",
+    source: "JSON",
+    leagueGameId: null,
+    payload: currentPayload,
+    raw: evidence ? { previousScreenshotDraft: { attachment: { name: "score.png" } } } : {},
+    evidence: null,
+    reviewedAt: new Date("2026-11-15T13:00:00Z"),
+  };
+  const proposedPlayers = report().payload.players.map((player, index) => ({
+    ...player,
+    svp: index === 7,
+    ...(mutate && index === 0 ? { kills: 2 } : {}),
+  }));
+  return {
+    current,
+    recovery: {
+      report: {
+        ...report(),
+        leagueGameId: null,
+        providerId: null,
+        replacesId: current.id,
+        payload: { ...report().payload, players: proposedPlayers },
+      },
+      approval: {
+        ...approval(),
+        allowCrossTeamProfileIds: [],
+        allowScreenshotOnlyAwardCorrection: true,
+        reason: "Owner supplied the retained scoreboard screenshot for an SVP-only correction.",
+      },
+    },
+  };
+}
+
+test("screenshot-only recovery permits exactly one losing-side SVP on an otherwise identical approved result", async () => {
+  const { current, recovery } = screenshotAwardCorrection();
+  const plan = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [current] }),
+    { admin: true },
+    recovery,
+  );
+  assert.equal(plan.clean, true);
+  assert.equal(plan.invariants.screenshotOnlyAwardCorrection, true);
+  assert.equal(plan.invariants.rankedLp, false);
+  assert.equal(plan.invariants.inhouseWrite, false);
+  assert.match(plan.warnings.join(" "), /SVP-only correction from retained screenshot evidence/);
+});
+
+test("screenshot-only recovery rejects any non-SVP payload change or missing retained screenshot", async () => {
+  const mutated = screenshotAwardCorrection({ mutate: true });
+  const changedPlan = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [mutated.current] }),
+    { admin: true },
+    mutated.recovery,
+  );
+  assert.equal(changedPlan.clean, false);
+  assert.match(changedPlan.blockers.join(" "), /may change only the SVP flag/);
+
+  const missingEvidence = screenshotAwardCorrection({ evidence: false });
+  const evidencePlan = await preflightTournamentRecovery(
+    preflightDatabase({ approvedReports: [missingEvidence.current] }),
+    { admin: true },
+    missingEvidence.recovery,
+  );
+  assert.equal(evidencePlan.clean, false);
+  assert.match(evidencePlan.blockers.join(" "), /no retained screenshot evidence/);
+});
 
 test("ranked collision exception is exact, visible and preserves tournament-only invariants", async () => {
   const plan = await preflightTournamentRecovery(

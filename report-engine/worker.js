@@ -20,6 +20,7 @@ const {
 } = require("./lzyumi-client.cjs");
 const { startChinaStatsBrokerServer } = require("./china-stats-broker-server.cjs");
 const { ChinaStatsBrokerError, createChinaStatsBroker } = require("./china-stats-broker.cjs");
+const { processViewerRefreshJob } = require("./viewer-refresh-worker.cjs");
 const {
   mapWithConcurrency,
   retryProviderCode,
@@ -35,6 +36,11 @@ const {
   sourceMatchesExpectedIdentity,
 } = require("./lzyumi-discovery.cjs");
 const { findFirstRecentGameSource } = require("./report-sources.cjs");
+const {
+  classifyLzyumiLookupFailure,
+  discoveryErrorTerminal,
+  recordLzyumiDiscoveryEvent,
+} = require("./operational-telemetry.cjs");
 const {
   createSharedExclusiveOperationGate,
   createSerializedOperationQueue,
@@ -57,6 +63,9 @@ const REPORT_ENGINE_SECRET = process.env.ECL_REPORT_ENGINE_SECRET || process.env
 const KOOK_BOT_TOKEN = process.env.KOOK_BOT_TOKEN;
 const WORKER_ID = process.env.REPORT_ENGINE_WORKER_ID || "ecl-report-engine";
 const POLL_MS = Number(process.env.REPORT_ENGINE_POLL_MS || 5000);
+const LZYUMI_VIEWER_REFRESH_ENABLED = clean(
+  process.env.LZYUMI_VIEWER_REFRESH_ENABLED,
+).toLowerCase() === "true";
 const LZYUMI_TIMEOUT_MS = Number(process.env.REPORT_ENGINE_LZYUMI_TIMEOUT_MS || 15000);
 const FETCH_MODE = clean(process.env.REPORT_ENGINE_FETCH_MODE || "browser").toLowerCase();
 const LZYUMI_MANUAL_LOGIN = process.argv.includes("--lzyumi-login-manual");
@@ -2311,8 +2320,7 @@ async function debugProbeNetwork() {
 }
 
 async function findMatchingGameBounded(job) {
-  lzyumiDiscoveryCooldown.assertAvailable();
-
+  const startedAt = Date.now();
   const players = job.session.players;
   const searchPlayers = [
     ...players.filter((player) => player.kookUserId === job.requestedByKookId),
@@ -2322,9 +2330,30 @@ async function findMatchingGameBounded(job) {
     historyLimit: LZYUMI_HISTORY_REQUEST_LIMIT,
     detailLimit: LZYUMI_DETAIL_REQUEST_LIMIT,
   });
+  const failureClasses = { transport: 0, provider: 0, unknown: 0 };
+
+  let terminalRecorded = false;
+  const recordTerminal = ({ terminal, retryable, result }) => {
+    terminalRecorded = true;
+    recordLzyumiDiscoveryEvent({
+      terminal,
+      retryable,
+      durationMs: Date.now() - startedAt,
+      attempt: job.attempts,
+      budget: result?.budget ?? budget.snapshot(),
+      candidatesConsidered: result?.candidatesConsidered,
+      sourcesChecked: result?.sourcesChecked,
+      historyFailures: result?.historyFailures,
+      detailFailures: result?.detailFailures,
+      transportFailures: failureClasses.transport,
+      providerFailures: failureClasses.provider,
+      unknownFailures: failureClasses.unknown,
+    });
+  };
 
   let result;
   try {
+    lzyumiDiscoveryCooldown.assertAvailable();
     result = await findBoundedLzyumiMatch({
       players: searchPlayers,
       filters: LZYUMI_FILTERS,
@@ -2355,6 +2384,7 @@ async function findMatchingGameBounded(job) {
       matchRoster: (detail) => matchVerifiedRoster(players, detail),
       requiredMatches: REQUIRED_MATCHES,
       onLookupError: ({ stage, error, playerIndex, filter }) => {
+        failureClasses[classifyLzyumiLookupFailure(error)] += 1;
         console.warn(`[lzyumi-discovery] ${stage} lookup failed ${JSON.stringify({
           playerIndex,
           filter,
@@ -2364,8 +2394,15 @@ async function findMatchingGameBounded(job) {
       },
     });
   } catch (error) {
+    failureClasses[classifyLzyumiLookupFailure(error)] += 1;
     if (lzyumiDiscoveryCooldown.record(error)) {
       console.warn("[lzyumi-discovery] provider pressure started a bounded discovery cooldown.");
+    }
+    if (!terminalRecorded) {
+      recordTerminal({
+        terminal: discoveryErrorTerminal(error),
+        retryable: true,
+      });
     }
     throw error;
   }
@@ -2383,11 +2420,16 @@ async function findMatchingGameBounded(job) {
   });
 
   const outcome = classifyLzyumiDiscoveryResult(result);
-  if (outcome.kind === "match") return outcome.match;
+  if (outcome.kind === "match") {
+    recordTerminal({ terminal: "match", retryable: false, result });
+    return outcome.match;
+  }
   if (outcome.kind === "provider-incomplete") {
+    recordTerminal({ terminal: "provider-incomplete", retryable: true, result });
     throw new RetryableReportDiscoveryError(formatIncompleteLzyumiDiscovery(outcome));
   }
   if (outcome.kind === "roster-miss") {
+    recordTerminal({ terminal: "roster-miss", retryable: false, result });
     throw new Error(
       `${formatRosterMiss(outcome.best.rosterMatch)} Best candidate: ${formatCandidateSummary(
         outcome.best,
@@ -2396,6 +2438,7 @@ async function findMatchingGameBounded(job) {
     );
   }
   if (outcome.kind === "out-of-window") {
+    recordTerminal({ terminal: "out-of-window", retryable: true, result });
     throw new RetryableReportDiscoveryError(
       `No matching inhouse found in the expected time window; ${gameTimeWindowIssue(
         outcome.closestOutOfWindow.game,
@@ -2404,6 +2447,7 @@ async function findMatchingGameBounded(job) {
     );
   }
 
+  recordTerminal({ terminal: "no-match", retryable: true, result });
   throw new RetryableReportDiscoveryError(
     `No matching inhouse was found within the bounded Lzyumi request budget ` +
     `(${result.budget.history.used}/${result.budget.history.limit} history, ` +
@@ -2667,12 +2711,39 @@ async function processNextJob() {
     if (result.reply) {
       await sendKookMessage(result.responseChannelId, result.reply);
     }
-    console.error(
-      status === "DISCOVERY_RETRY"
-        ? `Report discovery will retry: ${message}`
-        : `Report job failed: ${message}`,
-    );
+    console.error(JSON.stringify({
+      schemaVersion: 1,
+      event: "ecl.report.discovery-job",
+      terminal: status === "DISCOVERY_RETRY" ? "retry" : "failed",
+      attempt: Math.min(20, Math.max(0, Number(job.attempts) || 0)),
+    }));
   }
+}
+
+async function processNextViewerRefreshJob() {
+  if (!LZYUMI_VIEWER_REFRESH_ENABLED) return;
+  const { job } = await siteGet("/api/jobs/lzyumi-viewer-refresh");
+  if (!job) return;
+
+  const result = await processViewerRefreshJob({
+    job,
+    lookupProvider: chinaStatsBrokerLookupProvider,
+    finalize: async (input) => {
+      const response = await sitePost(
+        "/api/jobs/lzyumi-viewer-refresh",
+        input,
+        30_000,
+      );
+      return response.result;
+    },
+  });
+  console.log(JSON.stringify({
+    schemaVersion: 1,
+    event: "ecl.lzyumi.viewer-refresh-job",
+    terminal: clean(result?.status).toLowerCase() || "unknown",
+    terminalCode: clean(result?.terminalCode) || "UNKNOWN",
+    replayed: Boolean(result?.replayed),
+  }));
 }
 
 async function main() {
@@ -2701,6 +2772,7 @@ async function main() {
   for (;;) {
     try {
       await processNextJob();
+      await processNextViewerRefreshJob();
     } catch (error) {
       console.error("Report Engine loop error:", error.response?.data || error.message);
     }

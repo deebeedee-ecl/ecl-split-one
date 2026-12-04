@@ -44,7 +44,7 @@ function issueInput(
   };
 }
 
-test("allows owners and rejects viewers until provider responses can be attested", () => {
+test("owner permits reject viewers because broker-backed viewer refresh is separate", () => {
   const owner = evaluateLzyumiRefreshPermitIssue(issueInput(), policy);
   const viewer = evaluateLzyumiRefreshPermitIssue(issueInput({
     requesterProfileId: "synthetic-viewer",

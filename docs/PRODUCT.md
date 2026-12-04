@@ -77,6 +77,16 @@ ECL must reconcile several identities without treating mutable names as keys:
 
 ELO/LP and match history belong to the stable ECL player identity, not an email, Riot spelling, or KOOK username that can change.
 
+### Profile freshness ownership
+
+**Product requirement.** ECL profiles are scouting surfaces. An authenticated ECL member with an active, KOOK-verified profile should be able to request refresh of another active verified player's stale public League snapshot without waiting for that target owner to visit `/hub/me`. The repository includes the separately reviewed broker-backed viewer flow and public-profile control from ADR 0006, but the current production UI remains owner-only while its dedicated feature flag is disabled; activation is a separate release decision.
+
+Viewer refresh never accepts provider data from the viewer's browser. ECL's report-engine broker verifies the stored target's full Riot ID, China server, and `openId`, and a dedicated durable requester/target job applies strict cross-instance cooldowns, rolling budgets, deduplication, lease ownership, and atomic snapshot replacement. The target does not opt in separately; `showRiotId` continues to control identity disclosure, while every refreshed public response still passes the existing privacy projection. The owner path remains independent and higher priority.
+
+China Stats continues to provide a separate read-only analytics journey. Its in-memory capability is not durable profile-write authorization and cannot bypass the viewer-refresh job boundary.
+
+Tournament registration and approved-result identities are immutable event evidence; a later Hub rename never rewrites them. Immutability does not make the stored full Riot ID permanently public. Split II's accepted terms authorize ECL to store identity, results, and statistics but do not grant a separate perpetual-publication exception. Public registration, roster, and result projections therefore show a registered participant's snapshot Riot ID only while the linked profile currently allows `showRiotId`; a matching opt-out on a duplicate account wins. Admin/review flows retain the exact stored snapshot. An unregistered guest has no ECL privacy choice or explicit publication consent, so the guest's full Riot ID remains private evidence while the approved display label, substitute status, and competitive result remain public.
+
 ## Current navigation
 
 **Verified current from the 2026-11-07 code, supplied account screenshot, and an authenticated read-only Playwright walkthrough of the deployed Hub.**
@@ -123,6 +133,7 @@ to the protected admin route and the player Hub no longer advertises the tool.
 ## Product invariants
 
 - A displayed rank/profile snapshot identifies the exact full Riot ID, China server, and `openId` it represents.
+- Owner refresh remains independent and higher priority; the planned viewer path may replace only a stale target snapshot through the broker-backed durable job contract in ADR 0006.
 - A partial provider failure never creates a mixed fresh/stale snapshot or a false refresh timestamp.
 - A reported game cannot change ECL stats or LP more than once.
 - A session's saved ten-player roster is the basis for report validation; admin overrides must be explicit and auditable.

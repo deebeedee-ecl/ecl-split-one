@@ -99,7 +99,15 @@ The first demo is complete only when the following user journey feels coherent.
 - Search the loaded snapshot by full Riot ID.
 - Show rank, full Riot ID, tier, LP, available champion context, and honest
   unavailable fields.
-- Make every row clearly clickable and open the corresponding live profile.
+- Use a responsive, rank-ordered card grid on desktop so the ladder uses both
+  axes instead of becoming one sparse full-width list. Preserve an obvious
+  linear order and collapse to one column when space is limited.
+- Give the current top three one podium treatment: first place is the visual
+  anchor, while second and third retain distinct silver and bronze emphasis.
+  Do not repeat those players in the card grid below the podium. Tier filters
+  and Riot-ID search must still return every matching player exactly once.
+- Make every player card clearly clickable and open the corresponding live
+  profile.
 - Use one compact hierarchy consistent with the player-profile design; avoid a
   large marketing hero that pushes the data below the fold.
 - Show snapshot freshness and coverage without presenting collector metadata as
@@ -120,6 +128,9 @@ The first demo is complete only when the following user journey feels coherent.
 
 - Use compact rows with clear win/loss color, champion portrait, champion name,
   role, queue, timestamp, K/D/A, and MVP/SVP emphasis when verified.
+- Once detail is available, use the otherwise empty row space for recognizable
+  final items and compact, visually grouped K/D/A, damage, gold, score, and
+  duration values. Do not fall back to a long line of undifferentiated text.
 - Visually distinguish champion, role, and queue instead of rendering them as
   equivalent text.
 - Add role icons where the normalized role is reliable.
@@ -145,7 +156,31 @@ The first demo is complete only when the following user journey feels coherent.
 - Show the opponent's champion and clickable Riot ID plus final K/D/A, gold,
   champion damage, kill participation, match result, and team score/objective
   context when available.
-- Optionally show allied and enemy junglers from the same match.
+- Keep the searched player on the left and the same-role opponent on the right.
+  Put final items beside each identity rather than treating them as another
+  statistic row, and make the item icons large enough to recognize at normal
+  desktop zoom.
+- Present exact values in a symmetric comparison table. Use horizontal bars for
+  comparable quantities such as gold, champion damage, kill participation, and
+  damage taken when that field has passed the current provider audit; keep
+  K/D/A, score, MVP/SVP, and items as exact labeled values.
+  Bars communicate relative magnitude but must not replace the numbers.
+- Kill participation uses the standard `(kills + assists) / team kills`
+  formula and a fixed 0–100% visual scale. If the projected final scoreboard
+  would produce a value above 100%, omit KP instead of clamping or presenting
+  inconsistent data as valid.
+- Render team kills, gold, towers, dragons, and barons as stacked symmetric
+  comparison bars so the stronger side is visible at a glance. Mirror the
+  searched player's identity and final-item alignment against the opponent's
+  side to preserve the left-versus-right reading direction.
+- When both roles are unambiguous, show a role-relevant supporting pair from the
+  same final scoreboard:
+  - Top and Middle compare the allied and enemy junglers.
+  - Jungle compares the allied and enemy middle players.
+  - Bottom compares the allied and enemy supports.
+  - Support compares the allied and enemy bottom players.
+  If either supporting participant is missing or ambiguous, omit the context
+  instead of inferring it.
 - Label all comparisons as final-state data. Do not imply lane-at-15, gank
   attribution, build order, or timeline coverage.
 - Stay inside the existing five-detail-request ceiling.
@@ -160,8 +195,62 @@ The first demo is complete only when the following user journey feels coherent.
 - Avoid blank screens and ambiguous indefinite spinners.
 - Present user-meaningful progress such as finding the player, loading ranked
   queues, and preparing match details without mentioning provider internals.
+- Write labels and explanations for the person analysing a player, not for the
+  implementation. Avoid UI copy such as "provider sample", "detail request",
+  "capability", "payload", or "projection". Use concrete alternatives such as
+  "Recent ranked games", "Game details", "Show 5 more matches", and "End of
+  game".
 - Desktop is the primary demo surface; mobile must remain readable and
   functional but does not need a separate redesign before the first demos.
+
+### 7. Detail loading and expiry
+
+- The target history experience begins with five recent games whose complete
+  final-state details are prepared together: K/D/A, items, gold, damage,
+  MVP/SVP, numeric score, duration, scoreboard, and matchup evidence when those
+  fields are available.
+- Additional history is user-initiated in groups of five with a **Show 5 more
+  matches** action. Do not use infinite scroll or silently spend more provider
+  requests because the page was scrolled.
+- Already loaded, identity-verified normalized results remain visible for the
+  lifetime of the page or browser session. Expiry may prevent a new provider
+  request, but it must not erase coherent data already shown or replace it with
+  a misleading "lookup expired" dead end.
+- A refresh is requested only when the user asks for data that is not already
+  available. Do not persist raw provider payloads or weaken the account-bound
+  capability checks to achieve this.
+- **Open implementation constraint:** the current contract permits five unique
+  detail requests per lookup. The first rich batch fits that ceiling; a second
+  batch does not. Before implementing **Show 5 more matches**, choose and test a
+  bounded contract such as an explicitly user-triggered next batch backed by a
+  normalized cache. The prototype may show the intended control, but production
+  must continue blocking a sixth unique detail request until that contract is
+  approved.
+
+### 8. Provider-field evidence
+
+Use three evidence levels so product planning does not turn a provider-shaped
+field into a promise:
+
+- **Allowlisted today:** identity, champion, role, result, K/D/A, gold, champion
+  damage, kill participation, provider score, MVP/SVP, seven final item slots,
+  match duration, team kills, team gold, towers, dragons, and barons.
+- **Present in the committed historical detail fixture but not yet part of the
+  China Stats projection:** final champion level (`dengji`), damage taken
+  (`echartsMap.totalDamageTaken`), and two numeric fields whose observed values
+  match summoner-spell IDs (`detailRune1` and `detailRune2`). These require a
+  current ranked Summoner's Rift shape audit before product use.
+- **Possible but not verified:** `detailSperk1` through `detailSperk6` may
+  represent rune/perk data, but the historical sample contains only zeroes.
+- **Not found in the current detail evidence:** CS, match XP, vision score,
+  wards, physical/magic/true damage breakdown, patch/game version, lane-at-15,
+  a gold or XP timeline, gank attribution, and build order.
+
+Do not expose a field merely because it appears in a raw response. A new field
+must have stable semantics, current representative samples, an explicit broker
+allowlist, normalization, missing-data behavior, and focused tests. Timeline-
+derived claims require actual time-series or event evidence; they cannot be
+derived from an end-of-game snapshot.
 
 ## Definition of Done
 
@@ -250,9 +339,13 @@ These ideas are valuable but must not delay the first external demonstrations:
   detail cache. A loaded detail becomes a comparison only when the searched
   player has a reliable normalized role and exactly one opponent has that same
   role. The comparison uses final K/D/A, gold, champion damage, kill
-  participation, result, team kills/objectives, and optional unambiguous jungle
-  context. It makes no lane-phase, gank-attribution, build-order, or timeline
-  claim and introduces no database or provider write.
+  participation, numeric score, MVP/SVP, final items, duration, result, and
+  team kills/gold/objectives. Comparable quantities use symmetric horizontal
+  bars without hiding their exact values. The optional supporting pair is
+  role-dependent: junglers for Top/Middle, middle players for Jungle, supports
+  for Bottom, and bottom players for Support. It makes no lane-phase, gank-
+  attribution, build-order, or timeline claim and introduces no database or
+  provider write.
 
 ### Production delivery checkpoint: role and recent-stat label correctness
 
@@ -340,11 +433,14 @@ These ideas are valuable but must not delay the first external demonstrations:
 
 - WeGame ladder snapshots do not provide W/L records. Display unavailable, not
   `0W / 0L` or an inferred record.
-- Viewer-triggered public-scale refresh remains unresolved. The approved broker
-  is bounded for the allowlisted demo with caller-bound TTL capabilities,
-  per-subject warm-instance limits, and five unique details. A public product
-  still needs durable cross-instance pressure controls and a reviewed trust
-  model.
+- Public-scale China Stats access and refresh remain unresolved. The approved
+  broker is bounded for the allowlisted demo with caller-bound TTL
+  capabilities, per-subject warm-instance limits, and five unique details. A
+  public China Stats product still needs durable cross-instance pressure
+  controls and a reviewed trust model. ECL public-profile viewer refresh is a
+  separate retained requirement under ADR 0006 with its own durable job,
+  requester/target limits, atomic writer, and feature flag; it does not turn
+  the China Stats capability into write authorization.
 - The exact long-term legality, licensing, and commercial durability of every
   upstream source remains an open business risk, not a UI assumption.
 
@@ -357,7 +453,8 @@ Target duration: five minutes.
 3. Search or select an interesting player and open the live profile.
 4. Read rank, recent form, role/champion context, and match history.
 5. Expand one match, inspect both teams, and open another participant.
-6. Open Matchups and explain one final-state comparison plus jungle context.
+6. Open Matchups and explain one final-state comparison plus its role-relevant
+   supporting pair.
 7. Ask which part would change the reviewer's current scouting or analysis
    workflow.
 

@@ -19,6 +19,8 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
+import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
+import type { LzyumiOwnerRefreshFailureCode } from "@/lib/lzyumi-refresh-observability";
 
 const DEFAULT_LZYUMI_BROWSER_BASE = "https://a.2025lol.top/lzyumi/lol";
 
@@ -136,6 +138,7 @@ type PermitRow = {
   targetProfileId: string;
   status: "ISSUED" | "COMPLETED" | "REJECTED" | "EXPIRED";
   expiresAt: Date;
+  terminalCode: string | null;
 };
 
 async function lockPermitScopes(
@@ -192,6 +195,7 @@ function infoUrl({
   url.searchParams.set("seleMe", "1");
   url.searchParams.set("filter", String(filter));
   url.searchParams.set("openId", openId);
+  url.searchParams.set("modelId", "1");
   url.searchParams.set("lzyumiSign", lzyumiSign);
   url.searchParams.set("signStr", signStr);
   return url.toString();
@@ -396,6 +400,98 @@ export type LzyumiRefreshPermitSnapshotInput = {
   recentStat?: unknown;
 };
 
+export type LzyumiRefreshPermitFailureResult =
+  | { status: "recorded"; changed: boolean }
+  | { status: "rejected"; code: string };
+
+export async function recordLzyumiRefreshPermitFailure({
+  requesterUserId,
+  targetProfileId,
+  permitToken,
+  code,
+  now = new Date(),
+  database = prisma,
+}: {
+  requesterUserId: string;
+  targetProfileId: string;
+  permitToken: string;
+  code: LzyumiOwnerRefreshFailureCode;
+  now?: Date;
+  database?: typeof prisma;
+}): Promise<LzyumiRefreshPermitFailureResult> {
+  const requester = await database.accountProfile.findUnique({
+    where: { userId: requesterUserId },
+    select: { id: true },
+  });
+  if (!requester) return { status: "rejected", code: "PERMIT_INVALID" };
+
+  const tokenHash = hashLzyumiRefreshPermitToken(permitToken);
+  return database.$transaction(async (transaction) => {
+    const rows = await transaction.$queryRaw<PermitRow[]>(Prisma.sql`
+      SELECT
+        id,
+        token_hash AS "tokenHash",
+        requester_profile_id AS "requesterProfileId",
+        target_profile_id AS "targetProfileId",
+        status,
+        expires_at AS "expiresAt",
+        terminal_code AS "terminalCode"
+      FROM public.lzyumi_refresh_permits
+      WHERE token_hash = ${tokenHash}
+      FOR UPDATE
+    `);
+    const permit = rows[0] ?? null;
+    if (!permit) return { status: "rejected" as const, code: "PERMIT_INVALID" };
+    if (
+      permit.requesterProfileId !== requester.id ||
+      permit.targetProfileId !== targetProfileId
+    ) {
+      return { status: "rejected" as const, code: "OWNER_ONLY" };
+    }
+    if (requester.id !== targetProfileId) {
+      return { status: "rejected" as const, code: "OWNER_ONLY" };
+    }
+    if (permit.status === "REJECTED" && permit.terminalCode === code) {
+      return { status: "recorded" as const, changed: false };
+    }
+    if (permit.status !== "ISSUED") {
+      return { status: "rejected" as const, code: "PERMIT_ALREADY_USED" };
+    }
+    if (permit.expiresAt.getTime() <= now.getTime()) {
+      await transaction.$executeRaw(Prisma.sql`
+        UPDATE public.lzyumi_refresh_permits
+        SET
+          status = 'EXPIRED'::public."LzyumiRefreshPermitStatus",
+          terminal_code = 'PERMIT_EXPIRED',
+          completed_at = ${now},
+          updated_at = ${now}
+        WHERE id = ${permit.id}::uuid
+          AND status = 'ISSUED'::public."LzyumiRefreshPermitStatus"
+      `);
+      return { status: "rejected" as const, code: "PERMIT_EXPIRED" };
+    }
+
+    const changed = await transaction.$executeRaw(Prisma.sql`
+      UPDATE public.lzyumi_refresh_permits
+      SET
+        status = 'REJECTED'::public."LzyumiRefreshPermitStatus",
+        terminal_code = ${code},
+        completed_at = ${now},
+        updated_at = ${now}
+      WHERE id = ${permit.id}::uuid
+        AND status = 'ISSUED'::public."LzyumiRefreshPermitStatus"
+    `);
+    if (changed !== 1) {
+      throw new Error("The refresh permit outcome could not be recorded exactly once.");
+    }
+    return { status: "recorded" as const, changed: true };
+  }, {
+    isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    maxWait: 10_000,
+    timeout: 15_000,
+  });
+}
+
 export type LzyumiRefreshPermitConsumeResult =
   | {
       status: "completed";
@@ -439,7 +535,8 @@ export async function consumeLzyumiRefreshPermit({
         requester_profile_id AS "requesterProfileId",
         target_profile_id AS "targetProfileId",
         status,
-        expires_at AS "expiresAt"
+        expires_at AS "expiresAt",
+        terminal_code AS "terminalCode"
       FROM public.lzyumi_refresh_permits
       WHERE token_hash = ${tokenHash}
       FOR UPDATE
@@ -527,11 +624,9 @@ export async function consumeLzyumiRefreshPermit({
     }
 
     const ranks = getLzyumiRankRows(refresh.rawProfile);
-    const updated = await transaction.accountProfile.updateMany({
-      where: {
-        id: targetProfileId,
-        lzyumiLastLookupAt: target.lzyumiLastLookupAt,
-      },
+    const replaced = await replaceLzyumiSnapshotIfCurrent({
+      database: transaction,
+      target,
       data: {
         openId: refresh.identity.openId,
         lzyumiVerifiedAt: now,
@@ -544,7 +639,7 @@ export async function consumeLzyumiRefreshPermit({
         currentRank: ranks.solo || ranks.flex ? currentRank(refresh.rawProfile) : null,
       },
     });
-    if (updated.count !== 1) {
+    if (!replaced) {
       await rejectPermit(transaction, permit!.id, "CONCURRENT_REFRESH", now);
       return { status: "rejected" as const, code: "CONCURRENT_REFRESH" };
     }

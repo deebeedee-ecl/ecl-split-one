@@ -6,6 +6,13 @@ import { pathToFileURL } from "node:url";
 export const BASELINE_DATABASE_URL_ENV = "ECL_PRISMA_BASELINE_DATABASE_URL";
 export const DEFAULT_BASELINE_OUTPUT_DIR = ".tmp/prisma-baseline";
 
+export class PrismaBaselineDriftError extends Error {
+  constructor(message = "Prisma schema drift was detected; stop the release and review the ignored artifacts.") {
+    super(message);
+    this.name = "PrismaBaselineDriftError";
+  }
+}
+
 function readOption(argv, name) {
   const prefix = `${name}=`;
   const matches = argv.filter((argument) => argument.startsWith(prefix));
@@ -16,13 +23,14 @@ function readOption(argv, name) {
 function assertKnownArguments(argv) {
   const known = new Set([
     "--execute-read-only",
+    "--fail-on-drift",
     "--target=production-read-only",
   ]);
 
   for (const argument of argv) {
     if (known.has(argument) || argument.startsWith("--output-dir=")) continue;
     throw new Error(
-      "Unknown argument. Use only --target, --output-dir, and --execute-read-only.",
+      "Unknown argument. Use only --target, --output-dir, --execute-read-only, and --fail-on-drift.",
     );
   }
 }
@@ -48,8 +56,15 @@ export function parsePrismaBaselineInspectArgs(argv, cwd = process.cwd()) {
     throw new Error("Use --target=production-read-only to name the intended environment.");
   }
 
+  const executeReadOnly = argv.includes("--execute-read-only");
+  const failOnDrift = argv.includes("--fail-on-drift");
+  if (failOnDrift && !executeReadOnly) {
+    throw new Error("--fail-on-drift requires --execute-read-only.");
+  }
+
   return {
-    executeReadOnly: argv.includes("--execute-read-only"),
+    executeReadOnly,
+    failOnDrift,
     outputDir: resolveOutputDir(cwd, readOption(argv, "--output-dir")),
   };
 }
@@ -127,13 +142,14 @@ function runDiff({ cwd, databaseUrl, outputPath, script }) {
 }
 
 export function baselineInspectPlan(
-  { outputDir, executeReadOnly },
+  { outputDir, executeReadOnly, failOnDrift },
   cwd = process.cwd(),
 ) {
   return {
     schemaVersion: 1,
     target: "production-read-only",
     mode: executeReadOnly ? "execute-read-only" : "plan",
+    failOnDrift: Boolean(failOnDrift),
     databaseUrlEnv: BASELINE_DATABASE_URL_ENV,
     outputDir: path.relative(cwd, outputDir),
     writesDatabase: false,
@@ -145,6 +161,7 @@ export function runPrismaBaselineInspection({
   argv = process.argv.slice(2),
   cwd = process.cwd(),
   env = process.env,
+  runDiffImpl = runDiff,
 } = {}) {
   const options = parsePrismaBaselineInspectArgs(argv, cwd);
   const plan = baselineInspectPlan(options, cwd);
@@ -161,13 +178,13 @@ export function runPrismaBaselineInspection({
 
   const summaryPath = path.join(options.outputDir, "live-to-prisma.txt");
   const scriptPath = path.join(options.outputDir, "live-to-prisma.sql");
-  const summaryDrift = runDiff({
+  const summaryDrift = runDiffImpl({
     cwd,
     databaseUrl,
     outputPath: summaryPath,
     script: false,
   });
-  const scriptDrift = runDiff({
+  const scriptDrift = runDiffImpl({
     cwd,
     databaseUrl,
     outputPath: scriptPath,
@@ -196,6 +213,10 @@ export function runPrismaBaselineInspection({
     manifest: path.relative(cwd, manifestPath),
   }));
 
+  if (manifest.driftDetected && options.failOnDrift) {
+    throw new PrismaBaselineDriftError();
+  }
+
   return manifest;
 }
 
@@ -207,6 +228,6 @@ if (isMain) {
     runPrismaBaselineInspection();
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Baseline inspection failed.");
-    process.exitCode = 1;
+    process.exitCode = error instanceof PrismaBaselineDriftError ? 2 : 1;
   }
 }

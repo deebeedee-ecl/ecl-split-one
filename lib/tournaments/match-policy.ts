@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { topDenseRanks } from "./ranking";
 
 export class TournamentError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -50,7 +51,7 @@ export function storedProviderId(value: unknown) {
   return /^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId) ? providerId : null;
 }
 
-export function parseReport(value: unknown): ReportInput {
+export function parseReport(value: unknown, options: { allowMissingExternalGameIdentity?: boolean } = {}): ReportInput {
   const b = object(value), p = object(b.payload);
   if (!["MANUAL", "JSON", "HUB"].includes(String(b.source))) throw new TournamentError("Choose a report source.");
   const source = b.source as ReportInput["source"];
@@ -91,7 +92,7 @@ export function parseReport(value: unknown): ReportInput {
   const leagueGameId = b.leagueGameId ? text(b.leagueGameId, 20) : null;
   const providerId = b.providerId ? text(b.providerId, 200) : null;
   if (providerId && !/^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId)) throw new TournamentError("Provider ID has an invalid format.");
-  if (!leagueGameId && !providerId) throw new TournamentError("Provide an exact League Game ID or verified Lzyumi provider ID.");
+  if (!leagueGameId && !providerId && !options.allowMissingExternalGameIdentity) throw new TournamentError("Provide an exact League Game ID or verified Lzyumi provider ID.");
   if (leagueGameId && !/^\d{5,20}$/.test(leagueGameId)) throw new TournamentError("Game ID must contain 5–20 digits.");
   let evidence: ReportInput["evidence"];
   if (b.evidence) {
@@ -104,16 +105,106 @@ export function parseReport(value: unknown): ReportInput {
     ...(b.raw !== undefined ? { raw: b.raw } : {}), ...(evidence ? { evidence } : {}), ...(b.replacesId ? { replacesId: text(b.replacesId, 100) } : {}) };
 }
 
+type ScreenshotAwardPredecessor = {
+  id: string;
+  platform: string;
+  source: string;
+  leagueGameId: string | null;
+  payload: unknown;
+  raw: unknown;
+  evidence?: unknown;
+};
+
+function containsEvidenceKey(value: unknown, key: string, depth = 0): boolean {
+  if (depth > 6 || !value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((entry) => containsEvidenceKey(entry, key, depth + 1));
+  const record = value as Record<string, unknown>;
+  return Object.prototype.hasOwnProperty.call(record, key)
+    || Object.values(record).some((entry) => containsEvidenceKey(entry, key, depth + 1));
+}
+
+function awardInvariantPayload(value: MatchPayload) {
+  return {
+    winnerTeamId: value.winnerTeamId,
+    durationSeconds: value.durationSeconds,
+    playedAt: instant(value.playedAt),
+    note: value.note ?? "",
+    statsComplete: value.statsComplete === true,
+    players: [...value.players].map((player) => ({
+      profileId: player.profileId,
+      teamId: player.teamId,
+      name: player.name ?? "",
+      riotId: player.riotId ?? "",
+      substitute: player.substitute === true,
+      guestSubstitute: player.guestSubstitute === true,
+      mvp: player.mvp === true,
+      champion: player.champion ?? null,
+      items: player.items ?? null,
+      damage: player.damage ?? null,
+      gold: player.gold ?? null,
+      position: player.position ?? null,
+      kills: player.kills ?? null,
+      deaths: player.deaths ?? null,
+      assists: player.assists ?? null,
+    })).sort((left, right) => left.profileId.localeCompare(right.profileId)),
+  };
+}
+
+export function screenshotOnlyAwardCorrectionBlockers(
+  input: ReturnType<typeof parseReport>,
+  predecessor: ScreenshotAwardPredecessor | undefined,
+) {
+  const blockers: string[] = [];
+  if (!input.replacesId || !predecessor || predecessor.id !== input.replacesId) {
+    blockers.push("A screenshot-only award correction must replace the current approved fixture game.");
+    return blockers;
+  }
+  if (input.leagueGameId || input.providerId || predecessor.leagueGameId || storedProviderId(predecessor.raw)) {
+    blockers.push("The screenshot-only award exception is broader than this result requires.");
+  }
+  if (input.platform !== predecessor.platform || input.source !== predecessor.source) {
+    blockers.push("A screenshot-only award correction must preserve the report platform and source.");
+  }
+  if (!predecessor.evidence && !containsEvidenceKey(predecessor.raw, "previousScreenshotDraft")) {
+    blockers.push("The current result has no retained screenshot evidence for an award-only correction.");
+  }
+  const current = predecessor.payload as MatchPayload;
+  if (!current || !Array.isArray(current.players) || current.players.length !== 10) {
+    blockers.push("The current result payload cannot support an award-only correction.");
+    return blockers;
+  }
+  if (JSON.stringify(awardInvariantPayload(current)) !== JSON.stringify(awardInvariantPayload(input.payload))) {
+    blockers.push("A screenshot-only award correction may change only the SVP flag.");
+  }
+  if (current.players.filter((player) => player.svp === true).length !== 0) {
+    blockers.push("The current result already has an SVP and requires a normal evidence-backed correction.");
+  }
+  const selected = input.payload.players.filter((player) => player.svp === true);
+  if (selected.length !== 1 || selected[0].teamId === input.payload.winnerTeamId) {
+    blockers.push("A screenshot-only award correction must select exactly one losing-team SVP.");
+  }
+  return [...new Set(blockers)];
+}
+
 export function calculateTables(teams: { id: string; name: string }[], fixtures: { id: string; stage: string; bestOf: number; homeTeamId: string; awayTeamId: string }[], reports: { fixtureId: string; payload: unknown }[]) {
   const standings = teams.map(t => ({ ...t, played: 0, wins: 0, losses: 0, winTimeSeconds: 0, tied: false }));
-  const stats = new Map<string, { profileId: string; name: string; teamId: string; games: number; statGames: number; kills: number; deaths: number; assists: number; mvps: number; kda: number | null }>();
+  const stats = new Map<string, { profileId: string; name: string; teamId: string; games: number; statGames: number; kills: number; deaths: number; assists: number; mvps: number; svps: number; damage: number; damageGames: number; damageSeconds: number; teamKills: number; championIds: Set<string> }>();
+  const uniqueChampions = new Set<string>();
+  let completeGames = 0, totalKills = 0, totalDurationSeconds = 0;
   for (const report of reports) {
     const p = report.payload as MatchPayload;
+    const complete = p.players.every(row => row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined);
+    const teamKills = new Map<string, number>();
+    for (const row of p.players) if (row.kills !== undefined) teamKills.set(row.teamId, (teamKills.get(row.teamId) ?? 0) + row.kills);
+    if (complete) { completeGames++; totalKills += [...teamKills.values()].reduce((sum, kills) => sum + kills, 0); }
+    totalDurationSeconds += p.durationSeconds;
     for (const row of p.players) {
-      const v = stats.get(row.profileId) ?? { profileId: row.profileId, name: row.name, teamId: row.teamId, games: 0, statGames: 0, kills: 0, deaths: 0, assists: 0, mvps: 0, kda: null };
+      const v = stats.get(row.profileId) ?? { profileId: row.profileId, name: row.name, teamId: row.teamId, games: 0, statGames: 0, kills: 0, deaths: 0, assists: 0, mvps: 0, svps: 0, damage: 0, damageGames: 0, damageSeconds: 0, teamKills: 0, championIds: new Set<string>() };
       if(v.teamId!==row.teamId)v.teamId='FLOATER';
-      v.games++; if (row.mvp) v.mvps++;
-      if (row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined) { v.statGames++; v.kills += row.kills; v.deaths += row.deaths; v.assists += row.assists; }
+      v.games++; if (row.mvp) v.mvps++; if (row.svp) v.svps++;
+      if (row.kills !== undefined && row.deaths !== undefined && row.assists !== undefined) { v.statGames++; v.kills += row.kills; v.deaths += row.deaths; v.assists += row.assists; v.teamKills += teamKills.get(row.teamId) ?? 0; }
+      if (row.damage !== undefined) { v.damage += row.damage; v.damageGames++; v.damageSeconds += p.durationSeconds; }
+      if (row.champion) { v.championIds.add(row.champion); uniqueChampions.add(row.champion); }
       stats.set(row.profileId, v);
     }
   }
@@ -128,10 +219,28 @@ export function calculateTables(teams: { id: string; name: string }[], fixtures:
   }
   standings.sort((a, b) => b.wins - a.wins || a.winTimeSeconds - b.winTimeSeconds || a.name.localeCompare(b.name));
   for (const row of standings) row.tied = standings.some(t => t.id !== row.id && t.wins === row.wins && t.winTimeSeconds === row.winTimeSeconds && row.played > 0 && t.played > 0);
-  const players = [...stats.values()].map(v => ({ ...v, kda: v.statGames ? Math.round((v.kills + v.assists) / Math.max(1, v.deaths) * 100) / 100 : null }));
-  return { standings, players, leaders: {
-    kda: players.filter(p => p.statGames).sort((a, b) => (b.kda ?? 0) - (a.kda ?? 0) || b.statGames - a.statGames || a.name.localeCompare(b.name)).slice(0, 3),
+  const players = [...stats.values()].map(({ championIds, ...v }) => ({ ...v,
+    championCount: championIds.size,
+    kda: v.statGames ? Math.round((v.kills + v.assists) / Math.max(1, v.deaths) * 100) / 100 : null,
+    damagePerMinute: v.damageSeconds ? Math.round(v.damage / (v.damageSeconds / 60)) : null,
+    killParticipation: v.teamKills ? Math.min(100, Math.round((v.kills + v.assists) / v.teamKills * 1000) / 10) : null,
+  }));
+  const ratioEligible = players.filter(p => p.statGames >= 5);
+  return { standings, players, summary: {
+    games: reports.length,
+    completeGames,
+    totalKills,
+    killsPerGame: completeGames ? Math.round(totalKills / completeGames * 10) / 10 : null,
+    averageDurationSeconds: reports.length ? Math.round(totalDurationSeconds / reports.length) : null,
+    uniqueChampions: uniqueChampions.size,
+  }, leaders: {
+    kda: ratioEligible.sort((a, b) => (b.kda ?? 0) - (a.kda ?? 0) || b.statGames - a.statGames || a.name.localeCompare(b.name)).slice(0, 3),
     assists: players.filter(p => p.statGames).sort((a, b) => b.assists - a.assists || a.name.localeCompare(b.name)).slice(0, 3),
-    mvps: players.filter(p => p.mvps).sort((a, b) => b.mvps - a.mvps || a.name.localeCompare(b.name)).slice(0, 3),
+    kills: players.filter(p => p.statGames).sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name)).slice(0, 3),
+    damagePerMinute: players.filter(p => p.damageGames >= 5 && p.damagePerMinute !== null).sort((a, b) => (b.damagePerMinute ?? 0) - (a.damagePerMinute ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
+    killParticipation: ratioEligible.filter(p => p.killParticipation !== null).sort((a, b) => (b.killParticipation ?? 0) - (a.killParticipation ?? 0) || a.name.localeCompare(b.name)).slice(0, 3),
+    championPool: topDenseRanks(players.filter(p => p.games).sort((a, b) => b.championCount - a.championCount || a.name.localeCompare(b.name)), p => p.championCount),
+    mvps: topDenseRanks(players.filter(p => p.mvps).sort((a, b) => b.mvps - a.mvps || a.name.localeCompare(b.name)), p => p.mvps),
+    svps: topDenseRanks(players.filter(p => p.svps).sort((a, b) => b.svps - a.svps || a.name.localeCompare(b.name)), p => p.svps),
   } };
 }

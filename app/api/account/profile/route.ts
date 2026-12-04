@@ -12,6 +12,7 @@ import {
   toStoredLzyumiProfileSnapshot,
   toStoredLzyumiRecentStatSnapshot,
 } from "@/lib/lzyumi-snapshot";
+import { isSameLzyumiSnapshotWriteTarget } from "@/lib/lzyumi-snapshot-write";
 import { syncPlayerForProfile } from "@/lib/player-profile-sync";
 import { normalizeRiotPart, normalizeRiotTag, riotIdKey } from "@/lib/riot-id";
 import {
@@ -31,6 +32,17 @@ import {
 } from "@/lib/account-profile-dto";
 
 export const preferredRegion = "icn1";
+
+const lzyumiSnapshotWriteTargetSelect = {
+  id: true,
+  riotName: true,
+  riotTag: true,
+  chinaServerId: true,
+  openId: true,
+  lzyumiLastLookupAt: true,
+} satisfies Prisma.AccountProfileSelect;
+
+class ConcurrentProfileRefreshError extends Error {}
 
 type ProfilePayload = {
   displayName?: string;
@@ -118,7 +130,8 @@ async function runInitialLzyumiRefresh(profile: {
   openId: string | null;
   chinaServerId: number | null;
   riotName: string;
-  riotTag: string | null;
+  riotTag: string;
+  lzyumiLastLookupAt: Date | null;
   lzyumiRawProfile?: unknown;
   lzyumiRecentStat?: unknown;
   lzyumiRankedGames?: unknown;
@@ -316,6 +329,11 @@ export async function POST(request: Request) {
     riotTag: normalizedRiot.riotTag,
   };
 
+  const expectedSnapshotTarget = await prisma.accountProfile.findUnique({
+    where: { userId: account.id },
+    select: lzyumiSnapshotWriteTargetSelect,
+  });
+
   const identity = await resolveLzyumiIdentity(normalizedBody);
   let lzyumi;
 
@@ -346,7 +364,9 @@ export async function POST(request: Request) {
 
   const expiresAt = getKookVerificationExpiresAt();
 
-  const profile = await prisma.$transaction(async (tx) => {
+  let profile;
+  try {
+    profile = await prisma.$transaction(async (tx) => {
     const user = await tx.user.upsert({
       where: {
         id: account.id,
@@ -360,11 +380,31 @@ export async function POST(request: Request) {
       },
     });
 
-    const savedProfile = await tx.accountProfile.upsert({
-      where: {
-        userId: user.id,
-      },
-      update: {
+    await tx.$queryRaw(Prisma.sql`
+      SELECT id
+      FROM public."AccountProfile"
+      WHERE "userId" = ${account.id}
+      FOR UPDATE
+    `);
+    const currentSnapshotTarget = await tx.accountProfile.findUnique({
+      where: { userId: account.id },
+      select: lzyumiSnapshotWriteTargetSelect,
+    });
+    if (
+      Boolean(currentSnapshotTarget) !== Boolean(expectedSnapshotTarget) ||
+      (
+        currentSnapshotTarget &&
+        expectedSnapshotTarget &&
+        !isSameLzyumiSnapshotWriteTarget(currentSnapshotTarget, expectedSnapshotTarget)
+      )
+    ) {
+      throw new ConcurrentProfileRefreshError();
+    }
+
+    const savedProfile = currentSnapshotTarget
+      ? await tx.accountProfile.update({
+      where: { id: currentSnapshotTarget.id },
+      data: {
         displayName: clean(body.displayName),
         email: account.email,
         riotName: clean(normalizedBody.riotName),
@@ -392,7 +432,9 @@ export async function POST(request: Request) {
         championPool: jsonField(body.championPool),
         privacySettings: jsonField(body.privacySettings),
       },
-      create: {
+    })
+      : await tx.accountProfile.create({
+      data: {
         userId: user.id,
         displayName: clean(body.displayName),
         email: account.email,
@@ -454,7 +496,19 @@ export async function POST(request: Request) {
         },
       },
     });
-  });
+    });
+  } catch (error) {
+    if (
+      error instanceof ConcurrentProfileRefreshError ||
+      (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+    ) {
+      return NextResponse.json(
+        { message: "A newer profile snapshot or Riot identity is already stored.", code: "CONCURRENT_REFRESH" },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 
   if (profile) {
     await runInitialLzyumiRefresh(profile);
@@ -520,7 +574,8 @@ export async function PATCH(request: Request) {
         existing.chinaServerId !== targetServer.id),
   );
 
-  const profile = await prisma.accountProfile.update({
+  const updateProfile = (database: Pick<Prisma.TransactionClient, "accountProfile">) =>
+    database.accountProfile.update({
     where: {
       userId: account.id,
     },
@@ -565,7 +620,40 @@ export async function PATCH(request: Request) {
         take: 1,
       },
     },
-  });
+    });
+
+  let profile;
+  try {
+    profile = shouldResolveLzyumi && existing
+      ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw(Prisma.sql`
+            SELECT id
+            FROM public."AccountProfile"
+            WHERE id = ${existing.id}
+            FOR UPDATE
+          `);
+          const currentSnapshotTarget = await tx.accountProfile.findUnique({
+            where: { id: existing.id },
+            select: lzyumiSnapshotWriteTargetSelect,
+          });
+          if (
+            !currentSnapshotTarget ||
+            !isSameLzyumiSnapshotWriteTarget(currentSnapshotTarget, existing)
+          ) {
+            throw new ConcurrentProfileRefreshError();
+          }
+          return updateProfile(tx);
+        })
+      : await updateProfile(prisma);
+  } catch (error) {
+    if (error instanceof ConcurrentProfileRefreshError) {
+      return NextResponse.json(
+        { message: "A newer profile snapshot or Riot identity is already stored.", code: "CONCURRENT_REFRESH" },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 
   if (profile.verificationStatus === "VERIFIED" && profile.accountStatus === "ACTIVE") {
     await syncPlayerForProfile(profile);

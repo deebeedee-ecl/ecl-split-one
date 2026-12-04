@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
       riotName: true,
       riotTag: true,
       chinaServerId: true,
+      lzyumiLastLookupAt: true,
     },
   });
 

@@ -37,7 +37,7 @@ export default function TournamentRosters({ players, loading, teams }: { players
                     <span className={styles.teamRosterLabel}>{(stored?member.captain:member.pot===null)?`Team captain${member.pot!==null?` · Pot ${String(member.pot).padStart(2,"0")}`:''}`:member.pot===null?"Replacement":`Pot ${String(member.pot).padStart(2, "0")}`}</span>
                     <div className={styles.teamRosterIdentity}>
                       <strong><span className={styles.teamRosterTag}>{team.tag}</span>{" "}<span className={styles.teamRosterName}>{member.name}</span></strong>
-                      <span className={styles.teamRosterRiotId}>{member.riotId??riotIds.get(normalize(member.name)) ?? (loading ? "Loading Riot ID…" : "Riot ID unavailable")}</span>
+                      <span className={styles.teamRosterRiotId}>{member.riotId??riotIds.get(normalize(member.name)) ?? (loading ? "Loading Riot ID…" : "Riot ID hidden")}</span>
                     </div>
                   </li>
                 ))}

@@ -14,7 +14,7 @@ type RefreshProfile = {
   id: string;
   displayName: string;
   riotName: string;
-  riotTag: string | null;
+  riotTag: string;
   openId: string | null;
   chinaServerId: number | null;
   lzyumiLastLookupAt: Date | null;
@@ -92,24 +92,30 @@ export async function enqueueDueLzyumiRefreshes(limit: number) {
     },
   });
 
-  await Promise.all(
-    profiles.map((profile) =>
-      prisma.lzyumiRefreshQueue.upsert({
-        where: { profileId: profile.id },
-        update: {
-          status: "PENDING",
-          nextAttemptAt: new Date(),
-        },
-        create: {
-          profileId: profile.id,
-          status: "PENDING",
-          nextAttemptAt: new Date(),
-        },
-      }),
-    ),
-  );
+  const profileIds = profiles.map((profile) => profile.id);
+  const nextAttemptAt = new Date();
+  const [updated, created] = await prisma.$transaction([
+    prisma.lzyumiRefreshQueue.updateMany({
+      where: {
+        profileId: { in: profileIds },
+        status: { not: "PROCESSING" },
+      },
+      data: {
+        status: "PENDING",
+        nextAttemptAt,
+      },
+    }),
+    prisma.lzyumiRefreshQueue.createMany({
+      data: profileIds.map((profileId) => ({
+        profileId,
+        status: "PENDING",
+        nextAttemptAt,
+      })),
+      skipDuplicates: true,
+    }),
+  ]);
 
-  return profiles.length;
+  return updated.count + created.count;
 }
 
 async function nextQueuedProfiles(limit: number) {
@@ -179,13 +185,19 @@ export async function processLzyumiRefreshQueue(limit: number) {
   const results = [];
 
   for (const row of rows) {
-    await prisma.lzyumiRefreshQueue.update({
-      where: { id: row.id },
+    const claimStartedAt = new Date();
+    const claimed = await prisma.lzyumiRefreshQueue.updateMany({
+      where: {
+        id: row.id,
+        status: row.status,
+        updatedAt: row.updatedAt,
+      },
       data: {
         status: "PROCESSING",
-        lastAttemptAt: new Date(),
+        lastAttemptAt: claimStartedAt,
       },
     });
+    if (claimed.count !== 1) continue;
 
     try {
       const result = await refreshAccountProfileStats(row.profile);
@@ -194,8 +206,12 @@ export async function processLzyumiRefreshQueue(limit: number) {
         throw new Error(result.message);
       }
 
-      await prisma.lzyumiRefreshQueue.update({
-        where: { id: row.id },
+      await prisma.lzyumiRefreshQueue.updateMany({
+        where: {
+          id: row.id,
+          status: "PROCESSING",
+          lastAttemptAt: claimStartedAt,
+        },
         data: {
           status: "SUCCEEDED",
           attemptCount: 0,
@@ -219,8 +235,12 @@ export async function processLzyumiRefreshQueue(limit: number) {
         attemptCount >= MAX_ATTEMPTS_BEFORE_NOTIFY &&
         !row.notifiedAt;
 
-      await prisma.lzyumiRefreshQueue.update({
-        where: { id: row.id },
+      const finalized = await prisma.lzyumiRefreshQueue.updateMany({
+        where: {
+          id: row.id,
+          status: "PROCESSING",
+          lastAttemptAt: claimStartedAt,
+        },
         data: {
           status: "FAILED",
           attemptCount,
@@ -230,7 +250,7 @@ export async function processLzyumiRefreshQueue(limit: number) {
         },
       });
 
-      if (shouldNotify) {
+      if (shouldNotify && finalized.count === 1) {
         notifyFailedRefresh(row.profile, message, attemptCount).catch((notifyError) => {
           console.error("KOOK admin refresh failure notification failed:", notifyError);
         });

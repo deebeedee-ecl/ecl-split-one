@@ -1,6 +1,6 @@
 # ECL development and operations runbook
 
-Last reviewed: 2026-11-26
+Last reviewed: 2026-12-03
 
 ## Safe local start
 
@@ -303,7 +303,7 @@ role creation or migration SQL blindly.
 
 #### Manual Lzyumi refresh permit rollout
 
-The permit ledger/API is an additive, disabled-by-default, owner-only capability. Apply and verify its Prisma migration in an isolated preview database before any production schema operation. Preview must prove that simultaneous issuance for one owner target produces only one permit, simultaneous consumption commits only once, invalid provider data preserves the prior snapshot/timestamp, a viewer-bound permit with correct target identity plus forged/foreign history cannot write or advance freshness, and Supabase browser roles have no ledger privileges. Do not enable viewer refresh from a browser-supplied response without a separately reviewed provider-attestation or equivalent trusted-response design.
+The permit ledger/API is an additive, disabled-by-default, owner-only capability. Apply and verify its Prisma migration in an isolated preview database before any production schema operation. Preview must prove that simultaneous issuance for one owner target produces only one permit, simultaneous consumption commits only once, invalid provider data preserves the prior snapshot/timestamp, a viewer-bound permit with correct target identity plus forged/foreign history cannot write or advance freshness, and Supabase browser roles have no ledger privileges. Do not widen the owner permit or reuse a China Stats capability as write authorization; ADR 0006 owns the separate broker-backed viewer job.
 
 Activation requires all of the following variables; missing, non-integer, zero, negative, or incoherent values return `PERMITS_UNAVAILABLE` without issuing a token:
 
@@ -317,6 +317,10 @@ Activation requires all of the following variables; missing, non-integer, zero, 
 Record the reviewed production values before enabling the flag. Deploy schema support first, then compatible API code with the flag off, verify the migration and browser-role revocation, and only then enable the endpoint under separate authorization. The first rollback is setting `LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED=false`; do not drop the ledger or delete its pressure-window history during the initial rollback.
 
 The reviewed initial rollout policy is a two-minute permit TTL, five-minute target-profile cooldown, one-minute requester cooldown, 24-hour requester window, and at most 20 permits per requester in that window. In milliseconds the configured values are `120000`, `300000`, `60000`, and `86400000`; the maximum is `20`. Changing any value is a separate reviewed production-configuration operation.
+
+For any profile-refresh writer change, run the focused cross-writer concurrency regression in addition to the permit tests. It must prove that two writers starting from the same snapshot version commit at most once; an identity change with a still-null timestamp rejects the older writer; admin refresh routes authorize before parsing/provider/database work; every snapshot writer uses the shared identity/freshness guard; and queue claim/finalization is bound to one exact lease attempt. Do not production-smoke this boundary by racing real provider writes. Use synthetic local/preview evidence, then limit production verification to authorization failures and ordinary read-only profile rendering unless a separately approved test identity and write plan exist.
+
+Browser failures after a permit is issued but before consumption must call the authenticated outcome boundary with only the permit token, target profile ID, one allowlisted terminal code, bounded duration, and identity-attempt count. The server rechecks owner binding and records the one-use terminal transition. Do not report raw error text or terminalize `CONSUME_NETWORK_ERROR`: a lost HTTP response cannot prove that the consume transaction did not commit.
 
 For the approved Split II semifinal release, use
 `scripts/release-split-ii-semifinals.ts`. Run `check --target=production` first,
@@ -500,6 +504,21 @@ For an incident or integration change:
 
 For Hub performance diagnostics, run the documented command in `docs/performance/HUB_BASELINE.md`. Each benchmark sample uses a random `X-ECL-Performance-Request-ID`; match it to the structured `ecl.performance` server log. Do not add account, profile, Riot, KOOK, query-string, SQL-argument, or provider fields to performance logs. `Server-Timing` is available on private/uncached instrumented read-API responses, while post-routing page/database phases and publicly cacheable requests are available in the correlated server log.
 
+### Prisma schema-drift review gate
+
+Web CI is deliberately credential-free and does not contact production PostgreSQL. The live drift check runs only from a trusted operator process after explicit production read authorization. Run the credential-free plan first, then the read-only gate:
+
+```powershell
+npm run db:baseline:inspect -- --target=production-read-only
+
+npm run db:baseline:inspect -- `
+  --target=production-read-only `
+  --execute-read-only `
+  --fail-on-drift
+```
+
+Run this gate before requesting authorization for every production schema migration and after any known out-of-band public-schema change. Drift exits with code `2` only after writing the ignored `.tmp/prisma-baseline` manifest, summary, and SQL evidence. Stop the schema release, review those files locally, and classify every difference against `docs/database/PRISMA_MIGRATION_BASELINE.md`. The established manual SQL that Prisma cannot model still counts as a difference and therefore requires the same explicit review; the flag is a stop signal, not an automatic approval mechanism. Never execute generated diff SQL, copy connection details into CI, or commit the ignored artifacts. Record the review outcome in the focused migration PR or authorized operation before continuing.
+
 Useful read-only worker probe syntax is documented in the root README. Provider probes may still expose personal/provider data, so use a known approved test identity and do not commit their output.
 
 ### Lzyumi access triage
@@ -508,7 +527,17 @@ Classify Lzyumi failures before changing tokens, building a companion flow, or c
 
 1. Start with the established signed browser request for ordinary profile/rank/history refreshes. It uses the player's residential IP and is the expected primary path.
 2. Resolve identity with bounded attempts in this order: bare Riot name, full `name#tag`, then variants using the saved `openId` when available. If the full-ID attempt returns code `1` with `battleInfo: null`/`data: null`, continue to the bare-name or saved-identity attempt; do not report empty history.
-   For the authenticated owner's explicit manual refresh, the permit issuance response builds this bundle from the server-stored profile. When the permit flag is disabled, the legacy implicit owner refresh uses `/api/lzyumi-sign?type=profile-refresh` for the same bounded cascade. Neither path returns a standalone `openId` field, and both reject an unauthenticated request. Do not replace them with browser-supplied target identity or reuse them for viewer refresh; the latter remains blocked on trusted response provenance.
+   For the authenticated owner's explicit manual refresh, the permit issuance response builds this bundle from the server-stored profile. When the permit flag is disabled, the legacy implicit owner refresh uses `/api/lzyumi-sign?type=profile-refresh` for the same bounded cascade. Neither path returns a standalone `openId` field, and both reject an unauthenticated request. Do not replace them with browser-supplied target identity or widen them for viewer refresh; ADR 0006 uses a dedicated server-to-server worker job.
+
+For broker-backed viewer refresh, keep contract, additive schema/disabled APIs, worker fetch/finalize, and UI activation in separate reviewed releases. Before any production schema operation, validate the migration in a disposable preview database with browser-role revocation and a recovery plan. Before activation, prove requester KOOK verification, target staleness, all durable requester/target budgets, one active target job, one-attempt claim semantics, lease expiry without retry, exact terminal replay, wrong-token rejection, owner priority, owner/viewer race safety, identity-change rejection, provider-failure preservation, privacy projection, sanitized telemetry, and feature-flag rollback. Run the focused root viewer-refresh and cross-writer tests plus `npm test` in `report-engine/`. Do not production-smoke by deliberately racing real profile writes; use synthetic preview identities and limit production to one separately approved stale-profile canary.
+
+The enqueue, status UI, and worker slices are controlled by `LZYUMI_VIEWER_REFRESH_ENABLED`, whose committed example value is `false`. The same exact value must be configured independently in the web and report-engine deployments; either side remaining false keeps the complete journey unavailable, and a false web value also hides the control. Do not enable it merely because the application code or migration exists. Before any shared migration deployment, record a verified backup/restore point and validate `20261203023000_add_lzyumi_viewer_refresh_jobs` with `prisma migrate deploy` against a disposable isolated PostgreSQL target. Verify the two enums, table, two `RESTRICT` foreign keys, zero-or-one attempt check, 64-hex lease-hash check, active-target partial unique index, pressure-query indexes, successful migration metadata, and zero `PUBLIC`/`anon`/`authenticated` table privileges. Then deploy compatible web and worker code with the flag still false and verify that authenticated enqueue/status return unavailable without creating a row, the public-profile control is absent, and report-engine does not poll the viewer endpoint.
+
+Before production activation, enable both sides only in an isolated environment with synthetic active KOOK-verified requester and stale target identities. Prove the public-profile control is absent for an ineligible requester and fresh/owner target; then prove ready -> queued -> refreshing -> success, deduplicated rejoin, durable cooldown with `retryAt`, provider failure preservation, exact target/job polling rejection, and privacy projection after refresh. Browser payloads must contain only target profile ID, job ID, lifecycle status, allowlisted terminal code, and optional cooldown time. Record the exact web and worker deployments and return both flags to false after the canary. Production activation and its one stale-profile canary still require separate explicit authorization.
+
+The reviewed worker limits are `LZYUMI_VIEWER_REFRESH_LEASE_MS=300000` and `LZYUMI_VIEWER_REFRESH_MAX_CONCURRENT_JOBS=1`; both are required when the flag is enabled. The web boundary accepts only 30,000-600,000 ms and one-to-ten concurrent jobs, enforces the processing ceiling under the queue advisory lock, and hashes the generated token before persistence. Turning the flag off stops new claims; it does not revoke a valid in-flight lease, so finalization can preserve one coherent result during rollback. An expired lease is terminal `FAILED/LEASE_EXPIRED` and is never retried. Do not log the claim target, `openId`, lease token, provider payload, or raw failure. The worker event may contain only the bounded terminal status/code and replay flag.
+
+The migration is an expand-only table/type addition and contains no backfill or cleanup. Its initial rollback is to keep the flag false and leave the unused private table in place; do not drop it or erase pressure history in the first release. A failed shared migration uses the established restore-or-forward-repair process, never manual `_prisma_migrations` edits. Production migration, worker release, web activation, synthetic canary scope, and any later cleanup remain separate authorization boundaries.
 3. Accept a bare-name result only when the returned full Riot ID exactly matches the expected normalized `name#tag`, the returned server is the expected China server, and a coherent `openId` is present. A different tag or server is an identity mismatch, not a fallback success.
 4. After identity resolution, request the needed filters with that verified identity. The owner profile flow requires coherent filter `1`, Solo/Duo filter `2`, and Flex filter `3` responses before calling the snapshot-save endpoint; one failed core filter preserves the previous snapshot and timestamp. For custom-game discovery, filter `1` history rows whose localized title contains `新模式` are candidates only; fetch detail and require structured `gameType === CUSTOM_GAME` before treating a row as a confirmed custom game.
 5. Record only a sanitized outcome: transport failure, HTTP status, provider application code, whether identity matched, response shape/data length, and which requested filters returned coherent data. Never print or copy the token, signed URL, cookies, `openId`, provider game IDs, or raw private payload.
@@ -631,6 +660,23 @@ back both deployments to the last mutually compatible version; do not restore
 the anonymous provider endpoint as an ad-hoc fallback. No database recovery is
 needed because this flow has no durable writes.
 
+### Private evidence retention and cleanup gate
+
+The accepted inventory and policy are in [`decisions/0005-private-match-evidence-retention.md`](decisions/0005-private-match-evidence-retention.md). Cleanup is currently disabled. Do not null, rewrite, export, bulk-delete, or age-filter `TournamentReport.raw`/`evidence`/`reviewNote`, `InhouseReportJob.rawMatchData`/`lastError`, `InhouseSession.reportRawJson`, `MatchGame.ocrRawJson`, or `LzyumiRefreshQueue.lastError` merely because a target interval has elapsed.
+
+The target clocks are 180 days after terminal review/completion for full match evidence and screenshots, and 30 days for queue error text or closed ignored discovery artifacts. Pending/processing/confirmation rows and explicit legal, dispute, incident, or recovery holds do not age out. Normalized competition history and minimal stable dedupe/provenance keys remain durable.
+
+Before proposing a cleanup apply:
+
+1. Prove every reader has moved to the normalized replacement listed in ADR 0005; source search alone is not enough when JSON paths are queried through Prisma or SQL.
+2. Ship compatible schema and backfill/read changes first, with focused projection, dedupe, retry, correction, and recovery tests. Do not bundle evidence reduction into that release.
+3. Produce a read-only dry run that reports only policy/cutoff, field classes, counts/bytes, holds, and blockers. Keep row values and identities out of output and artifacts.
+4. Record a fresh backup, owner, retention, restore target, and tested recovery plan. A backup or restore is its own authorized operation.
+5. Require a new explicit production authorization for an exact operation ID and fingerprint. Apply bounded batches with exact terminal/cutoff/hold predicates and compare-and-swap or row locks.
+6. Persist a sanitized cleanup audit, rerun to prove zero additional changes, and verify public/admin/worker flows before considering destructive schema cleanup in a later release.
+
+If any normalized replacement, hold state, backup, fingerprint, or rollback proof is missing, stop. The correct result is a blocked cleanup, not a broader delete.
+
 ## High-risk operations
 
 The following require explicit approval naming the target environment and operation:
@@ -698,6 +744,8 @@ If provider evidence and the registered full Riot ID disagree, stop and reconcil
 When verified evidence contains an intentional lineup that the normal rules reject, do not relabel a registered player as an unregistered guest and do not weaken the ordinary submit/review route. Use the admin structured-JSON recovery controls or the `tournament:recovery` operator CLI with an approval object scoped to the exact fixture and only the stable profile IDs that require `allowCrossTeamProfileIds`, `allowRepeatAppearanceProfileIds`, or `allowIdentityDriftProfileIds`. Run the read-only recovery preflight, review its bounded blockers/warnings, duplicate checks, invariants and full fingerprint, then apply only after explicit production authorization. Both entry points call the same `preflightTournamentRecovery` and `applyTournamentRecovery` functions; apply rechecks the fingerprint immediately before the standard submit/review flow, stores the approval only in private report evidence, and forces `notify:false`. Run and apply games in series order.
 
 A missing provider key is not permission to rewrite a profile during tournament publication. When the lineup and tournament registration snapshot are independently verified, an owner-approved recovery may name only the affected stable profile IDs in `allowMissingProviderKeyProfileIds`. The dry run rejects unused IDs and records that the durable profile identity remains unchanged.
+
+An existing approved result that was originally retained from screenshot evidence without a League Game ID or Lzyumi provider ID may receive an SVP-only correction through the structured recovery workflow with `allowScreenshotOnlyAwardCorrection: true`. This exception is valid only when the current approved predecessor retains screenshot evidence, the replacement preserves its fixture, source, platform, winner, timestamp, duration, note, ten stable players, statistics, items and MVP byte-for-byte after normalization, and exactly one losing-team player changes from no SVP to SVP. It fails closed when an external identity exists, when the current result already has an SVP, or when any non-SVP payload field changes. It never permits a new result without an external game identity and does not bypass the fingerprint, replacement, audit, notification-off or ranked/inhouse invariants.
 
 ### Reusable read-only preflight
 

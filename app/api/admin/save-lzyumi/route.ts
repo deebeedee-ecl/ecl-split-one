@@ -1,25 +1,20 @@
 import { Prisma } from "@prisma/client";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { hasAdminSession } from "@/lib/admin-session";
 import { getLzyumiRankRows, formatLzyumiRank } from "@/lib/hub-profile";
 import {
   LzyumiSnapshotValidationError,
   resolveLzyumiSnapshotRefresh,
 } from "@/lib/lzyumi-snapshot";
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
+import {
+  parseLzyumiSnapshotVersion,
+  replaceLzyumiSnapshotIfCurrent,
+} from "@/lib/lzyumi-snapshot-write";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-function getAdminSessionSecret() {
-  return process.env.ADMIN_SESSION_SECRET ?? process.env.ADMIN_PASSWORD ?? "ecl2026";
-}
-
-async function requireAdmin() {
-  const jar = await cookies();
-  return jar.get("ecl_admin_session")?.value === getAdminSessionSecret();
-}
 
 function getCurrentRank(raw: unknown): string | null {
   const ranks = getLzyumiRankRows(raw);
@@ -29,12 +24,16 @@ function getCurrentRank(raw: unknown): string | null {
 }
 
 export async function POST(req: Request) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasAdminSession(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 
   let body: {
     profileId?: string;
+    expectedLastLookupAt?: unknown;
     rawProfile?: unknown;
     recentStat?: unknown;
     soloResponse?: unknown;
@@ -52,6 +51,13 @@ export async function POST(req: Request) {
       { error: "profileId and complete Lzyumi responses required" },
       { status: 400 },
     );
+  }
+  if (!Object.prototype.hasOwnProperty.call(body, "expectedLastLookupAt")) {
+    return NextResponse.json({ error: "Snapshot version required" }, { status: 400 });
+  }
+  const expectedLastLookupAt = parseLzyumiSnapshotVersion(body.expectedLastLookupAt);
+  if (!expectedLastLookupAt.ok) {
+    return NextResponse.json({ error: "Invalid snapshot version" }, { status: 400 });
   }
 
   const profile = await prisma.accountProfile.findUnique({
@@ -106,8 +112,12 @@ export async function POST(req: Request) {
 
     const ranks = getLzyumiRankRows(refresh.rawProfile);
     const hasRanks = Boolean(ranks.solo || ranks.flex);
-    await prisma.accountProfile.update({
-      where: { id: profile.id },
+    const replaced = await replaceLzyumiSnapshotIfCurrent({
+      database: prisma,
+      target: {
+        ...profile,
+        lzyumiLastLookupAt: expectedLastLookupAt.value,
+      },
       data: {
         openId: refresh.identity.openId,
         lzyumiVerifiedAt: fetchedAt,
@@ -120,6 +130,12 @@ export async function POST(req: Request) {
         currentRank: hasRanks ? getCurrentRank(refresh.rawProfile) : null,
       },
     });
+    if (!replaced) {
+      return NextResponse.json(
+        { error: "A newer profile snapshot or identity is already stored.", code: "CONCURRENT_REFRESH" },
+        { status: 409 },
+      );
+    }
 
     return NextResponse.json({
       ok: true,

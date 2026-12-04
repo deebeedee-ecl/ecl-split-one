@@ -69,7 +69,10 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
       title={profile.displayName}
       description={subtitle}
     >
-      <PlayerProfileView initialProfile={publicProfile} showPersonalMatchPreview={false} />
+      <PlayerProfileView
+        initialProfile={publicProfile}
+        viewerRefreshEnabled={process.env.LZYUMI_VIEWER_REFRESH_ENABLED === "true"}
+      />
     </HubShell>
   );
 }

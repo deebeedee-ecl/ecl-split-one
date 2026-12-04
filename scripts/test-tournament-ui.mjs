@@ -154,12 +154,12 @@ try {
   assert.equal(riotIdFor('Bernardt'),'ChangedName#9012');
   state.players.push({id:'duplicate-yasser',name:'yasser',role:'Support',riotId:'DifferentAccount#9999'});
   await act(async()=>window.dispatchEvent(new Event('focus')));
-  await until(()=>riotIdFor('Yasser')==='Riot ID unavailable');
+  await until(()=>riotIdFor('Yasser')==='Riot ID hidden');
   state.players = [];
   state.count = 0;
   await act(async()=>window.dispatchEvent(new Event('focus')));
-  await until(()=>riotIdFor('fayimo')==='Riot ID unavailable');
-  console.log('PASS: grey Riot ID labels use current API identities, case-normalized exact names, distinct players and safe ambiguity/missing-data handling');
+  await until(()=>riotIdFor('fayimo')==='Riot ID hidden');
+  console.log('PASS: grey Riot ID labels use privacy-projected API identities, case-normalized exact names, distinct players and fail-closed ambiguity/missing-data handling');
   console.log('PASS: five final team cards, correct captains, 25 unique players, original pot labels, hosted logos and separate subs section');
   await act(async()=>button('Tournament format').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));
   await until(()=>document.getElementById('format-heading'));
@@ -320,7 +320,7 @@ try {
   assert.ok(!container.textContent.includes('Place confirmed'));
   assert.equal(posts,beforeRejectedPost+1,'Registration writes must not be automatically retried');
   console.log('PASS: scheduled opening, full capacity, unavailable roster, retry recovery and rejected signup has no false confirmation');
-  const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:[]},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
+  const home={id:'home',key:'ballbreakers',name:'BallBreakers',logo:'/kook/split2/ballbreakers.png',members:['Jzck','Epifanio','gurt','joyboy','Dpzd'].map((name,index)=>({name,captain:index===0}))},away={id:'away',key:'phoenix',name:'Phoenix',logo:'/kook/split2/phoenix.png',members:[]};
   const resultPayload=(winnerTeamId,playedAt,note)=>({
     winnerTeamId,durationSeconds:1800,playedAt,note,players:[
       {profileId:'p1',name:'Test MVP',riotId:'MVP#1234',teamId:'home',kills:5,deaths:2,assists:10,mvp:winnerTeamId==='home',svp:winnerTeamId!=='home',substitute:true,champion:'51',items:[3031,3006,0],damage:60158,gold:20732,position:'BOTTOM'},
@@ -346,12 +346,36 @@ try {
       {id:'final-game-3',fixtureId:'final1',gameNumber:3,leagueGameId:'300003',payload:resultPayload('home','2026-11-29T12:20:00Z','Final game 3')},
       {id:'final-game-4',fixtureId:'final1',gameNumber:4,leagueGameId:'300004',payload:resultPayload('home','2026-11-29T13:12:00Z','Final game 4')},
     ],
-    leaders:{kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:1}],assists:[{profileId:'p1',name:'Test MVP',assists:10,statGames:1}],mvps:[{profileId:'p1',name:'Test MVP',mvps:1,games:1}]},
+    summary:{games:9,completeGames:9,totalKills:401,killsPerGame:44.6,averageDurationSeconds:1902,uniqueChampions:63},
+    leaders:{
+      kda:[{profileId:'p1',name:'Test MVP',kda:7.5,statGames:7}],
+      assists:[{profileId:'p1',name:'Test MVP',assists:70,statGames:7}],
+      kills:[{profileId:'p1',name:'Test MVP',kills:42,statGames:7}],
+      damagePerMinute:[{profileId:'p1',name:'Test MVP',damagePerMinute:1111,statGames:7}],
+      killParticipation:[{profileId:'p1',name:'Test MVP',killParticipation:78.4,statGames:7}],
+      championPool:[
+        {profileId:'p1',name:'Test MVP',championCount:6,games:7},{profileId:'p2',name:'Top pool B',championCount:6,games:7},
+        {profileId:'p3',name:'Second pool',championCount:5,games:7},{profileId:'p4',name:'Third pool A',championCount:4,games:7},{profileId:'p5',name:'Third pool B',championCount:4,games:7},
+      ],
+      mvps:[
+        {profileId:'p1',name:'Test MVP',mvps:3,games:7},{profileId:'p2',name:'Opponent',mvps:3,games:7},
+        {profileId:'p3',name:'Second MVP',mvps:2,games:7},{profileId:'p4',name:'Third MVP A',mvps:1,games:7},{profileId:'p5',name:'Third MVP B',mvps:1,games:7},
+      ],
+      svps:[
+        {profileId:'p1',name:'Top SVP',svps:3,games:7},{profileId:'p2',name:'Second SVP A',svps:2,games:7},
+        {profileId:'p3',name:'Second SVP B',svps:2,games:7},{profileId:'p4',name:'Third SVP A',svps:1,games:7},{profileId:'p5',name:'Third SVP B',svps:1,games:7},
+      ],
+    },
   };
   state=structuredClone(config);await mount();
   const activate=async label=>{await act(async()=>button(label).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0})));await flush();};
   assert.deepEqual([...document.querySelectorAll('[aria-label="Tournament dates and draft status"] strong')].map(el=>el.textContent),['23 October','24 October','29 November','BallBreakers']);
   assert.ok(document.querySelector('[aria-label="Split II champions 2026"] [aria-label="CHAMPIONS"]'));
+  assert.equal(document.querySelector('#signup-title').textContent,'BallBreakers');
+  assert.equal(document.querySelector('.championEyebrow').textContent,'YOUR ECL SPLIT II CHAMPIONS');
+  assert.deepEqual([...document.querySelectorAll('[aria-label="BallBreakers championship roster"] li')].map(item=>item.textContent),['Jzck','Epifanio','gurt','joyboy','Dpzd']);
+  assert.ok(document.querySelector('.championYearMark').textContent.includes('2026'));
+  console.log('PASS: completed tournament hero names the champion, all five roster members and the 2026 season');
   await activate('Tournament format');
   assert.ok(container.textContent.includes('BallBreakers3–1Phoenix'));
   assert.ok(container.textContent.includes('BallBreakers / ECL SPLIT II CHAMPIONS'));
@@ -389,8 +413,17 @@ try {
   assert.equal(seriesDialog.querySelectorAll('.scoreboard').length,8);
   await act(async()=>document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await until(()=>!document.querySelector('[role="dialog"]'));assert.equal(document.activeElement,finalButton);
   console.log('PASS: Results groups round robin, semifinals and final; playoff cards show aggregate scores and chronological multi-game scoreboards');
-  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Top 3 MVPs'));assert.ok(container.textContent.includes('Test MVP'));
-  console.log('PASS: shared fixture data renders China time, approved results and match details, standings and Top 3 leaders');
+  await activate('Player stats');assert.ok(container.textContent.includes('7.50'));assert.ok(container.textContent.includes('Most valuable player'));assert.ok(container.textContent.includes('Standout losing player'));assert.ok(container.textContent.includes('Test MVP'));
+  assert.deepEqual([...container.querySelectorAll('[aria-label="Split II tournament at a glance"] dd')].map(item=>item.textContent),['9','401','44.6','31:42','63']);
+  assert.ok(container.textContent.includes('1,111 DPM'));assert.ok(container.textContent.includes('78.4%'));assert.ok(container.textContent.includes('6 champions'));assert.ok(container.textContent.includes('Opponent'));
+  const championPoolCard=container.querySelector('[data-stat-board="champion-pool"]');
+  assert.deepEqual([...championPoolCard.querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(championPoolCard.querySelector('ol li').textContent.includes('Test MVPTop pool B'));
+  assert.deepEqual([...container.querySelector('#mvp-leaders').closest('section').querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(container.querySelector('#mvp-leaders').closest('section').querySelector('ol li').textContent.includes('Test MVPOpponent'));
+  assert.deepEqual([...container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')].map(item=>item.value),[1,2,3]);
+  assert.ok(container.querySelector('#svp-leaders').closest('section').querySelectorAll('ol li')[1].textContent.includes('Second SVP ASecond SVP B'));
+  console.log('PASS: shared fixture data renders China time, approved results and match details, standings and ranked leaders');
   const completed=structuredClone(matchState);
   matchState=null;await act(async()=>window.dispatchEvent(new Event('focus')));await until(()=>container.textContent.includes('Reconnecting automatically'));
   await mount({preserveCache:true});await activate('Fixtures');assert.ok(container.querySelector('.fixtureTeam.fixtureWin').textContent.includes('BallBreakers'));

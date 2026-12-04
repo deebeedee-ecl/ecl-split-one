@@ -202,12 +202,25 @@ test("authenticated profile-refresh signing bundle fails closed without a sessio
   assert.deepEqual(await response.json(), { message: "Not authenticated" });
 });
 
+test("legacy browser info signing includes the provider model contract", async () => {
+  const { GET } = await import("../app/api/lzyumi-sign/route");
+  const response = await GET(new NextRequest(
+    "http://localhost/api/lzyumi-sign?nickname=SyntheticPlayer&areaId=1&filter=2&allCount=20",
+  ));
+
+  assert.equal(response.status, 200);
+  const body = await response.json() as { url?: unknown };
+  assert.equal(typeof body.url, "string");
+  assert.equal(new URL(body.url as string).searchParams.get("modelId"), "1");
+});
+
 test("stored-openId signing is bound to the authenticated owner's server profile", async () => {
   const source = await readFile("app/api/lzyumi-sign/route.ts", "utf8");
   assert.match(source, /type === "profile-refresh"/);
   assert.match(source, /getAccountFromRequest\(req\)/);
   assert.match(source, /where: \{ userId: account\.id \}/);
   assert.match(source, /hasSavedOpenId: Boolean\(profile\.openId/);
+  assert.match(source, /url\.searchParams\.set\("modelId", "1"\)/);
   assert.match(source, /"Cache-Control": "private, no-store"/);
   assert.doesNotMatch(source, /searchParams\.get\("targetProfileId"\)/);
 });
