@@ -215,7 +215,7 @@ submit/review or explicitly authorized recovery workflow.
 
 These are current code risks, not desired architecture:
 
-- The ranked-inhouse confirmation path protects its durable result with a transaction, deduplication, and an advisory lock. Other legacy result/stat/LP endpoints may still perform separate writes and retain partial-write or retry risk; continue tracking the broader atomicity work in GitHub issue #3.
+- The supported ranked-inhouse confirmation and manual-import paths protect durable results with transactions, deduplication, and the ranked advisory lock. The obsolete unauthenticated `/api/match-game-player-stat` route was removed; new stat or LP mutation paths must use an existing trusted domain boundary. Remaining legacy write authorization and privacy risks are tracked in GitHub issue #13.
 - The repository has a validated and production-activated Prisma `0_init` baseline for the existing `public` schema. The metadata table is not exposed to Supabase browser roles. Every later schema change still requires a separate reviewed migration, rollback boundary, and production authorization.
 - The committed Web CI remains credential-free and therefore cannot perform a live production-schema comparison. The read-only drift gate is an explicit trusted-operator release check; production credentials and schema artifacts do not enter CI.
 - Admin auth currently contains fallback credentials and compares a raw shared value in the cookie. Several write/read exposure concerns are grouped in security issue #13.
