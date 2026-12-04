@@ -33,7 +33,8 @@ yarn-error.log*
 .next-start.*.log
 .tmp/
 .codex-work/
-m\[1\])
+.codex-worktrees/
+inhouse-activity-all-players.html
 public/videos/split-one.mp4
 backups/
 public/uploads/
@@ -46,9 +47,6 @@ scripts/snapshot-*.json
 /report-engine/inhouse-matches.html
 /report-engine/inhouse-matches-preview.png
 /report-engine/.lzyumi-browser-profile/
-/report-engine/backfill-players.local.json
-/report-engine/inhouse-discovery-*.json
-/report-engine/inhouse-discovery-*.csv
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -60,6 +58,5 @@ scripts/snapshot-*.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-.env.local
 
 /lib/generated/prisma
