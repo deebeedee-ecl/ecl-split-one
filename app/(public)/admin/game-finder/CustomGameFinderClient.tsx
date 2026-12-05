@@ -101,7 +101,7 @@ export default function CustomGameFinderClient({ searchEndpoint }: { searchEndpo
       found.sort((a, b) => b.score - a.score || Date.parse(b.playedAt) - Date.parse(a.playedAt));
       setSummary({ history: body.historyCount, details: body.detailsChecked, failedDetails: body.failedDetails });
       setResults(found);
-      if (!body.detailsChecked) throw new Error("No dated Lzyumi history rows were found in that window. Widen the date window or verify the server.");
+      if (!body.detailsChecked) throw new Error("No dated match-history rows were found in that window. Widen the date window or verify the server.");
       if (!found.length) throw new Error("The dated rows were checked, but none was a verified custom game for that exact Riot identity.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The read-only lookup failed.");
@@ -138,7 +138,7 @@ export default function CustomGameFinderClient({ searchEndpoint }: { searchEndpo
       </section>
 
       {error && <p role="alert" className="flex items-start gap-3 border border-red-400/30 bg-red-950/45 p-4 text-sm font-bold text-red-100"><AlertTriangle className="mt-0.5 shrink-0" size={18} />{error}</p>}
-      {summary && <p className="text-sm font-semibold text-[#aeb5da]">Read-only scan: {summary.history} history rows collected, {summary.details} bounded details checked, {summary.failedDetails} detail requests unavailable. Provider failures are not treated as empty history.</p>}
+      {summary && <p className="text-sm font-semibold text-[#aeb5da]">Read-only scan: {summary.history} history rows collected, {summary.details} bounded details checked, {summary.failedDetails} detail requests unavailable. Unavailable requests are not treated as empty history.</p>}
 
       {results.map((result, index) => {
         const teams = new Map<string, FinderCandidate["participants"]>();
@@ -148,7 +148,7 @@ export default function CustomGameFinderClient({ searchEndpoint }: { searchEndpo
         return <article key={result.gameId} className="border border-white/[0.1] bg-[#17191f] p-5 sm:p-6">
           <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5 lg:flex-row lg:items-start lg:justify-between">
             <div><p className="text-xs font-black uppercase tracking-[0.14em] text-[#36D7FF]">Candidate {index + 1} / score {result.score}</p><h2 className="mt-2 text-2xl font-black text-white">{chinaTime(result.playedAt)} China time</h2><p className="mt-2 text-sm font-semibold text-[#aeb5da]">{result.gameType}{result.gameMode ? ` / ${result.gameMode}` : ""}{result.mapId ? ` / map ${result.mapId}` : ""}{result.durationSeconds ? ` / ${Math.floor(result.durationSeconds / 60)}m ${result.durationSeconds % 60}s` : ""}</p></div>
-            <div className="border border-white/[0.1] bg-black/25 p-3"><p className="text-[11px] font-black uppercase tracking-[0.12em] text-[#8f98c0]">Private provider game ID</p><div className="mt-2 flex items-center gap-2"><code className="break-all text-sm text-white">{result.gameId}</code><button type="button" onClick={() => void copyGameId(result.gameId)} aria-label={`Copy game ID ${result.gameId}`} className="p-2 text-[#36D7FF] hover:bg-white/[0.06]">{copied === result.gameId ? <CheckCircle2 size={17} /> : <Copy size={17} />}</button></div></div>
+            <div className="border border-white/[0.1] bg-black/25 p-3"><p className="text-[11px] font-black uppercase tracking-[0.12em] text-[#8f98c0]">Private game ID</p><div className="mt-2 flex items-center gap-2"><code className="break-all text-sm text-white">{result.gameId}</code><button type="button" onClick={() => void copyGameId(result.gameId)} aria-label={`Copy game ID ${result.gameId}`} className="p-2 text-[#36D7FF] hover:bg-white/[0.06]">{copied === result.gameId ? <CheckCircle2 size={17} /> : <Copy size={17} />}</button></div></div>
           </div>
           <div className="mt-4 flex flex-wrap gap-2 text-xs font-black uppercase tracking-[0.08em]">
             <Clue label="Custom detail" matched />

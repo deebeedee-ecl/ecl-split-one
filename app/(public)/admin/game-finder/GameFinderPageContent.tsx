@@ -16,7 +16,7 @@ export default function GameFinderPageContent({ searchEndpoint }: { searchEndpoi
               Custom Game Finder
             </h1>
             <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#a9adb4]">
-              Find a remembered Lzyumi custom game before starting a separately reviewed ranked or tournament result workflow.
+              Find a remembered custom game before starting a separately reviewed ranked or tournament result workflow.
             </p>
           </div>
           <Link

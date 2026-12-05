@@ -269,7 +269,7 @@ export async function submitTournamentReport(db:PrismaClient,actor:TournamentAct
     }
     const prior=await tx.tournamentReport.findFirst({where:{fixtureId:input.fixtureId,gameNumber:input.gameNumber,status:'PENDING',payload:{equals:json(input.payload)},leagueGameId:input.leagueGameId,replacesId:input.replacesId??null,source:input.source}});
     if(prior)return {id:prior.id,status:prior.status,duplicate:true};
-    if(input.providerId&&await tx.tournamentReport.findFirst({where:{status:{in:['PENDING','APPROVED']},raw:{path:['providerGameId'],equals:input.providerId},...(input.replacesId?{id:{not:input.replacesId}}:{})},select:{id:true}}))throw new TournamentError("This Lzyumi game already has a pending or approved tournament result.",409);
+    if(input.providerId&&await tx.tournamentReport.findFirst({where:{status:{in:['PENDING','APPROVED']},raw:{path:['providerGameId'],equals:input.providerId},...(input.replacesId?{id:{not:input.replacesId}}:{})},select:{id:true}}))throw new TournamentError("This game already has a pending or approved tournament result.",409);
     const recoveryAudit=options.recoveryApproval?{recoveryApproval:options.recoveryApproval}:{};
     const privateRaw=input.providerId?{provider:'LZYUMI',providerGameId:input.providerId,...(input.raw!==undefined?{evidence:input.raw}:{}),...recoveryAudit}:input.raw===undefined?(options.recoveryApproval?recoveryAudit:undefined):{evidence:input.raw,...recoveryAudit};
     const report=await tx.tournamentReport.create({data:{tournamentId:eventId,fixtureId:input.fixtureId,gameNumber:input.gameNumber,source:input.source,submittedBy:actor.profileId??'ADMIN',platform:input.platform,leagueGameId:input.leagueGameId,payload:json(input.payload),...(privateRaw!==undefined?{raw:json(privateRaw)}:{}),...(input.evidence?{evidence:json(input.evidence)}:{}),replacesId:input.replacesId??null}});
@@ -312,7 +312,7 @@ export async function reviewTournamentReport(db:PrismaClient,reportId:string,dec
       const duplicate=report.leagueGameId
         ? await tx.tournamentReport.findFirst({where:{platform:report.platform,leagueGameId:report.leagueGameId,status:'APPROVED',...(report.replacesId?{id:{not:report.replacesId}}:{})},select:{id:true}})
         : await tx.tournamentReport.findFirst({where:{status:'APPROVED',raw:{path:['providerGameId'],equals:providerId!},...(report.replacesId?{id:{not:report.replacesId}}:{})},select:{id:true}});
-      if(duplicate)throw new TournamentError("This external game already has an approved tournament result.",409);
+      if(duplicate)throw new TournamentError("This game already has an approved tournament result.",409);
     }
     const approved=await tx.tournamentReport.findMany({where:{fixtureId:report.fixtureId,status:'APPROVED'}});
     if(approved.some(r=>r.gameNumber===report.gameNumber&&r.id!==report.replacesId))throw new TournamentError("This fixture game already has a result. Submit a correction instead.",409);

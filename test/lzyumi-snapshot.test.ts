@@ -230,7 +230,7 @@ test("keeps the previous snapshot and timestamp when required history is rejecte
   assert.equal(result.previous, previous);
   assert.equal(result.previous.lastLookupAt, "2026-11-09T10:00:00.000Z");
   assert.deepEqual(result.previous.rawProfile, { marker: "previous-profile" });
-  assert.equal(result.error.message.includes("provider code 7"), true);
+  assert.equal(result.error.message.includes("code 7"), true);
 });
 
 test("accepts a complete core snapshot while marking optional recent stats unavailable", () => {

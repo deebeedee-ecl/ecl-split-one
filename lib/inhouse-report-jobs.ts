@@ -512,7 +512,7 @@ export async function retryInhouseReportJob({
     data: retrying
       ? {
           status: "PENDING",
-          lastError: clean(error) || "Lzyumi has not exposed the matching game yet.",
+          lastError: clean(error) || "The matching game is not available yet.",
           lockedAt: null,
           lockedBy: null,
           completedAt: null,

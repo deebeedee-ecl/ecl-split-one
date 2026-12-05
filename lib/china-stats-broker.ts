@@ -176,7 +176,7 @@ function loadChampionNames() {
 function errorMessage(code: string, fallback: string) {
   const messages: Record<string, string> = {
     identity_not_found: "That exact Riot ID could not be found on the selected server.",
-    identity_mismatch: "The provider returned a different player identity.",
+    identity_mismatch: "The lookup returned a different player identity.",
     provider_unavailable: "Player data is temporarily unavailable. Try again shortly.",
     provider_malformed: "Some player data was incomplete. Try again shortly.",
     rate_limited: "Too many lookups right now. Try again in a moment.",
