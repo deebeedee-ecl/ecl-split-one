@@ -905,7 +905,7 @@ export async function formatReportPreviewMessage(
     `Checking ${session.gameLabel ?? "this inhouse"} through ECL Report Engine.`,
     "",
     "This inhouse is now in reporting, so the next ranked inhouse can start.",
-    "I will retry automatically while Lzyumi finishes syncing and post the result here when the match is found.",
+    "I will retry automatically while the match data finishes syncing and post the result here when the match is found.",
     "",
     "If it does not appear soon, an admin can still submit it from the inhouse reporter dashboard.",
   ].join("\n");

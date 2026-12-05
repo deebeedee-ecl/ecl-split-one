@@ -49,7 +49,7 @@ export function readLzyumiRefreshPermitPolicy(
 ): LzyumiRefreshPermitPolicy {
   if (environment.LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED !== "true") {
     throw new LzyumiRefreshPermitConfigurationError(
-      "Manual Lzyumi refresh permits are not enabled.",
+      "Manual profile refresh is not enabled.",
     );
   }
 

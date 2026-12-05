@@ -119,7 +119,6 @@ export async function POST(request: Request) {
         sessionId: failed.sessionId,
         reply:
           clean(body.reply) ||
-          clean(body.error) ||
           "The inhouse result could not be submitted. An admin can retry it from the dashboard.",
       });
     }
@@ -127,7 +126,7 @@ export async function POST(request: Request) {
     if (status === "DISCOVERY_RETRY") {
       const result = await retryInhouseReportJob({
         jobId,
-        error: clean(body.error) || "Lzyumi has not exposed the matching game yet.",
+        error: clean(body.error) || "The matching game is not available yet.",
       });
 
       if (result.retrying) {
@@ -148,7 +147,7 @@ export async function POST(request: Request) {
         requestedByKookId: result.job.requestedByKookId,
         sessionId: result.job.sessionId,
         reply:
-          "Lzyumi still has not exposed a matching game after several checks. " +
+          "The matching game is still unavailable after several checks. " +
           "The inhouse remains available for reporting, so type !report with its IH number later or use the admin reporter dashboard.",
       });
     }
@@ -164,7 +163,7 @@ export async function POST(request: Request) {
       responseChannelId: failed.responseChannelId,
       requestedByKookId: failed.requestedByKookId,
       sessionId: failed.sessionId,
-      reply: clean(body.error) || "I could not find the matching ECL.GG inhouse game yet. Please try !report again later or use the admin dashboard.",
+      reply: "I could not find the matching ECL.GG inhouse game yet. Please try !report again later or use the admin dashboard.",
     });
   } catch (error) {
     console.error("POST /api/jobs/inhouse-report error:", error);

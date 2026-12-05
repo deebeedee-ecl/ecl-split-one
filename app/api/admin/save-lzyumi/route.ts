@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   const { profileId, rawProfile, recentStat, soloResponse, flexResponse } = body;
   if (!profileId || !rawProfile || !recentStat || !soloResponse || !flexResponse) {
     return NextResponse.json(
-      { error: "profileId and complete Lzyumi responses required" },
+      { error: "profileId and complete refresh data required" },
       { status: 400 },
     );
   }

@@ -104,7 +104,7 @@ export function verifyFinderIdentity(value: IdentityResponse, expectedRiotId: st
       history: Array.isArray(value.data) ? value.data : [],
     };
   } catch {
-    throw new Error("Lzyumi did not resolve the exact Riot ID on the selected China server.");
+    throw new Error("The lookup did not resolve the exact Riot ID on the selected China server.");
   }
 }
 

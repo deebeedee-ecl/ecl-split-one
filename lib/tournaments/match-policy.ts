@@ -91,8 +91,8 @@ export function parseReport(value: unknown, options: { allowMissingExternalGameI
   if (players.some(p => p.svp && p.teamId === winnerTeamId)) throw new TournamentError("The SVP must be on the losing team.");
   const leagueGameId = b.leagueGameId ? text(b.leagueGameId, 20) : null;
   const providerId = b.providerId ? text(b.providerId, 200) : null;
-  if (providerId && !/^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId)) throw new TournamentError("Provider ID has an invalid format.");
-  if (!leagueGameId && !providerId && !options.allowMissingExternalGameIdentity) throw new TournamentError("Provide an exact League Game ID or verified Lzyumi provider ID.");
+  if (providerId && !/^[A-Za-z0-9+/_=-]{8,200}$/.test(providerId)) throw new TournamentError("Private game ID has an invalid format.");
+  if (!leagueGameId && !providerId && !options.allowMissingExternalGameIdentity) throw new TournamentError("Provide an exact League Game ID or verified private game ID.");
   if (leagueGameId && !/^\d{5,20}$/.test(leagueGameId)) throw new TournamentError("Game ID must contain 5–20 digits.");
   let evidence: ReportInput["evidence"];
   if (b.evidence) {

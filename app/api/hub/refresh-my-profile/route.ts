@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   const { rawProfile, recentStat, soloResponse, flexResponse } = body;
   if (!rawProfile || !recentStat || !soloResponse || !flexResponse) {
     return NextResponse.json(
-      { message: "Complete Lzyumi responses are required" },
+      { message: "Complete refresh data is required" },
       { status: 400 },
     );
   }

@@ -9,7 +9,7 @@ const posts = [
     type: "KOOK",
     title: "Report Engine is live",
     date: "Patch 2.1",
-    text: "Players can use !report after an inhouse, confirm with !yes, and let Coach submit the match without opening the website. The dedicated Ubuntu Report Engine now finds recent Lzyumi games and match details from the HK worker.",
+    text: "Players can use !report after an inhouse, confirm with !yes, and let Coach submit the match without opening the website. The dedicated Ubuntu Report Engine now finds recent eligible games and match details automatically.",
   },
   {
     type: "Ranked IH",

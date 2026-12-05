@@ -88,7 +88,7 @@ test("recovery collision exceptions default closed", () => {
 
 test("ordinary reports still require an external game identity", () => {
   const missingIdentity = { ...report(), leagueGameId: null, providerId: null };
-  assert.throws(() => parseReport(missingIdentity), /exact League Game ID or verified Lzyumi provider ID/);
+  assert.throws(() => parseReport(missingIdentity), /exact League Game ID or verified private game ID/);
   assert.doesNotThrow(() => parseReport(missingIdentity, { allowMissingExternalGameIdentity: true }));
 });
 

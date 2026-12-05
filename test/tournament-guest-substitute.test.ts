@@ -63,7 +63,7 @@ test("guest participant keys normalize Riot ID case and spacing", () => {
 test("reports require an external game identity and Hub uploads reject guests", () => {
   const missing = report();
   missing.providerId = "";
-  assert.throws(() => parseReport(missing), /League Game ID or verified Lzyumi provider ID/);
+  assert.throws(() => parseReport(missing), /League Game ID or verified private game ID/);
 
   const hub = report();
   hub.source = "HUB";

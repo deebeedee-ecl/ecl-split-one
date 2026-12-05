@@ -129,7 +129,7 @@ function requireSuccessCode(value: unknown, endpoint: LzyumiBrowserEndpoint) {
   throw new LzyumiBrowserContractError(
     code === null
       ? `ECL.GG ${endpoint} response is missing an application code.`
-      : `ECL.GG ${endpoint} request failed with provider code ${code}.`,
+      : `ECL.GG ${endpoint} request failed with code ${code}.`,
     endpoint,
     kind,
     code ?? undefined,
@@ -302,7 +302,7 @@ export async function fetchLzyumiBrowserResponse(
     response = await fetcher(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     throw new LzyumiBrowserContractError(
-      `ECL.GG ${endpoint} request could not reach the provider.`,
+      `ECL.GG ${endpoint} request could not be completed.`,
       endpoint,
       "network-rejected",
     );

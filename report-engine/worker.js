@@ -1497,7 +1497,7 @@ function rosterMatchWarning(rosterMatch) {
 
   return [
     `Roster Match: ${matchedCount}/10 players`,
-    `Missing from Lzyumi detail: ${missing.join(", ")}`,
+    `Missing from match detail: ${missing.join(", ")}`,
   ].join("\n");
 }
 
@@ -1800,7 +1800,7 @@ async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, op
       verifiedProfile: profile,
       lookupByOpenIdOnly: true,
     });
-    if (!source) throw new LzyumiResponseError("Lzyumi queue history could not be verified.", null, { reason: "identity-mismatch" });
+    if (!source) throw new LzyumiResponseError("Match history could not be verified.", null, { reason: "identity-mismatch" });
     return { code: 1, data: source.games };
   };
   const [soloTimed, flexTimed, recentTimed] = await Promise.all([
@@ -2449,7 +2449,7 @@ async function findMatchingGameBounded(job) {
 
   recordTerminal({ terminal: "no-match", retryable: true, result });
   throw new RetryableReportDiscoveryError(
-    `No matching inhouse was found within the bounded Lzyumi request budget ` +
+    `No matching inhouse was found within the bounded lookup budget ` +
     `(${result.budget.history.used}/${result.budget.history.limit} history, ` +
     `${result.budget.detail.used}/${result.budget.detail.limit} detail).`,
   );
