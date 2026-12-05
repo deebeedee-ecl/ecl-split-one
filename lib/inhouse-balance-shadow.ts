@@ -30,7 +30,7 @@ export type InhouseBalanceShadowConfig = {
 };
 
 export const DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG: InhouseBalanceShadowConfig = {
-  // Deliberately provisional. Shadow evidence and owner review must calibrate
+  // Deliberately provisional. Shadow evidence and design review must calibrate
   // these values before any runtime integration.
   apexFloors: {
     MASTER: 1600,

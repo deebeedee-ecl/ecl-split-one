@@ -1,6 +1,6 @@
 # Ranked inhouse balance shadow prototype
 
-Status: draft for owner and DBD review. This document and the accompanying code do not change `!ready`, persist data, move KOOK users, or alter leaderboard LP.
+Status: design prototype. This document and the accompanying code do not change `!ready`, persist data, move KOOK users, or alter leaderboard LP.
 
 ## Problem statement
 
@@ -34,7 +34,7 @@ It does not:
 
 ## Provisional rating model
 
-The current checked-in defaults are review inputs rather than product decisions:
+The current checked-in defaults are experimental parameters rather than product decisions:
 
 | SoloQ tier | Provisional Balance Rating floor |
 | --- | ---: |
@@ -89,7 +89,7 @@ npm run balance:preview -- --input=.tmp/inhouse-balance.json
 
 The command performs no write and prints both rosters, team totals, apex counts, confidence, prior adjustments, and per-player reasons.
 
-## Review questions for DBD
+## Open design questions
 
 1. Should Master+ be the first apex boundary, or should a calibrated Diamond threshold be included?
 2. Are the provisional 1600/1750/1900 floors directionally reasonable for the current ECL population?
