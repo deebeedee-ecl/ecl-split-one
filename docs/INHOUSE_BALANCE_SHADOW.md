@@ -18,7 +18,7 @@ This prototype:
 - accepts a current-season earned rating before displayed inactivity decay;
 - accepts only a minimized, verified SoloQ rank and observation timestamp;
 - recognizes Master, Grandmaster, and Challenger as provisional apex tiers;
-- applies a configurable prior only while the inhouse sample is limited;
+- supports optional rank-to-rating anchors without checking in a default mapping;
 - balances apex count, Balance Rating, and uncertainty through documented optimizer priorities;
 - deterministically evaluates every unique five-versus-five split;
 - reads a local JSON fixture and prints a comparison when run through the preview CLI.
@@ -30,21 +30,15 @@ It does not:
 - change the live KOOK flow;
 - assign or infer roles;
 - learn from KDA, MVP/SVP, leavers, or match outcomes;
-- claim that the provisional tier floors are production-ready.
+- claim that any rank-to-rating mapping is production-ready.
 
 ## Provisional rating model
 
-The current checked-in defaults are experimental parameters rather than product decisions:
+No rank-to-rating mapping is checked in. A verified snapshot no older than 30 days activates the apex flag, and the default optimizer uses that flag only to distribute apex players between teams.
 
-| SoloQ tier | Provisional Balance Rating floor |
-| --- | ---: |
-| Master | 1600 |
-| Grandmaster | 1750 |
-| Challenger | 1900 |
+The preview accepts optional `apexRatingAnchors` so a historical calibration can test candidate mappings without changing code. When an anchor is supplied, it can only raise an earned rating that falls below the configured value. The full adjustment applies through 30 current-season inhouses, fades linearly from games 31 through 60, and disappears after game 60. An earned rating above the configured anchor is never reduced.
 
-A verified snapshot no older than 30 days activates the apex classification. Through 30 current-season inhouses, a player's earned rating is lifted to the applicable floor when it is lower. The adjustment fades linearly from games 31 through 60, after which the earned inhouse rating stands alone. An earned rating already above the floor is never reduced.
-
-This is deliberately conservative and explainable. Historical replay must determine whether the floors, freshness window, and fade window are appropriate.
+Anchor values used in tests are fixture data that prove the mechanism; they are not application defaults or proposed policy.
 
 ## Optimizer priorities
 
@@ -92,10 +86,10 @@ The command performs no write and prints both rosters, team totals, apex counts,
 ## Open design questions
 
 1. Should Master+ be the first apex boundary, or should a calibrated Diamond threshold be included?
-2. Are the provisional 1600/1750/1900 floors directionally reasonable for the current ECL population?
-3. Should a stale but previously verified apex rank retain a smaller prior instead of dropping out after 30 days?
+2. Which historical evidence should calibrate an optional rank-to-rating mapping?
+3. Should a stale but previously verified apex rank retain the flag or a weaker confidence state after 30 days?
 4. Is lexicographic apex distribution preferable to a weighted penalty when it conflicts with the smallest rating delta?
-5. How many inhouse games should be required before external rank evidence fully fades?
+5. How many inhouse games should be required before optional external-rank evidence fully fades?
 6. Should Balance Rating replay exclude historical inactivity, double-LP, and streak modifiers already embedded in stored season LP changes?
 7. Which completed sessions were bot-assigned versus human-assigned so historical replay can compare like with like?
 8. Which outcomes should be excluded from calibration (confirmed leavers, remakes, incomplete rosters, or very short games)?

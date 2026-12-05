@@ -21,7 +21,7 @@ export type InhouseBalanceCandidate = {
 };
 
 export type InhouseBalanceShadowConfig = {
-  apexFloors: Record<ApexTier, number>;
+  apexRatingAnchors: Partial<Record<ApexTier, number>>;
   maximumSnapshotAgeDays: number;
   fullPriorThroughGames: number;
   priorFadesOutAtGames: number;
@@ -30,18 +30,21 @@ export type InhouseBalanceShadowConfig = {
 };
 
 export const DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG: InhouseBalanceShadowConfig = {
-  // Deliberately provisional. Shadow evidence and design review must calibrate
-  // these values before any runtime integration.
-  apexFloors: {
-    MASTER: 1600,
-    GRANDMASTER: 1750,
-    CHALLENGER: 1900,
-  },
+  // Rank-to-rating anchors stay empty until historical evidence calibrates them.
+  // The default shadow model therefore flags and distributes apex players
+  // without claiming a numeric skill conversion.
+  apexRatingAnchors: {},
   maximumSnapshotAgeDays: 30,
   fullPriorThroughGames: 30,
   priorFadesOutAtGames: 60,
   mediumConfidenceGames: 10,
   highConfidenceGames: 30,
+};
+
+export type InhouseBalanceShadowConfigOverrides = Partial<
+  Omit<InhouseBalanceShadowConfig, "apexRatingAnchors">
+> & {
+  apexRatingAnchors?: Partial<Record<ApexTier, number>>;
 };
 
 export type InhouseBalanceAssessment = InhouseBalanceCandidate & {
@@ -97,8 +100,8 @@ function validateConfig(config: InhouseBalanceShadowConfig) {
   nonNegativeInteger(config.priorFadesOutAtGames, "priorFadesOutAtGames");
   nonNegativeInteger(config.mediumConfidenceGames, "mediumConfidenceGames");
   nonNegativeInteger(config.highConfidenceGames, "highConfidenceGames");
-  for (const [tier, floor] of Object.entries(config.apexFloors)) {
-    nonNegativeInteger(floor, `${tier} apex floor`);
+  for (const [tier, anchor] of Object.entries(config.apexRatingAnchors)) {
+    nonNegativeInteger(anchor, `${tier} apex rating anchor`);
   }
   if (config.priorFadesOutAtGames <= config.fullPriorThroughGames) {
     throw new Error("priorFadesOutAtGames must be greater than fullPriorThroughGames.");
@@ -106,6 +109,19 @@ function validateConfig(config: InhouseBalanceShadowConfig) {
   if (config.highConfidenceGames < config.mediumConfidenceGames) {
     throw new Error("highConfidenceGames must be at least mediumConfidenceGames.");
   }
+}
+
+function resolvedConfig(overrides: InhouseBalanceShadowConfigOverrides | undefined) {
+  const config: InhouseBalanceShadowConfig = {
+    ...DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG,
+    ...overrides,
+    apexRatingAnchors: {
+      ...DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG.apexRatingAnchors,
+      ...overrides?.apexRatingAnchors,
+    },
+  };
+  validateConfig(config);
+  return config;
 }
 
 function normalizedDate(value: Date | string | null) {
@@ -150,12 +166,11 @@ export function assessInhouseBalanceCandidate(
   input: InhouseBalanceCandidate,
   options: {
     now?: Date;
-    config?: InhouseBalanceShadowConfig;
+    config?: InhouseBalanceShadowConfigOverrides;
   } = {},
 ): InhouseBalanceAssessment {
   const now = options.now ?? new Date();
-  const config = options.config ?? DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG;
-  validateConfig(config);
+  const config = resolvedConfig(options.config);
   const leaderboardLp = finiteInteger(input.leaderboardLp, "leaderboardLp");
   const earnedInhouseRating = finiteInteger(input.earnedInhouseRating, "earnedInhouseRating");
   const seasonGames = nonNegativeInteger(input.seasonGames, "seasonGames");
@@ -172,17 +187,21 @@ export function assessInhouseBalanceCandidate(
   let priorAdjustment = 0;
 
   if (snapshotIsUsable && apexTier) {
-    const floor = config.apexFloors[apexTier];
-    const missingToFloor = Math.max(0, floor - earnedInhouseRating);
-    priorAdjustment = Math.round(missingToFloor * priorWeight(seasonGames, config));
-    reasons.push(`${apexTier} verified SoloQ prior is eligible (${ageDays}d old).`);
-    if (priorAdjustment > 0) {
-      reasons.push(`Provisional apex prior adds ${priorAdjustment} balance-rating points.`);
+    const anchor = config.apexRatingAnchors[apexTier];
+    reasons.push(`${apexTier} verified SoloQ apex flag is active (${ageDays}d old).`);
+    if (anchor !== undefined) {
+      const missingToAnchor = Math.max(0, anchor - earnedInhouseRating);
+      priorAdjustment = Math.round(missingToAnchor * priorWeight(seasonGames, config));
+      if (priorAdjustment > 0) {
+        reasons.push(`Configured apex anchor adds ${priorAdjustment} balance-rating points.`);
+      } else {
+        reasons.push("Earned inhouse rating already meets the configured apex anchor.");
+      }
     } else {
-      reasons.push("Earned inhouse rating already meets the active apex prior.");
+      reasons.push("No numeric apex anchor is configured; apex distribution is flag-only.");
     }
   } else if (apexTier && candidate.soloQueue?.verified) {
-    reasons.push("Apex rank exists but its snapshot is missing, invalid, or too old for the provisional prior.");
+    reasons.push("Apex rank exists but its snapshot is missing, invalid, or too old for apex classification.");
   } else {
     reasons.push("No verified apex SoloQ prior is active.");
   }
@@ -311,7 +330,7 @@ export function previewInhouseBalanceShadow(
   players: InhouseBalanceCandidate[],
   options: {
     now?: Date;
-    config?: InhouseBalanceShadowConfig;
+    config?: InhouseBalanceShadowConfigOverrides;
   } = {},
 ): InhouseBalanceShadowComparison {
   validateCandidates(players);

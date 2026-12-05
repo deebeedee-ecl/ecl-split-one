@@ -3,6 +3,7 @@ import {
   previewInhouseBalanceShadow,
   type InhouseBalanceCandidate,
   type InhouseBalanceResult,
+  type InhouseBalanceShadowConfigOverrides,
 } from "../lib/inhouse-balance-shadow";
 
 function inputPath(args: string[]) {
@@ -40,13 +41,14 @@ async function main() {
   }
   const input = JSON.parse(await readFile(file, "utf8")) as {
     asOf?: string;
+    config?: InhouseBalanceShadowConfigOverrides;
     players?: InhouseBalanceCandidate[];
   };
   if (!Array.isArray(input.players)) throw new Error("Input must contain a players array.");
   const now = input.asOf ? new Date(input.asOf) : new Date();
   if (!Number.isFinite(now.getTime())) throw new Error("asOf must be an ISO timestamp when supplied.");
 
-  const comparison = previewInhouseBalanceShadow(input.players, { now });
+  const comparison = previewInhouseBalanceShadow(input.players, { now, config: input.config });
   process.stdout.write(`${JSON.stringify({
     mode: "READ_ONLY_SHADOW_PREVIEW",
     asOf: now.toISOString(),
