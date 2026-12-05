@@ -1,8 +1,13 @@
 export const SHADOW_TEAM_SIZE = 5;
 export const SHADOW_INHOUSE_SIZE = SHADOW_TEAM_SIZE * 2;
 
-export type BalanceConfidence = "LOW" | "MEDIUM" | "HIGH";
 export type ApexTier = "MASTER" | "GRANDMASTER" | "CHALLENGER";
+
+export type CalibratedSoloQueuePrior = {
+  rating: number;
+  equivalentGames: number;
+  calibrationId: string;
+};
 
 export type SoloQueueBalanceSnapshot = {
   rank: string | null;
@@ -14,45 +19,37 @@ export type InhouseBalanceCandidate = {
   id: string;
   displayName: string;
   leaderboardLp: number;
-  /** Current-season rating before leaderboard inactivity display decay. */
-  earnedInhouseRating: number;
-  seasonGames: number;
+  /** Matchmaking-only estimate derived from accepted inhouse evidence. */
+  inhouseSkillRating: number;
+  inhouseSkillGames: number;
   soloQueue: SoloQueueBalanceSnapshot | null;
 };
 
 export type InhouseBalanceShadowConfig = {
-  apexRatingAnchors: Partial<Record<ApexTier, number>>;
+  soloQueueSkillPriors: Partial<Record<ApexTier, CalibratedSoloQueuePrior>>;
   maximumSnapshotAgeDays: number;
-  fullPriorThroughGames: number;
-  priorFadesOutAtGames: number;
-  mediumConfidenceGames: number;
-  highConfidenceGames: number;
 };
 
 export const DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG: InhouseBalanceShadowConfig = {
-  // Rank-to-rating anchors stay empty until historical evidence calibrates them.
-  // The default shadow model therefore flags and distributes apex players
-  // without claiming a numeric skill conversion.
-  apexRatingAnchors: {},
+  // No rank-to-skill conversion exists until historical replay produces a
+  // versioned calibration. The apex guard still works without one.
+  soloQueueSkillPriors: {},
   maximumSnapshotAgeDays: 30,
-  fullPriorThroughGames: 30,
-  priorFadesOutAtGames: 60,
-  mediumConfidenceGames: 10,
-  highConfidenceGames: 30,
 };
 
 export type InhouseBalanceShadowConfigOverrides = Partial<
-  Omit<InhouseBalanceShadowConfig, "apexRatingAnchors">
+  Omit<InhouseBalanceShadowConfig, "soloQueueSkillPriors">
 > & {
-  apexRatingAnchors?: Partial<Record<ApexTier, number>>;
+  soloQueueSkillPriors?: Partial<Record<ApexTier, CalibratedSoloQueuePrior>>;
 };
 
 export type InhouseBalanceAssessment = InhouseBalanceCandidate & {
   apexTier: ApexTier | null;
   apex: boolean;
   balanceRating: number;
-  confidence: BalanceConfidence;
   priorAdjustment: number;
+  priorWeight: number;
+  priorCalibrationId: string | null;
   snapshotAgeDays: number | null;
   reasons: string[];
 };
@@ -62,7 +59,6 @@ export type InhouseBalanceTeam = {
   leaderboardLpTotal: number;
   balanceRatingTotal: number;
   apexCount: number;
-  uncertaintyPoints: number;
 };
 
 export type InhouseBalanceResult = {
@@ -72,7 +68,6 @@ export type InhouseBalanceResult = {
     leaderboardLpDelta: number;
     balanceRatingDelta: number;
     apexCountDelta: number;
-    uncertaintyDelta: number;
   };
 };
 
@@ -96,18 +91,14 @@ function nonNegativeInteger(value: number, label: string) {
 
 function validateConfig(config: InhouseBalanceShadowConfig) {
   nonNegativeInteger(config.maximumSnapshotAgeDays, "maximumSnapshotAgeDays");
-  nonNegativeInteger(config.fullPriorThroughGames, "fullPriorThroughGames");
-  nonNegativeInteger(config.priorFadesOutAtGames, "priorFadesOutAtGames");
-  nonNegativeInteger(config.mediumConfidenceGames, "mediumConfidenceGames");
-  nonNegativeInteger(config.highConfidenceGames, "highConfidenceGames");
-  for (const [tier, anchor] of Object.entries(config.apexRatingAnchors)) {
-    nonNegativeInteger(anchor, `${tier} apex rating anchor`);
-  }
-  if (config.priorFadesOutAtGames <= config.fullPriorThroughGames) {
-    throw new Error("priorFadesOutAtGames must be greater than fullPriorThroughGames.");
-  }
-  if (config.highConfidenceGames < config.mediumConfidenceGames) {
-    throw new Error("highConfidenceGames must be at least mediumConfidenceGames.");
+  for (const [tier, prior] of Object.entries(config.soloQueueSkillPriors)) {
+    nonNegativeInteger(prior.rating, `${tier} SoloQ prior rating`);
+    if (nonNegativeInteger(prior.equivalentGames, `${tier} SoloQ prior equivalentGames`) === 0) {
+      throw new Error(`${tier} SoloQ prior equivalentGames must be positive.`);
+    }
+    if (!prior.calibrationId.trim()) {
+      throw new Error(`${tier} SoloQ prior calibrationId must be non-empty.`);
+    }
   }
 }
 
@@ -115,9 +106,9 @@ function resolvedConfig(overrides: InhouseBalanceShadowConfigOverrides | undefin
   const config: InhouseBalanceShadowConfig = {
     ...DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG,
     ...overrides,
-    apexRatingAnchors: {
-      ...DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG.apexRatingAnchors,
-      ...overrides?.apexRatingAnchors,
+    soloQueueSkillPriors: {
+      ...DEFAULT_INHOUSE_BALANCE_SHADOW_CONFIG.soloQueueSkillPriors,
+      ...overrides?.soloQueueSkillPriors,
     },
   };
   validateConfig(config);
@@ -146,20 +137,8 @@ function snapshotAgeDays(snapshot: SoloQueueBalanceSnapshot | null, now: Date) {
   return Math.floor(ageMs / DAY_MS);
 }
 
-function priorWeight(
-  seasonGames: number,
-  config: InhouseBalanceShadowConfig,
-) {
-  if (seasonGames <= config.fullPriorThroughGames) return 1;
-  if (seasonGames >= config.priorFadesOutAtGames) return 0;
-  const fadeWindow = config.priorFadesOutAtGames - config.fullPriorThroughGames;
-  return (config.priorFadesOutAtGames - seasonGames) / fadeWindow;
-}
-
-function confidenceFor(candidate: InhouseBalanceCandidate, config: InhouseBalanceShadowConfig) {
-  if (candidate.seasonGames < config.mediumConfidenceGames) return "LOW" as const;
-  if (candidate.seasonGames < config.highConfidenceGames) return "MEDIUM" as const;
-  return "HIGH" as const;
+function calibratedPriorWeight(inhouseSkillGames: number, equivalentGames: number) {
+  return equivalentGames / (equivalentGames + inhouseSkillGames);
 }
 
 export function assessInhouseBalanceCandidate(
@@ -172,9 +151,9 @@ export function assessInhouseBalanceCandidate(
   const now = options.now ?? new Date();
   const config = resolvedConfig(options.config);
   const leaderboardLp = finiteInteger(input.leaderboardLp, "leaderboardLp");
-  const earnedInhouseRating = finiteInteger(input.earnedInhouseRating, "earnedInhouseRating");
-  const seasonGames = nonNegativeInteger(input.seasonGames, "seasonGames");
-  const candidate = { ...input, leaderboardLp, earnedInhouseRating, seasonGames };
+  const inhouseSkillRating = finiteInteger(input.inhouseSkillRating, "inhouseSkillRating");
+  const inhouseSkillGames = nonNegativeInteger(input.inhouseSkillGames, "inhouseSkillGames");
+  const candidate = { ...input, leaderboardLp, inhouseSkillRating, inhouseSkillGames };
   const apexTier = apexTierFromRank(candidate.soloQueue?.rank);
   const ageDays = snapshotAgeDays(candidate.soloQueue, now);
   const snapshotIsUsable = Boolean(
@@ -183,22 +162,29 @@ export function assessInhouseBalanceCandidate(
     ageDays !== null &&
     ageDays <= config.maximumSnapshotAgeDays,
   );
-  const reasons: string[] = ["Uses current-season earned rating without leaderboard inactivity decay."];
+  const reasons: string[] = ["Uses a matchmaking-only inhouse skill estimate, separate from leaderboard LP."];
   let priorAdjustment = 0;
+  let priorWeight = 0;
+  let priorCalibrationId: string | null = null;
 
   if (snapshotIsUsable && apexTier) {
-    const anchor = config.apexRatingAnchors[apexTier];
+    const prior = config.soloQueueSkillPriors[apexTier];
     reasons.push(`${apexTier} verified SoloQ apex flag is active (${ageDays}d old).`);
-    if (anchor !== undefined) {
-      const missingToAnchor = Math.max(0, anchor - earnedInhouseRating);
-      priorAdjustment = Math.round(missingToAnchor * priorWeight(seasonGames, config));
+    if (prior) {
+      priorWeight = calibratedPriorWeight(inhouseSkillGames, prior.equivalentGames);
+      priorCalibrationId = prior.calibrationId;
+      const missingToPrior = Math.max(0, prior.rating - inhouseSkillRating);
+      priorAdjustment = Math.round(missingToPrior * priorWeight);
       if (priorAdjustment > 0) {
-        reasons.push(`Configured apex anchor adds ${priorAdjustment} balance-rating points.`);
+        reasons.push(
+          `Calibrated SoloQ prior ${prior.calibrationId} adds ${priorAdjustment} balance-rating points ` +
+          `at ${(priorWeight * 100).toFixed(1)}% weight.`,
+        );
       } else {
-        reasons.push("Earned inhouse rating already meets the configured apex anchor.");
+        reasons.push("The inhouse skill estimate already meets or exceeds the calibrated SoloQ prior.");
       }
     } else {
-      reasons.push("No numeric apex anchor is configured; apex distribution is flag-only.");
+      reasons.push("No calibrated SoloQ prior is configured; only the apex anti-stacking guard applies.");
     }
   } else if (apexTier && candidate.soloQueue?.verified) {
     reasons.push("Apex rank exists but its snapshot is missing, invalid, or too old for apex classification.");
@@ -210,18 +196,13 @@ export function assessInhouseBalanceCandidate(
     ...candidate,
     apexTier,
     apex: snapshotIsUsable,
-    balanceRating: earnedInhouseRating + priorAdjustment,
-    confidence: confidenceFor(candidate, config),
+    balanceRating: inhouseSkillRating + priorAdjustment,
     priorAdjustment,
+    priorWeight,
+    priorCalibrationId,
     snapshotAgeDays: ageDays,
     reasons,
   };
-}
-
-function uncertaintyPoints(confidence: BalanceConfidence) {
-  if (confidence === "LOW") return 2;
-  if (confidence === "MEDIUM") return 1;
-  return 0;
 }
 
 function team(players: InhouseBalanceAssessment[]): InhouseBalanceTeam {
@@ -230,7 +211,6 @@ function team(players: InhouseBalanceAssessment[]): InhouseBalanceTeam {
     leaderboardLpTotal: players.reduce((sum, player) => sum + player.leaderboardLp, 0),
     balanceRatingTotal: players.reduce((sum, player) => sum + player.balanceRating, 0),
     apexCount: players.filter((player) => player.apex).length,
-    uncertaintyPoints: players.reduce((sum, player) => sum + uncertaintyPoints(player.confidence), 0),
   };
 }
 
@@ -244,7 +224,6 @@ function result(bluePlayers: InhouseBalanceAssessment[], redPlayers: InhouseBala
       leaderboardLpDelta: Math.abs(blueTeam.leaderboardLpTotal - redTeam.leaderboardLpTotal),
       balanceRatingDelta: Math.abs(blueTeam.balanceRatingTotal - redTeam.balanceRatingTotal),
       apexCountDelta: Math.abs(blueTeam.apexCount - redTeam.apexCount),
-      uncertaintyDelta: Math.abs(blueTeam.uncertaintyPoints - redTeam.uncertaintyPoints),
     },
   };
 }
@@ -312,7 +291,6 @@ function optimize(
       : [
           compareNumbers(candidate.metrics.apexCountDelta, best.metrics.apexCountDelta),
           compareNumbers(candidate.metrics.balanceRatingDelta, best.metrics.balanceRatingDelta),
-          compareNumbers(candidate.metrics.uncertaintyDelta, best.metrics.uncertaintyDelta),
           candidateKey.localeCompare(bestKey),
         ];
     const firstDifference = comparisons.find((value) => value !== 0) ?? 0;

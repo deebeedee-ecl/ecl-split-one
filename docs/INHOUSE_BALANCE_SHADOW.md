@@ -1,55 +1,73 @@
-# Ranked inhouse balance shadow prototype
+# Ranked inhouse balance skill prototype
 
-Status: design prototype. This document and the accompanying code do not change `!ready`, persist data, move KOOK users, or alter leaderboard LP.
+Status: offline design prototype. This document and the accompanying code do not change `!ready`, persist data, move KOOK users, or alter leaderboard LP.
 
 ## Problem statement
 
-The current team builder minimizes the difference between the two five-player leaderboard-LP totals. Leaderboard LP is a progression score, not a calibrated estimate of the contribution expected from a player in the next game. It includes participation-sensitive progression, streak and event effects, and displayed inactivity decay. It also starts every new season participant from the same baseline.
+The current team builder minimizes the difference between two five-player leaderboard-LP totals. Leaderboard LP is useful progression: it rewards playing, winning, streaks, MVP/SVP results, and event participation, and it applies displayed inactivity decay. It is not necessarily the best estimate of a player's expected contribution in the next game.
 
-That creates a predictable cold-start failure: a verified high-rank SoloQ player with few ECL inhouses can be treated as an average or weak player. Several underestimated players may then accumulate on one team while the LP totals still appear close. The inverse also matters: a committed player may deserve a high leaderboard position without that position being a literal ordering of individual mechanical skill.
+The mismatch is not limited to players who almost never join inhouses. A player may have fewer games than the most active grinders and still have enough appearances to look established while their inhouse LP remains below their actual skill. A high-skill SoloQ player can therefore be matched as an average player, and a dominant inhouse player can remain hard to place when wins and losses do not fully describe their individual impact.
 
-The initial proposal intentionally has no role layer. ECL roles are fluid, provider positions can be noisy, and role-specific samples are sparse. Roles may be measured in a later shadow experiment, but they are not an input to this prototype.
+This creates two related failures:
 
-## Boundaries
+- several underestimated high-impact players can accumulate on one team;
+- one underestimated player can receive teammates or opponents that make the overall match look close by LP while the real skill gap is much larger.
 
-This prototype:
+The inverse matters too: a committed player can deserve a high leaderboard position without that position being a literal ordering of mechanical skill. The ladder and matchmaking estimate should therefore be separate.
 
-- keeps leaderboard LP unchanged;
-- accepts a current-season earned rating before displayed inactivity decay;
-- accepts only a minimized, verified SoloQ rank and observation timestamp;
-- recognizes Master, Grandmaster, and Challenger as provisional apex tiers;
-- supports optional rank-to-rating anchors without checking in a default mapping;
-- balances apex count, Balance Rating, and uncertainty through documented optimizer priorities;
-- deterministically evaluates every unique five-versus-five split;
-- reads a local JSON fixture and prints a comparison when run through the preview CLI.
+## Proposed model
 
-It does not:
+The prototype separates three responsibilities:
 
-- call production APIs or the database;
-- read raw provider payloads;
-- change the live KOOK flow;
-- assign or infer roles;
-- learn from KDA, MVP/SVP, leavers, or match outcomes;
-- claim that any rank-to-rating mapping is production-ready.
+1. **Leaderboard LP** remains the public progression and participation system.
+2. **Inhouse Skill Rating** is a matchmaking-only estimate derived from accepted inhouse evidence, without inactivity, double-LP, streak, or event-presentation effects.
+3. **Verified SoloQ evidence** supplies a versioned, historically calibrated prior while the inhouse estimate has limited evidence. Its influence falls as more inhouse games are observed.
 
-## Provisional rating model
+A separate **apex guard** spreads verified Master, Grandmaster, and Challenger players as evenly as possible before comparing the two teams' Balance Rating totals. This prevents multiple known high-impact players from stacking even when weaker supporting players could make the numeric totals appear close.
 
-No rank-to-rating mapping is checked in. A verified snapshot no older than 30 days activates the apex flag, and the default optimizer uses that flag only to distribute apex players between teams.
+The SoloQ prior and apex guard solve different problems. The prior lets one underestimated high-rank player affect team construction. The guard handles the composition risk created by multiple apex players.
 
-The preview accepts optional `apexRatingAnchors` so a historical calibration can test candidate mappings without changing code. When an anchor is supplied, it can only raise an earned rating that falls below the configured value. The full adjustment applies through 30 current-season inhouses, fades linearly from games 31 through 60, and disappears after game 60. An earned rating above the configured anchor is never reduced.
+## Data and bias boundary
 
-Anchor values used in tests are fixture data that prove the mechanism; they are not application defaults or proposed policy.
+The repository stores win/loss, K/D/A, MVP/SVP, gold, damage, and some additional match evidence. This prototype does not treat raw KDA, damage, MVP, or SVP as direct skill values. Those metrics vary heavily by role, champion, game state, and provider coverage. Adding them without calibration would silently introduce the role layer and biases that this proposal is trying to avoid.
+
+The `inhouseSkillRating` input is therefore an explicit model boundary. Historical replay must establish how it is calculated from information available before each game. A future implementation may use an outcome-based individual rating with uncertainty, but it must be evaluated against held-out games before becoming a default.
+
+## Calibrated SoloQ prior
+
+No rank-to-skill mapping is checked in by default. A usable prior must provide:
+
+- a rating on the same scale as Inhouse Skill Rating;
+- an `equivalentGames` evidence strength;
+- a non-empty `calibrationId` tying the values to a reproducible historical analysis.
+
+For a verified, recent SoloQ snapshot, the prototype calculates:
+
+```text
+prior weight = equivalent games / (equivalent games + observed inhouse games)
+prior adjustment = max(0, prior rating - inhouse skill rating) * prior weight
+balance rating = inhouse skill rating + prior adjustment
+```
+
+The prior can correct underestimation but never lower stronger inhouse evidence. As the inhouse sample grows, the external prior fades smoothly instead of disappearing at an arbitrary game-count cliff.
+
+Without a calibrated prior, the numeric adjustment is zero and only the apex anti-stacking guard applies. Test values prove the mechanism; they are not application defaults or policy proposals.
 
 ## Optimizer priorities
 
-The shadow optimizer compares candidate splits lexicographically:
+The shadow optimizer deterministically evaluates every unique 5v5 split in this order:
 
 1. smallest apex-count difference;
 2. smallest Balance Rating difference;
-3. smallest uncertainty difference;
-4. stable composition key as a deterministic tie-breaker.
+3. stable composition key as a deterministic tie-breaker.
 
-The existing LP-only preview minimizes leaderboard-LP difference and uses the same stable tie-breaker. Both projections are returned together so review can see what changed and why.
+The existing comparison minimizes leaderboard-LP difference and uses the same stable tie-breaker. Both projections are returned together so a reviewer can see exactly what changed.
+
+## Team balance versus lane balance
+
+This prototype targets overall 5v5 fairness. It can give a very strong player a weaker supporting cast, but it cannot guarantee an even direct lane matchup.
+
+No role layer is included. ECL roles are fluid, provider positions can be noisy, and role-specific samples are sparse. Lane fairness may be measured separately in later shadow analysis, but it must not be implied by this team-level model.
 
 ## Local read-only preview
 
@@ -63,8 +81,8 @@ Create an ignored file such as `.tmp/inhouse-balance.json`:
       "id": "stable-player-1",
       "displayName": "Player 1",
       "leaderboardLp": 1171,
-      "earnedInhouseRating": 1171,
-      "seasonGames": 16,
+      "inhouseSkillRating": 1171,
+      "inhouseSkillGames": 16,
       "soloQueue": {
         "rank": "Master I",
         "observedAt": "2026-11-25T12:00:00.000Z",
@@ -81,24 +99,15 @@ The fixture must contain exactly ten unique players. Complete the remaining nine
 npm run balance:preview -- --input=.tmp/inhouse-balance.json
 ```
 
-The command performs no write and prints both rosters, team totals, apex counts, confidence, prior adjustments, and per-player reasons.
+The command performs no write and prints the current LP-only split and the proposed split, including both rosters, team totals, apex counts, prior weights, calibration identifiers, adjustments, and per-player reasons.
 
-## Open design questions
+## Evidence required before runtime consideration
 
-1. Should Master+ be the first apex boundary, or should a calibrated Diamond threshold be included?
-2. Which historical evidence should calibrate an optional rank-to-rating mapping?
-3. Should a stale but previously verified apex rank retain the flag or a weaker confidence state after 30 days?
-4. Is lexicographic apex distribution preferable to a weighted penalty when it conflicts with the smallest rating delta?
-5. How many inhouse games should be required before optional external-rank evidence fully fades?
-6. Should Balance Rating replay exclude historical inactivity, double-LP, and streak modifiers already embedded in stored season LP changes?
-7. Which completed sessions were bot-assigned versus human-assigned so historical replay can compare like with like?
-8. Which outcomes should be excluded from calibration (confirmed leavers, remakes, incomplete rosters, or very short games)?
-
-## Safe path to runtime consideration
-
-1. Review the model and defaults in this draft.
-2. Replay historical lobbies using only information available before each game.
-3. Separate bot-assigned and human-assigned sessions and exclude confirmed leaver/remake outcomes.
-4. Compare prediction calibration, stomps, surrenders, duration, and manual override rate.
-5. If evidence supports the model, add runtime shadow computation without changing assignments.
-6. Only a later, separately approved feature-flagged release may use the new split for `!ready`; retain the LP-only algorithm as rollback.
+1. Define and version an Inhouse Skill Rating replay that excludes progression-only effects.
+2. Replay historical lobbies using only information that was available before each game.
+3. Calibrate SoloQ priors and their evidence strength from historical outcomes; do not select values from individual anecdotes.
+4. Separate bot-assigned and human-assigned sessions and exclude confirmed leavers, remakes, incomplete rosters, and invalid short games.
+5. Compare held-out win prediction, stomps, surrenders, duration, and manual override rate against the LP-only builder.
+6. Inspect important community examples as case studies without tuning the model specifically to named players.
+7. If the evidence supports the model, add runtime shadow computation without changing assignments.
+8. Only a later, separately approved feature-flagged release may use the new split for `!ready`; retain the LP-only algorithm as rollback.
