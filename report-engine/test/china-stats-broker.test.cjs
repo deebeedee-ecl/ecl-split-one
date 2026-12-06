@@ -8,6 +8,7 @@ const {
   SEARCHED_PLAYER_MARKER,
   createChinaStatsBroker,
   getBrokerTiming,
+  parseDetailReferenceInput,
   parseGameFinderInput,
   parseHistoryInput,
   parseLookupInput,
@@ -247,6 +248,76 @@ test("progressive profile returns before history and preserves the bounded capab
   assert.match(serverTiming, /solo_provider;dur=/);
   assert.match(serverTiming, /history_cache;desc="miss"/);
   assert.doesNotMatch(serverTiming, /Synthetic|private|openId|game/i);
+});
+
+test("snapshot-only broker methods expose private references server-to-server without changing public history", async () => {
+  const { broker, detailCalls } = createFixture();
+  const profile = await broker.profile({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { riotId: "Synthetic Player#LAB", areaId: 1 },
+  });
+  const history = await broker.snapshotHistory({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { capability: profile.capability },
+  });
+  assert.equal(history.snapshotIdentity.openId, "private-open-id");
+  assert.equal(history.references.length, 6);
+  assert.deepEqual(history.references[0], {
+    matchHandle: history.queues.SOLO_DUO.value.data[0].gameId,
+    providerGameId: "private-game-1",
+    queue: "SOLO_DUO",
+  });
+  assert.equal(getBrokerTiming(history).some((entry) => entry.name === "history_cache"), true);
+
+  const publicProfile = await broker.profile({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { riotId: "Synthetic Player#LAB", areaId: 1 },
+  });
+  const publicHistory = await broker.history({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: { capability: publicProfile.capability },
+  });
+  assert.equal("snapshotIdentity" in publicHistory, false);
+  assert.equal("references" in publicHistory, false);
+  assert.doesNotMatch(JSON.stringify(publicHistory), /private-open-id|private-game-/);
+
+  const detail = await broker.detailReference({
+    authorization: AUTHORIZATION,
+    subject: SUBJECT,
+    body: {
+      riotId: "Synthetic Player#LAB",
+      areaId: 1,
+      openId: "private-open-id",
+      providerGameId: "private-game-1",
+    },
+  });
+  assert.equal(detailCalls.at(-1).gameId, "private-game-1");
+  assert.equal(detail.detail.data.wgBattleDetailInfo[0].openIdNow, SEARCHED_PLAYER_MARKER);
+  assert.doesNotMatch(JSON.stringify(detail), /private-open-id|private-game-|must-not-leave-broker/);
+});
+
+test("private detail-reference input stays bounded to an exact verified identity", () => {
+  assert.deepEqual(parseDetailReferenceInput({
+    riotId: "Synthetic Player#LAB",
+    areaId: 1,
+    openId: "private-open-id",
+    providerGameId: "private-game-1",
+  }), {
+    riotId: "Synthetic Player#LAB",
+    areaId: 1,
+    openId: "private-open-id",
+    providerGameId: "private-game-1",
+  });
+  assert.throws(() => parseDetailReferenceInput({
+    riotId: "Synthetic Player#LAB",
+    areaId: 1,
+    openId: "",
+    providerGameId: "private-game-1",
+  }), /private match reference/);
 });
 
 test("progressive HTTP routes keep authorization, projection, and sanitized timing boundaries", async (t) => {

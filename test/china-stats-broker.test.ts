@@ -77,4 +77,7 @@ test("broker runtime remains opt-in and documents only variable names", async ()
   assert.match(example, /^CHINA_STATS_BROKER_ENABLED=/m);
   assert.match(example, /^CHINA_STATS_BROKER_URL=/m);
   assert.match(example, /^CHINA_STATS_BROKER_SECRET=/m);
+  assert.match(example, /^CHINA_STATS_SNAPSHOT_READ_ENABLED=false$/m);
+  assert.match(example, /^CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false$/m);
+  assert.match(example, /^CHINA_STATS_SNAPSHOT_SECRET=$/m);
 });

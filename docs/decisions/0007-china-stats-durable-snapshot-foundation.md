@@ -35,7 +35,10 @@ The schema stores no raw provider response. Browser database roles have no
 privileges on these tables. Read and refresh activation use separate feature
 flags and fail closed.
 
-This foundation does not yet replace the live broker. The existing
+The disabled read-through runtime now serves validated snapshots and persists
+successful live results when its separate write flag is enabled. It does not
+yet run durable refresh jobs in the background and does not replace the live
+broker. The existing
 `/api/lzyumi-sign`, owner permit, viewer-refresh, KOOK report job, match commit,
 LP, and tournament paths remain unchanged. China Stats access remains bound to
 its existing two-profile allowlist; that allowlist must never become an ECL
@@ -63,4 +66,3 @@ The first activation retains the existing broker as the immediate rollback.
 - A shared Lzyumi credential still shares upstream pressure. A future
   standalone worker needs either a dedicated authorized credential or proven
   shared-capacity controls before broader activation.
-

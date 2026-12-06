@@ -116,6 +116,7 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
   assert.match(config, /isChinaStatsSnapshotReadEnabled\(environment\)[\s\S]*CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
   assert.match(example, /^CHINA_STATS_SNAPSHOT_READ_ENABLED=false$/m);
   assert.match(example, /^CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false$/m);
+  assert.match(example, /^CHINA_STATS_SNAPSHOT_SECRET=$/m);
 
   const existingEclBoundaries = `${sign}\n${ownerPermit}\n${viewerRefresh}\n${inhouseJob}`;
   assert.doesNotMatch(existingEclBoundaries, /china-stats-snapshot|china-stats-preview-access/i);
@@ -123,4 +124,3 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
   assert.match(worker, /await processNextJob\(\);[\s\S]*await processNextViewerRefreshJob\(\);/);
   assert.doesNotMatch(worker, /CHINA_STATS_SNAPSHOT_(?:READ|REFRESH)_ENABLED/);
 });
-

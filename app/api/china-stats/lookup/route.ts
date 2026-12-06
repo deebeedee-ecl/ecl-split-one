@@ -8,6 +8,11 @@ import {
 } from "@/lib/china-stats-broker";
 import { hasChinaStatsPreviewAccess } from "@/lib/china-stats-preview-access-runtime";
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "@/lib/china-stats-servers";
+import {
+  chinaStatsSnapshotSecret,
+  isChinaStatsSnapshotReadEnabled,
+} from "@/lib/china-stats-snapshot-config";
+import { readChinaStatsSnapshot } from "@/lib/china-stats-snapshot-runtime";
 import { splitRiotId } from "@/lib/riot-id";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +55,7 @@ export async function POST(request: Request) {
       ? body.server as ChinaStatsServerKey
       : null;
     const parsed = splitRiotId(riotId);
+    const forceRefresh = body?.refresh === true;
     if (!server || !parsed.riotName || !parsed.riotTag || riotId.length > 160) {
       return NextResponse.json(
         { message: "Enter the exact full Riot ID and select Ionia or Super Server." },
@@ -58,6 +64,25 @@ export async function POST(request: Request) {
     }
     const callerKey = account?.id
       ?? `development:${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"}`;
+    if (isChinaStatsSnapshotReadEnabled() && !forceRefresh) {
+      const cached = await readChinaStatsSnapshot({
+        riotId: `${parsed.riotName}#${parsed.riotTag}`,
+        areaId: CHINA_STATS_SERVERS[server].areaId,
+        requesterKey: callerKey,
+        requesterHashSecret: chinaStatsSnapshotSecret(),
+      });
+      if (cached.status === "ready") {
+        const webTiming = `web_total;dur=${Math.max(0, performance.now() - startedAt).toFixed(1)}`;
+        return NextResponse.json({
+          capability: cached.capability,
+          expiresAt: cached.expiresAt,
+          profile: cached.payload.profile,
+          snapshot: { capturedAt: cached.capturedAt, freshness: cached.freshness },
+        }, {
+          headers: { ...responseHeaders, "Server-Timing": `snapshot;desc="${cached.freshness}", ${webTiming}` },
+        });
+      }
+    }
     const result = await lookupChinaStatsProfileThroughBroker({
       riotId: `${parsed.riotName}#${parsed.riotTag}`,
       server,

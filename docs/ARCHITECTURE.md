@@ -156,12 +156,16 @@ browser request to Lzyumi. It is an opaque ECL handle for the worker's bounded
 in-memory state. A worker restart or TTL expiry invalidates it and requires a
 new search. See ADR 0004.
 
-ADR 0007 adds an additive durable snapshot foundation behind two fail-closed
-flags. Its portable subject, alias, normalized snapshot, private match
-reference, refresh-job, and lookup-session tables are not an ECL profile or
-match authority. The foundation is inert until its migration and application
-path pass isolated verification and are separately activated. The live broker
-remains the rollback during staged adoption.
+ADR 0007 adds an additive durable snapshot path behind two fail-closed flags.
+Its portable subject, alias, normalized snapshot, private match reference,
+refresh-job, and lookup-session tables are not an ECL profile or match
+authority. With reads enabled, a verified six-hour snapshot serves profile and
+history without a provider call; data up to seven days old is explicitly
+labelled stale. With refresh writes also enabled, a successful live history is
+normalized and stored atomically, while match details use caller-bound durable
+sessions and a five-unique-detail ceiling. Invalid or expired cache data fails
+closed to the existing live broker path. The migration and flags remain
+separate release decisions and the live broker remains the rollback.
 
 China Stats work must remain below KOOK report/confirmation and eligible ECL
 profile refresh work. It has a separate configuration namespace and cannot

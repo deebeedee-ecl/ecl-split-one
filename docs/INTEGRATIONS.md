@@ -116,17 +116,26 @@ by this preview. The withdrawn China Stats-specific
 `/api/china-stats/sign` contract is removed.
 
 The repository also contains the disabled-by-default ADR 0007 durable snapshot
-foundation. `CHINA_STATS_SNAPSHOT_READ_ENABLED` and
+path. `CHINA_STATS_SNAPSHOT_READ_ENABLED` and
 `CHINA_STATS_SNAPSHOT_REFRESH_ENABLED` are independent, fail-closed activation
-boundaries; neither defaults on in development or deployment. The new private
-tables store a normalized projection, stable subject aliases, opaque match
-handles, durable lease state, and lookup-session detail budgets. They do not
-store raw provider responses and browser database roles have no privileges.
+boundaries; neither defaults on in development or deployment. A separate
+`CHINA_STATS_SNAPSHOT_SECRET` binds opaque lookup sessions to their caller.
+The private tables store a normalized projection, stable subject aliases,
+opaque match handles, durable lease state, and lookup-session detail budgets.
+They do not store raw provider responses and browser database roles have no
+privileges.
 
-Until a later reviewed slice connects the routes and worker, the live broker
-above remains authoritative for the demo. That later worker path must use
-China-Stats-specific provider settings and run only after KOOK report work and
-eligible ECL profile refresh work. It may not modify
+The lookup, history, and detail routes can read this durable projection. A
+successful cold live lookup may write it only when the refresh flag is enabled.
+The worker's standard history/detail responses still exclude provider IDs; two
+authenticated server-only endpoints carry the verified stable identity and
+private match reference needed for durable storage. Those values never cross
+the ordinary browser response. Invalid cache data falls back to the live
+broker, which remains the immediate rollback.
+
+The durable background refresh-job executor remains a later staged slice. It
+must use China-Stats-specific provider settings and run only after KOOK report
+work and eligible ECL profile refresh work. It may not modify
 `REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency variables.
 The China Stats preview allowlist has no effect on ECL profile refresh or KOOK
 inhouse eligibility.

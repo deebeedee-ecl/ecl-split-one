@@ -40,10 +40,21 @@ type BrokerLookupResponse = {
 type BrokerProfileResponse = Omit<BrokerLookupResponse, "recent" | "queues">;
 type BrokerHistoryResponse = Omit<BrokerLookupResponse, "capability" | "expiresAt">;
 
+type BrokerSnapshotHistoryResponse = BrokerHistoryResponse & {
+  snapshotIdentity: { openId: string };
+  references: Array<{
+    matchHandle: string;
+    providerGameId: string;
+    queue: ChinaStatsLiveQueue;
+  }>;
+};
+
 type BrokerDetailResponse = {
   detail: unknown;
   detailBudget: { used: number; remaining: number; maximum: number };
 };
+
+type BrokerDetailReferenceResponse = Pick<BrokerDetailResponse, "detail">;
 
 export type GameFinderBrokerResponse = {
   resolvedRiotId: string;
@@ -72,6 +83,11 @@ export type ChinaStatsBrokerProfileLookup = {
 export type ChinaStatsBrokerHistory = {
   profile: ChinaStatsLiveProfile;
   queues: ChinaStatsBrokerLookup["queues"];
+};
+
+export type ChinaStatsBrokerSnapshotPersistence = {
+  openId: string;
+  references: BrokerSnapshotHistoryResponse["references"];
 };
 
 export class ChinaStatsBrokerClientError extends Error {
@@ -194,7 +210,7 @@ async function brokerRequest<T>({
   timeoutMs,
   fetchImpl = fetch,
 }: {
-  pathName: "china-stats/lookup" | "china-stats/profile" | "china-stats/history" | "china-stats/detail" | "game-finder/search";
+  pathName: "china-stats/lookup" | "china-stats/profile" | "china-stats/history" | "china-stats/snapshot-history" | "china-stats/detail" | "china-stats/detail-reference" | "game-finder/search";
   subject: string;
   body: unknown;
   timeoutMs: number;
@@ -373,6 +389,57 @@ export async function loadChinaStatsHistoryThroughBroker({
   }, brokerResponse.serverTiming);
 }
 
+export async function loadChinaStatsSnapshotHistoryThroughBroker({
+  capability,
+  subject,
+  fetchImpl,
+}: {
+  capability: string;
+  subject: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{
+  result: ChinaStatsBrokerHistory;
+  persistence: ChinaStatsBrokerSnapshotPersistence;
+}> {
+  const brokerResponse = await brokerRequest<BrokerSnapshotHistoryResponse>({
+    pathName: "china-stats/snapshot-history",
+    subject,
+    body: { capability },
+    timeoutMs: BROKER_HISTORY_TIMEOUT_MS,
+    fetchImpl,
+  });
+  const response = brokerResponse.value;
+  const server = (Object.entries(CHINA_STATS_SERVERS) as Array<[ChinaStatsServerKey, (typeof CHINA_STATS_SERVERS)[ChinaStatsServerKey]]>)
+    .find(([, value]) => value.areaId === response?.areaId)?.[0];
+  const openId = clean(response?.snapshotIdentity?.openId);
+  const references = Array.isArray(response?.references) ? response.references.flatMap((reference) => {
+    const matchHandle = clean(reference?.matchHandle);
+    const providerGameId = clean(reference?.providerGameId);
+    const queue = reference?.queue;
+    return /^[A-Za-z0-9_-]{16,128}$/.test(matchHandle) && providerGameId && providerGameId.length <= 256 &&
+      (queue === "SOLO_DUO" || queue === "FLEX")
+      ? [{ matchHandle, providerGameId, queue }]
+      : [];
+  }) : [];
+  if (!server || !clean(response?.resolvedRiotId) || !openId || references.length !== response?.references?.length) {
+    throw new ChinaStatsBrokerClientError("Some player data was incomplete. Try again shortly.", 503, "broker_malformed");
+  }
+  const championNames = await loadChampionNames();
+  const result = attachServerTiming({
+    profile: await normalizeBrokerProfile(response, server),
+    queues: {
+      SOLO_DUO: queueProjection(response.queues?.SOLO_DUO, "SOLO_DUO", championNames),
+      FLEX: queueProjection(response.queues?.FLEX, "FLEX", championNames),
+    },
+  }, brokerResponse.serverTiming);
+  const publicHandles = new Set(Object.values(result.queues).flatMap((queue) =>
+    queue.status === "available" ? queue.matches.map((match) => match.matchHandle) : []));
+  if (references.length !== publicHandles.size || references.some((reference) => !publicHandles.has(reference.matchHandle))) {
+    throw new ChinaStatsBrokerClientError("Some player data was incomplete. Try again shortly.", 503, "broker_malformed");
+  }
+  return { result, persistence: { openId, references } };
+}
+
 export async function loadChinaStatsDetailThroughBroker({
   capability,
   matchHandle,
@@ -401,6 +468,36 @@ export async function loadChinaStatsDetailThroughBroker({
     }),
     detailBudget: response.detailBudget,
   }, brokerResponse.serverTiming);
+}
+
+export async function loadChinaStatsDetailReferenceThroughBroker({
+  riotId,
+  areaId,
+  openId,
+  providerGameId,
+  subject,
+  fetchImpl,
+}: {
+  riotId: string;
+  areaId: number;
+  openId: string;
+  providerGameId: string;
+  subject: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ChinaStatsLiveDetail> {
+  const brokerResponse = await brokerRequest<BrokerDetailReferenceResponse>({
+    pathName: "china-stats/detail-reference",
+    subject,
+    body: { riotId, areaId, openId, providerGameId },
+    timeoutMs: BROKER_DETAIL_TIMEOUT_MS,
+    fetchImpl,
+  });
+  const championNames = await loadChampionNames();
+  return normalizeChinaStatsLiveDetail({
+    value: brokerResponse.value.detail,
+    searchedOpenId: SEARCHED_PLAYER_MARKER,
+    championNames,
+  });
 }
 
 export async function searchCustomGamesThroughBroker({

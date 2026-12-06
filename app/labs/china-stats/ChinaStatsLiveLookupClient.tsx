@@ -41,17 +41,25 @@ type LiveSnapshot = {
   queues: Record<ChinaStatsLiveQueue, QueueState>;
   target: ChinaStatsLookupTarget;
   historyStatus: "loading" | "ready";
+  snapshotMeta: SnapshotMeta | null;
+};
+
+type SnapshotMeta = {
+  capturedAt: string;
+  freshness: "fresh" | "stale";
 };
 
 type BrokerProfileResponse = {
   capability: string;
   expiresAt: string;
   profile: ChinaStatsLiveProfile;
+  snapshot?: SnapshotMeta;
 };
 
 type BrokerHistoryResponse = {
   profile: ChinaStatsLiveProfile;
   queues: Record<ChinaStatsLiveQueue, QueueState>;
+  snapshot?: SnapshotMeta;
 };
 
 type BrokerDetailResponse = {
@@ -147,7 +155,7 @@ export function ChinaStatsLiveLookupClient({
   const autoSearched = useRef("");
   const lookupInFlight = useRef(false);
 
-  async function search(targetRiotId = riotId, targetServer = server) {
+  async function search(targetRiotId = riotId, targetServer = server, forceRefresh = false) {
     if (lookupInFlight.current) return;
     const expected = splitRiotId(targetRiotId);
     if (!expected.riotName || !expected.riotTag) {
@@ -184,6 +192,7 @@ export function ChinaStatsLiveLookupClient({
       const result = await authenticatedPost<BrokerProfileResponse>("/api/china-stats/lookup", {
         riotId: target.riotId,
         server: target.server,
+        refresh: forceRefresh,
       });
       if (!result.capability || !result.profile) {
         throw new Error("Some player data was incomplete. Try again shortly.");
@@ -201,6 +210,7 @@ export function ChinaStatsLiveLookupClient({
           SOLO_DUO: { status: "loading" },
           FLEX: { status: "loading" },
         },
+        snapshotMeta: result.snapshot ?? null,
       });
       try {
         const history = await authenticatedPost<BrokerHistoryResponse>("/api/china-stats/history", {
@@ -214,6 +224,7 @@ export function ChinaStatsLiveLookupClient({
           target,
           historyStatus: "ready",
           queues: history.queues,
+          snapshotMeta: history.snapshot ?? result.snapshot ?? null,
         });
       } catch (caught) {
         setSnapshot((current) => current && shouldRetainChinaStatsResult(current.target, target)
@@ -383,7 +394,7 @@ export function ChinaStatsLiveLookupClient({
           detailBudget={detailBudget}
           profileView={profileView}
           setProfileView={setProfileView}
-          retryLookup={() => void search(snapshot.target.riotId, snapshot.target.server)}
+          retryLookup={() => void search(snapshot.target.riotId, snapshot.target.server, true)}
           toggleDetail={toggleDetail}
           retryDetail={retryDetail}
           loadMatchup={loadDetail}
@@ -476,6 +487,7 @@ function LiveResult({
 
   return <div className="space-y-4">
     {unavailableSections.length > 0 ? <section role="status" className="flex flex-col gap-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><AlertTriangle size={18} className="mt-0.5 shrink-0" /><div><p className="text-sm font-black">Some player data is unavailable</p><p className="mt-1 text-xs font-semibold leading-5 text-amber-100/75">Available sections are still complete. Retry to load {unavailableSections.join(", ")}.</p></div></div><button type="button" onClick={retryLookup} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-amber-100/25 px-4 text-xs font-black transition hover:bg-amber-100/10"><RefreshCw size={15} /> Retry player data</button></section> : null}
+    {snapshot.snapshotMeta?.freshness === "stale" ? <section role="status" className="flex flex-col gap-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><Clock3 size={18} className="mt-0.5 shrink-0" /><div><p className="text-sm font-black">Showing an older verified snapshot</p><p className="mt-1 text-xs font-semibold leading-5 text-amber-100/75">Captured {new Date(snapshot.snapshotMeta.capturedAt).toLocaleString()}. Refresh to request newer player data.</p></div></div><button type="button" onClick={retryLookup} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-amber-100/25 px-4 text-xs font-black transition hover:bg-amber-100/10"><RefreshCw size={15} /> Refresh player data</button></section> : null}
     <section className="overflow-hidden rounded-3xl border border-emerald-300/15 bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.08),transparent_28%),#0d131d]">
       <div className="grid gap-px bg-white/[0.07] lg:grid-cols-[minmax(260px,1.2fr)_minmax(170px,0.75fr)_minmax(170px,0.75fr)_minmax(260px,1.1fr)]">
         <div className="bg-[#0d131d]/95 p-4 sm:p-5">

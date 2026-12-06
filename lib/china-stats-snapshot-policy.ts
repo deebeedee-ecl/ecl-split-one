@@ -65,4 +65,3 @@ export function chinaStatsResearchRetentionExpired(
   return !Number.isFinite(accessedTime)
     || now.getTime() - accessedTime > CHINA_STATS_RESEARCH_RETENTION_MS;
 }
-
