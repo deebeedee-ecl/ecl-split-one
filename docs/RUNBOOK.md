@@ -19,6 +19,13 @@ For the existing-production Prisma migration baseline, follow [`database/PRISMA_
 
 ## Choose checks by changed runtime
 
+For Vercel releases, keep `vercel.json` on the reviewed single `icn1` function
+region and verify the production runtime log reports `icn1` after deployment.
+The production PostgreSQL pooler is in Seoul, and Node.js route-level
+`preferredRegion` exports do not override the Vercel function region in this
+Next.js version. Do not add a second region, failover region, or paid hosting
+capability as part of this check.
+
 | Change area | Minimum focused check | Broader check before handoff when practical |
 | --- | --- | --- |
 | Docs only | Inspect links/paths and diff | No application build required |

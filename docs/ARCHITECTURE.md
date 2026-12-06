@@ -40,6 +40,13 @@ the same Prisma datasource. This fallback does not override an existing
 `DATABASE_URL`, so production and operator-selected database targets retain
 priority.
 
+Vercel deploys the Node.js website/API functions to the single `icn1` region
+declared in `vercel.json`, close to the production PostgreSQL pooler in Seoul.
+This is a plan-included single-region setting, not multi-region or failover
+capacity. Route-level `preferredRegion` exports do not place Vercel Node.js
+functions in this Next.js version; the project configuration is the deployment
+boundary for their region.
+
 The report engine is deployed from `report-engine/` to the Railway service
 `ECL Report Engine` in the `production` environment. The same Railway project
 also contains `ecl-kook-bot`, but that service is owned by the adjacent
