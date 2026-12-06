@@ -8,8 +8,13 @@ import {
 } from "@/lib/china-stats-broker";
 import { hasChinaStatsPreviewAccess } from "@/lib/china-stats-preview-access-runtime";
 import {
+  ChinaStatsRefreshJobError,
+  enqueueChinaStatsDetailRefresh,
+} from "@/lib/china-stats-refresh-jobs";
+import {
   chinaStatsSnapshotSecret,
   isChinaStatsSnapshotReadEnabled,
+  isChinaStatsSnapshotRefreshEnabled,
 } from "@/lib/china-stats-snapshot-config";
 import {
   ChinaStatsSnapshotSessionError,
@@ -98,6 +103,19 @@ export async function POST(request: Request) {
           { headers: { ...responseHeaders, "Server-Timing": "snapshot_detail;desc=hit" } },
         );
       }
+      if (isChinaStatsSnapshotRefreshEnabled()) {
+        const queued = await enqueueChinaStatsDetailRefresh({
+          subjectId: reservation.subjectId,
+          matchReferenceId: reservation.matchReferenceId,
+          requesterKey: callerKey,
+          requesterHashSecret: chinaStatsSnapshotSecret(),
+        });
+        return NextResponse.json({
+          status: "pending",
+          jobId: queued.jobId,
+          detailBudget: reservation.detailBudget,
+        }, { status: 202, headers: { ...responseHeaders, "Retry-After": "1" } });
+      }
       const detail = await loadAndStoreChinaStatsSnapshotDetail({
         reservation,
         subject: chinaStatsBrokerSubject(callerKey),
@@ -118,6 +136,12 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof ChinaStatsRefreshJobError) {
+      const message = error.code === "REQUEST_LIMIT"
+        ? "Too many match detail refreshes right now. Try again in a minute."
+        : "Match details are temporarily unavailable.";
+      return NextResponse.json({ message }, { status: error.status, headers: responseHeaders });
+    }
     const known = error instanceof ChinaStatsBrokerClientError;
     const status = known ? error.status : 503;
     return NextResponse.json(

@@ -176,6 +176,17 @@ Existing ECL profile and KOOK authorization remains available to all eligible
 active, KOOK-verified ECL profiles and is independent of the China Stats
 preview allowlist.
 
+When snapshot refresh is enabled, a cache miss or explicit refresh enqueues a
+durable profile job instead of holding the web request on a provider call. The
+browser polls only the bounded job state; a verified profile preview may render
+while history is still running. Uncached match details use the same durable
+queue after the lookup-session budget is reserved. The report engine claims a
+China Stats job only when that polling cycle found no KOOK report/confirmation
+work and no ECL viewer profile refresh work. A hashed five-minute lease,
+bounded retries, and atomic
+snapshot-or-detail finalization make worker restart and duplicate delivery
+safe. With the flags disabled, the pre-existing live broker remains unchanged.
+
 ### KOOK inhouse lifecycle
 
 1. The adjacent bot reads KOOK events and voice membership.

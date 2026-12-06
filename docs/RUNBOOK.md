@@ -660,6 +660,41 @@ back both deployments to the last mutually compatible version; do not restore
 the anonymous provider endpoint as an ad-hoc fallback. No database recovery is
 needed because this flow has no durable writes.
 
+#### China Stats durable snapshot rollout
+
+The ADR 0007 snapshot path is additive and disabled by default. Do not activate
+it before the migration has been applied and restored successfully in an
+isolated preview database. Deploy compatible web and report-engine code with
+`CHINA_STATS_SNAPSHOT_READ_ENABLED=false` and
+`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false` first.
+
+1. Run the root test suite, TypeScript, lint, production build, and
+   `report-engine/npm test`. Verify the migration adds only the private
+   `china_stats_*` tables/enums/indexes and revokes browser-role privileges.
+2. In an isolated preview, configure a new random 32-or-more-character
+   `CHINA_STATS_SNAPSHOT_SECRET` only on the web runtime. Keep the existing
+   broker and report-engine secrets distinct.
+3. Enable snapshot reads and refresh on the preview web runtime, and enable
+   `CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=true` on the preview report engine.
+   The report engine must retain its existing global fetch/retry/concurrency
+   settings.
+4. Prove cold profile progression, atomic profile/history replacement, warm
+   reads, labelled stale reads, explicit refresh, detail caching, five-detail
+   enforcement, duplicate enqueue, lease expiry/retry, worker restart, wrong
+   identity/server rejection, and provider-pressure requeue. Confirm the poll
+   order is KOOK report/confirmation, ECL viewer refresh, then China Stats.
+5. Capture sanitized cold/warm latency and provider-request counts. Browser
+   responses and logs must contain no stable provider identity, provider game
+   ID, lease token, credentials, or raw provider payload.
+
+Production migration, deployment, and flag activation are separate explicit
+authorizations. The immediate runtime rollback is to set
+`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false` on web and worker, then
+`CHINA_STATS_SNAPSHOT_READ_ENABLED=false` on web. Preserve the tables for
+recovery and inspection; do not drop them in the first rollback. The live
+broker remains the compatible fallback while its own flag and secret stay
+configured.
+
 ### Private evidence retention and cleanup gate
 
 The accepted inventory and policy are in [`decisions/0005-private-match-evidence-retention.md`](decisions/0005-private-match-evidence-retention.md). Cleanup is currently disabled. Do not null, rewrite, export, bulk-delete, or age-filter `TournamentReport.raw`/`evidence`/`reviewNote`, `InhouseReportJob.rawMatchData`/`lastError`, `InhouseSession.reportRawJson`, `MatchGame.ocrRawJson`, or `LzyumiRefreshQueue.lastError` merely because a target interval has elapsed.

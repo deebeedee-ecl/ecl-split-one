@@ -35,9 +35,9 @@ The schema stores no raw provider response. Browser database roles have no
 privileges on these tables. Read and refresh activation use separate feature
 flags and fail closed.
 
-The disabled read-through runtime now serves validated snapshots and persists
-successful live results when its separate write flag is enabled. It does not
-yet run durable refresh jobs in the background and does not replace the live
+The disabled read-through runtime serves validated snapshots, while a durable
+low-priority worker executor refreshes missing/stale profiles and uncached
+details when its separate write flag is enabled. It does not replace the live
 broker. The existing
 `/api/lzyumi-sign`, owner permit, viewer-refresh, KOOK report job, match commit,
 LP, and tournament paths remain unchanged. China Stats access remains bound to

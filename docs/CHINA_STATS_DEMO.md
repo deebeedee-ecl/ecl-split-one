@@ -436,10 +436,10 @@ These ideas are valuable but must not delay the first external demonstrations:
 - Public-scale China Stats access and refresh remain unresolved. The approved
   broker is bounded for the allowlisted demo with caller-bound TTL
   capabilities, per-subject warm-instance limits, and five unique details. A
-  disabled additive snapshot/job foundation and read-through route integration
-  are specified by ADR 0007, but its migration, background refresh executor,
-  preview proof, and activation remain staged work. A public China Stats
-  product still needs a reviewed trust model.
+  disabled additive snapshot/job foundation, read-through routes, and
+  low-priority background refresh executor are specified by ADR 0007, but its
+  migration, preview proof, and activation remain staged work. A public China
+  Stats product still needs a reviewed trust model.
   ECL public-profile viewer refresh is a separate retained requirement under
   ADR 0006 with its own durable job, requester/target limits, atomic writer,
   and feature flag; it does not turn the China Stats capability into write

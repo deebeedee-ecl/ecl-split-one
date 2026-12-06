@@ -290,6 +290,16 @@ async function normalizeBrokerProfile(response: Pick<BrokerLookupResponse, "prof
   });
 }
 
+export async function normalizeChinaStatsBrokerProfilePreview(value: unknown) {
+  const response = asRecord(value) as BrokerProfileResponse | null;
+  const server = (Object.entries(CHINA_STATS_SERVERS) as Array<[ChinaStatsServerKey, (typeof CHINA_STATS_SERVERS)[ChinaStatsServerKey]]>)
+    .find(([, serverInfo]) => serverInfo.areaId === Number(response?.areaId))?.[0];
+  if (!response || !server || !clean(response.resolvedRiotId) || !asRecord(response.profile)) {
+    throw new ChinaStatsBrokerClientError("Some player data was incomplete. Try again shortly.", 503, "broker_malformed");
+  }
+  return normalizeBrokerProfile({ ...response, recent: null }, server);
+}
+
 function queueProjection(value: BrokerQueue | undefined, queueName: ChinaStatsLiveQueue, championNames: ReadonlyMap<string, string>) {
   return value?.status === "available"
     ? { status: "available" as const, matches: normalizeChinaStatsLiveHistory(value.value, queueName, championNames) }
@@ -408,7 +418,18 @@ export async function loadChinaStatsSnapshotHistoryThroughBroker({
     timeoutMs: BROKER_HISTORY_TIMEOUT_MS,
     fetchImpl,
   });
-  const response = brokerResponse.value;
+  const normalized = await normalizeChinaStatsBrokerSnapshotResult(brokerResponse.value);
+  return {
+    result: attachServerTiming(normalized.result, brokerResponse.serverTiming),
+    persistence: normalized.persistence,
+  };
+}
+
+export async function normalizeChinaStatsBrokerSnapshotResult(value: unknown): Promise<{
+  result: ChinaStatsBrokerHistory;
+  persistence: ChinaStatsBrokerSnapshotPersistence;
+}> {
+  const response = asRecord(value) as BrokerSnapshotHistoryResponse | null;
   const server = (Object.entries(CHINA_STATS_SERVERS) as Array<[ChinaStatsServerKey, (typeof CHINA_STATS_SERVERS)[ChinaStatsServerKey]]>)
     .find(([, value]) => value.areaId === response?.areaId)?.[0];
   const openId = clean(response?.snapshotIdentity?.openId);
@@ -425,13 +446,13 @@ export async function loadChinaStatsSnapshotHistoryThroughBroker({
     throw new ChinaStatsBrokerClientError("Some player data was incomplete. Try again shortly.", 503, "broker_malformed");
   }
   const championNames = await loadChampionNames();
-  const result = attachServerTiming({
+  const result = {
     profile: await normalizeBrokerProfile(response, server),
     queues: {
       SOLO_DUO: queueProjection(response.queues?.SOLO_DUO, "SOLO_DUO", championNames),
       FLEX: queueProjection(response.queues?.FLEX, "FLEX", championNames),
     },
-  }, brokerResponse.serverTiming);
+  };
   const publicHandles = new Set(Object.values(result.queues).flatMap((queue) =>
     queue.status === "available" ? queue.matches.map((match) => match.matchHandle) : []));
   if (references.length !== publicHandles.size || references.some((reference) => !publicHandles.has(reference.matchHandle))) {
@@ -492,9 +513,17 @@ export async function loadChinaStatsDetailReferenceThroughBroker({
     timeoutMs: BROKER_DETAIL_TIMEOUT_MS,
     fetchImpl,
   });
+  return normalizeChinaStatsBrokerDetailResult(brokerResponse.value);
+}
+
+export async function normalizeChinaStatsBrokerDetailResult(value: unknown) {
+  const response = asRecord(value);
+  if (!response || !("detail" in response)) {
+    throw new ChinaStatsBrokerClientError("Some match data was incomplete. Try again shortly.", 503, "broker_malformed");
+  }
   const championNames = await loadChampionNames();
   return normalizeChinaStatsLiveDetail({
-    value: brokerResponse.value.detail,
+    value: response.detail,
     searchedOpenId: SEARCHED_PLAYER_MARKER,
     championNames,
   });

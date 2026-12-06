@@ -219,6 +219,7 @@ export type ChinaStatsSnapshotReferenceInput = {
 };
 
 type SnapshotDetailRow = {
+  subject_id: string;
   requester_key_hash: string;
   expires_at: Date;
   snapshot_captured_at: Date | null;
@@ -235,6 +236,7 @@ type SnapshotDetailRow = {
 
 export type ChinaStatsSnapshotDetailReservation = {
   sessionId: string;
+  subjectId: string;
   matchReferenceId: string;
   riotId: string;
   areaId: number;
@@ -270,6 +272,7 @@ export async function reserveChinaStatsSnapshotDetail({
   return database.$transaction(async (transaction) => {
     const rows = await transaction.$queryRaw<SnapshotDetailRow[]>(Prisma.sql`
       SELECT
+        subject.id AS subject_id,
         session.requester_key_hash,
         session.expires_at,
         session.snapshot_captured_at,
@@ -326,6 +329,7 @@ export async function reserveChinaStatsSnapshotDetail({
     });
     return {
       sessionId,
+      subjectId: row.subject_id,
       matchReferenceId: row.match_reference_id,
       riotId: row.canonical_riot_id,
       areaId: row.area_id,
@@ -419,12 +423,14 @@ export async function storeChinaStatsSnapshot({
   references,
   capturedAt = new Date(),
   database = prisma,
+  transaction,
 }: {
   payload: unknown;
   openId: string;
   references: readonly ChinaStatsSnapshotReferenceInput[];
   capturedAt?: Date;
   database?: PrismaClient;
+  transaction?: Prisma.TransactionClient;
 }) {
   const payload = parseChinaStatsSnapshotPayload(inputPayload);
   const identity = payload
@@ -452,8 +458,8 @@ export async function storeChinaStatsSnapshot({
   }
 
   const contentHash = chinaStatsSnapshotContentHash(payload);
-  return database.$transaction(async (transaction) => {
-    const subject = await transaction.chinaStatsSubject.upsert({
+  const write = async (writer: Prisma.TransactionClient) => {
+    const subject = await writer.chinaStatsSubject.upsert({
       where: { areaId_openId: { areaId: identity.areaId, openId: stableOpenId } },
       create: {
         areaId: identity.areaId,
@@ -467,7 +473,7 @@ export async function storeChinaStatsSnapshot({
       },
       select: { id: true },
     });
-    await transaction.chinaStatsSubjectAlias.upsert({
+    await writer.chinaStatsSubjectAlias.upsert({
       where: {
         areaId_normalizedRiotId: {
           areaId: identity.areaId,
@@ -488,7 +494,7 @@ export async function storeChinaStatsSnapshot({
       },
     });
     for (const reference of uniqueReferences.values()) {
-      await transaction.chinaStatsMatchReference.upsert({
+      await writer.chinaStatsMatchReference.upsert({
         where: {
           subjectId_providerGameId: {
             subjectId: subject.id,
@@ -509,7 +515,7 @@ export async function storeChinaStatsSnapshot({
         },
       });
     }
-    await transaction.chinaStatsSnapshot.upsert({
+    await writer.chinaStatsSnapshot.upsert({
       where: { subjectId: subject.id },
       create: {
         subjectId: subject.id,
@@ -526,7 +532,9 @@ export async function storeChinaStatsSnapshot({
       },
     });
     return { subjectId: subject.id, capturedAt, contentHash };
-  }, {
+  };
+  if (transaction) return write(transaction);
+  return database.$transaction(write, {
     isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     maxWait: 10_000,
     timeout: 20_000,

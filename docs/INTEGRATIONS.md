@@ -133,10 +133,17 @@ private match reference needed for durable storage. Those values never cross
 the ordinary browser response. Invalid cache data falls back to the live
 broker, which remains the immediate rollback.
 
-The durable background refresh-job executor remains a later staged slice. It
-must use China-Stats-specific provider settings and run only after KOOK report
-work and eligible ECL profile refresh work. It may not modify
-`REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency variables.
+The durable refresh-job executor is also feature-gated. Cache misses, explicit
+profile refreshes, and uncached match details enqueue one deduplicated job per
+target. `/api/jobs/china-stats-refresh` is authenticated by the existing fixed
+report-engine secret, returns a hashed-lease claim, accepts only bounded
+profile/snapshot/detail projections, and commits the normalized replacement and
+terminal job transition atomically. The browser receives only job status and a
+sanitized profile preview. The report engine claims from the first non-empty
+queue only: KOOK report work, then eligible ECL viewer profile refresh, then
+one China Stats job. This path does
+not modify `REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency
+variables.
 The China Stats preview allowlist has no effect on ECL profile refresh or KOOK
 inhouse eligibility.
 

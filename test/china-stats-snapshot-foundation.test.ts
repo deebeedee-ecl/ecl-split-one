@@ -121,6 +121,6 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
   const existingEclBoundaries = `${sign}\n${ownerPermit}\n${viewerRefresh}\n${inhouseJob}`;
   assert.doesNotMatch(existingEclBoundaries, /china-stats-snapshot|china-stats-preview-access/i);
   assert.match(worker, /REPORT_ENGINE_FETCH_MODE/);
-  assert.match(worker, /await processNextJob\(\);[\s\S]*await processNextViewerRefreshJob\(\);/);
-  assert.doesNotMatch(worker, /CHINA_STATS_SNAPSHOT_(?:READ|REFRESH)_ENABLED/);
+  assert.match(worker, /await processNextJob\(\);[\s\S]*await processNextViewerRefreshJob\(\);[\s\S]*await processNextChinaStatsRefreshJob\(\);/);
+  assert.match(worker, /CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
 });

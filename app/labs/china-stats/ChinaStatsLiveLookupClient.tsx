@@ -54,7 +54,19 @@ type BrokerProfileResponse = {
   expiresAt: string;
   profile: ChinaStatsLiveProfile;
   snapshot?: SnapshotMeta;
+  refreshJob?: { jobId: string; status: string } | null;
 };
+
+type PendingProfileResponse = {
+  status: "pending";
+  jobId: string;
+  phase: "QUEUED" | "PROFILE";
+};
+
+type RefreshStatusResponse =
+  | { status: "PENDING" | "PROCESSING"; phase: "QUEUED" | "PROFILE" | "HISTORY" | "DETAIL" | "FINALIZING"; profile: ChinaStatsLiveProfile | null }
+  | { status: "COMPLETED"; terminalCode: "SNAPSHOT_REPLACED" | "DETAIL_REPLACED" }
+  | { status: "FAILED" | "CANCELLED"; terminalCode: string };
 
 type BrokerHistoryResponse = {
   profile: ChinaStatsLiveProfile;
@@ -64,6 +76,12 @@ type BrokerHistoryResponse = {
 
 type BrokerDetailResponse = {
   detail: ChinaStatsLiveDetail;
+  detailBudget: { used: number; remaining: number; maximum: number };
+};
+
+type PendingDetailResponse = {
+  status: "pending";
+  jobId: string;
   detailBudget: { used: number; remaining: number; maximum: number };
 };
 
@@ -155,6 +173,50 @@ export function ChinaStatsLiveLookupClient({
   const autoSearched = useRef("");
   const lookupInFlight = useRef(false);
 
+  async function waitForRefresh(jobId: string, target: ChinaStatsLookupTarget) {
+    for (let attempt = 0; attempt < 75; attempt += 1) {
+      const state = await authenticatedPost<RefreshStatusResponse>("/api/china-stats/refresh", { jobId });
+      if (state.status === "COMPLETED") {
+        const ready = await authenticatedPost<BrokerProfileResponse>("/api/china-stats/lookup", {
+          riotId: target.riotId,
+          server: target.server,
+          refresh: false,
+        });
+        if (!ready.capability || !ready.profile) throw new Error("The refreshed player snapshot is unavailable.");
+        return ready;
+      }
+      if (state.status === "FAILED" || state.status === "CANCELLED") {
+        throw new Error(state.terminalCode === "IDENTITY_NOT_FOUND" || state.terminalCode === "IDENTITY_MISMATCH"
+          ? "That exact Riot ID could not be verified on the selected server."
+          : "Player data is temporarily unavailable. Try again shortly.");
+      }
+      if ((state.status === "PENDING" || state.status === "PROCESSING") && state.profile) {
+        setLoadingStage("loading-ranked-data");
+        setSnapshot({
+          profile: state.profile,
+          target,
+          historyStatus: "loading",
+          queues: { SOLO_DUO: { status: "loading" }, FLEX: { status: "loading" } },
+          snapshotMeta: null,
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    throw new Error("Player refresh is taking longer than expected. Try again shortly.");
+  }
+
+  async function waitForDetailRefresh(jobId: string) {
+    for (let attempt = 0; attempt < 45; attempt += 1) {
+      const state = await authenticatedPost<RefreshStatusResponse>("/api/china-stats/refresh", { jobId });
+      if (state.status === "COMPLETED" && state.terminalCode === "DETAIL_REPLACED") return;
+      if (state.status === "FAILED" || state.status === "CANCELLED") {
+        throw new Error("Match details are temporarily unavailable. Try again shortly.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    throw new Error("Match details are taking longer than expected. Try again shortly.");
+  }
+
   async function search(targetRiotId = riotId, targetServer = server, forceRefresh = false) {
     if (lookupInFlight.current) return;
     const expected = splitRiotId(targetRiotId);
@@ -189,11 +251,14 @@ export function ChinaStatsLiveLookupClient({
     }
 
     try {
-      const result = await authenticatedPost<BrokerProfileResponse>("/api/china-stats/lookup", {
+      const initial = await authenticatedPost<BrokerProfileResponse | PendingProfileResponse>("/api/china-stats/lookup", {
         riotId: target.riotId,
         server: target.server,
         refresh: forceRefresh,
       });
+      const result: BrokerProfileResponse = "status" in initial && initial.status === "pending"
+        ? await waitForRefresh(initial.jobId, target)
+        : initial as BrokerProfileResponse;
       if (!result.capability || !result.profile) {
         throw new Error("Some player data was incomplete. Try again shortly.");
       }
@@ -275,10 +340,20 @@ export function ChinaStatsLiveLookupClient({
     requestedDetails.current.add(match.matchHandle);
     setDetails((current) => ({ ...current, [match.matchHandle]: { status: "loading" } }));
     try {
-      const response = await authenticatedPost<BrokerDetailResponse>("/api/china-stats/detail", {
+      const initial = await authenticatedPost<BrokerDetailResponse | PendingDetailResponse>("/api/china-stats/detail", {
         capability: lookupCapability.current,
         matchHandle: match.matchHandle,
       });
+      let response: BrokerDetailResponse;
+      if ("status" in initial && initial.status === "pending") {
+        await waitForDetailRefresh(initial.jobId);
+        response = await authenticatedPost<BrokerDetailResponse>("/api/china-stats/detail", {
+          capability: lookupCapability.current,
+          matchHandle: match.matchHandle,
+        });
+      } else {
+        response = initial as BrokerDetailResponse;
+      }
       setDetails((current) => ({ ...current, [match.matchHandle]: { status: "available", detail: response.detail } }));
     } catch (caught) {
       setDetails((current) => ({
