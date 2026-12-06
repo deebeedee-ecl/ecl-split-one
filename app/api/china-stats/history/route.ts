@@ -5,8 +5,19 @@ import {
   chinaStatsBrokerServerTiming,
   chinaStatsBrokerSubject,
   loadChinaStatsHistoryThroughBroker,
+  loadChinaStatsSnapshotHistoryThroughBroker,
 } from "@/lib/china-stats-broker";
 import { hasChinaStatsPreviewAccess } from "@/lib/china-stats-preview-access-runtime";
+import {
+  chinaStatsSnapshotSecret,
+  isChinaStatsSnapshotReadEnabled,
+  isChinaStatsSnapshotRefreshEnabled,
+} from "@/lib/china-stats-snapshot-config";
+import {
+  readChinaStatsSnapshotSession,
+  persistChinaStatsBrokerSnapshot,
+} from "@/lib/china-stats-snapshot-runtime";
+import { parseChinaStatsSnapshotCapability } from "@/lib/china-stats-snapshot";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,10 +63,44 @@ export async function POST(request: Request) {
     }
     const callerKey = account?.id
       ?? `development:${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"}`;
-    const result = await loadChinaStatsHistoryThroughBroker({
-      capability,
-      subject: chinaStatsBrokerSubject(callerKey),
-    });
+    const snapshotCapability = parseChinaStatsSnapshotCapability(capability);
+    if (snapshotCapability) {
+      if (!isChinaStatsSnapshotReadEnabled()) {
+        throw new ChinaStatsBrokerClientError("This player lookup expired. Search for the player again.", 410, "capability_expired");
+      }
+      const cached = await readChinaStatsSnapshotSession({
+        capability,
+        requesterKey: callerKey,
+        requesterHashSecret: chinaStatsSnapshotSecret(),
+      });
+      if (cached.status !== "ready") {
+        throw new ChinaStatsBrokerClientError("This player lookup expired. Search for the player again.", 410, "capability_expired");
+      }
+      const webTiming = `web_total;dur=${Math.max(0, performance.now() - startedAt).toFixed(1)}`;
+      return NextResponse.json({
+        profile: cached.payload.profile,
+        queues: cached.payload.queues,
+        snapshot: { capturedAt: cached.capturedAt, freshness: cached.freshness },
+      }, {
+        headers: { ...responseHeaders, "Server-Timing": `snapshot;desc="${cached.freshness}", ${webTiming}` },
+      });
+    }
+    const brokerSubject = chinaStatsBrokerSubject(callerKey);
+    let result;
+    if (isChinaStatsSnapshotRefreshEnabled()) {
+      const snapshotResult = await loadChinaStatsSnapshotHistoryThroughBroker({
+        capability,
+        subject: brokerSubject,
+      });
+      result = snapshotResult.result;
+      try {
+        await persistChinaStatsBrokerSnapshot(snapshotResult);
+      } catch {
+        console.warn("[china-stats-snapshot] normalized snapshot write failed");
+      }
+    } else {
+      result = await loadChinaStatsHistoryThroughBroker({ capability, subject: brokerSubject });
+    }
     const upstreamTiming = chinaStatsBrokerServerTiming(result);
     const webTiming = `web_total;dur=${Math.max(0, performance.now() - startedAt).toFixed(1)}`;
     return NextResponse.json(result, {

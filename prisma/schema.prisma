@@ -302,6 +302,159 @@ model ChinaStatsLadderSnapshot {
   @@map("china_stats_ladder_snapshots")
 }
 
+model ChinaStatsSubject {
+  id              String                     @id @default(uuid()) @db.Uuid
+  areaId          Int                        @map("area_id")
+  canonicalRiotId String                     @map("canonical_riot_id")
+  openId          String?                    @map("open_id")
+  lastAccessedAt  DateTime                   @default(now()) @map("last_accessed_at") @db.Timestamptz(3)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  aliases         ChinaStatsSubjectAlias[]
+  snapshot        ChinaStatsSnapshot?
+  matchReferences ChinaStatsMatchReference[]
+  refreshJobs     ChinaStatsRefreshJob[]
+  lookupSessions  ChinaStatsLookupSession[]
+
+  @@unique([areaId, openId], map: "china_stats_subjects_area_open_id_key")
+  @@index([lastAccessedAt], map: "china_stats_subjects_last_accessed_idx")
+  @@map("china_stats_subjects")
+}
+
+model ChinaStatsSubjectAlias {
+  id               String            @id @default(uuid()) @db.Uuid
+  subjectId        String            @map("subject_id") @db.Uuid
+  subject          ChinaStatsSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  areaId           Int               @map("area_id")
+  riotId           String            @map("riot_id")
+  normalizedRiotId String            @map("normalized_riot_id")
+  observedAt       DateTime          @default(now()) @map("observed_at") @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([areaId, normalizedRiotId], map: "china_stats_subject_aliases_area_riot_id_key")
+  @@index([subjectId, observedAt], map: "china_stats_subject_aliases_subject_observed_idx")
+  @@map("china_stats_subject_aliases")
+}
+
+model ChinaStatsSnapshot {
+  subjectId         String            @id @map("subject_id") @db.Uuid
+  subject           ChinaStatsSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  payload           Json
+  capturedAt        DateTime          @map("captured_at") @db.Timestamptz(3)
+  contentHash       String            @map("content_hash")
+  projectionVersion Int               @default(1) @map("projection_version")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([capturedAt], map: "china_stats_snapshots_captured_idx")
+  @@map("china_stats_snapshots")
+}
+
+model ChinaStatsMatchReference {
+  id               String                 @id @default(uuid()) @db.Uuid
+  subjectId        String                 @map("subject_id") @db.Uuid
+  subject          ChinaStatsSubject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  matchHandle      String                 @map("match_handle")
+  providerGameId   String                 @map("provider_game_id")
+  queue            ChinaStatsQueue
+  detail           Json?
+  detailCapturedAt DateTime?              @map("detail_captured_at") @db.Timestamptz(3)
+  lastAccessedAt   DateTime               @default(now()) @map("last_accessed_at") @db.Timestamptz(3)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  refreshJobs      ChinaStatsRefreshJob[]
+
+  @@unique([subjectId, matchHandle], map: "china_stats_match_refs_subject_handle_key")
+  @@unique([subjectId, providerGameId], map: "china_stats_match_refs_subject_provider_game_key")
+  @@index([lastAccessedAt], map: "china_stats_match_refs_last_accessed_idx")
+  @@map("china_stats_match_references")
+}
+
+model ChinaStatsRefreshJob {
+  id               String                         @id @default(uuid()) @db.Uuid
+  subjectId        String                         @map("subject_id") @db.Uuid
+  subject          ChinaStatsSubject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  matchReferenceId String?                        @map("match_reference_id") @db.Uuid
+  matchReference   ChinaStatsMatchReference?      @relation(fields: [matchReferenceId], references: [id], onDelete: Cascade)
+  requesterKeyHash String                         @map("requester_key_hash")
+  kind             ChinaStatsRefreshJobKind
+  status           ChinaStatsRefreshJobStatus     @default(PENDING)
+  phase            ChinaStatsRefreshJobPhase      @default(QUEUED)
+  attemptCount     Int                            @default(0) @map("attempt_count")
+  nextAttemptAt    DateTime                       @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  leaseTokenHash   String?                        @unique @map("lease_token_hash")
+  leaseExpiresAt   DateTime?                      @map("lease_expires_at") @db.Timestamptz(3)
+  profilePreview   Json?                          @map("profile_preview")
+  terminalCode     ChinaStatsRefreshTerminalCode? @map("terminal_code")
+  requestedAt      DateTime                       @default(now()) @map("requested_at") @db.Timestamptz(3)
+  attemptedAt      DateTime?                      @map("attempted_at") @db.Timestamptz(3)
+  completedAt      DateTime?                      @map("completed_at") @db.Timestamptz(3)
+  updatedAt        DateTime                       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt], map: "china_stats_refresh_jobs_status_next_attempt_idx")
+  @@index([subjectId, requestedAt], map: "china_stats_refresh_jobs_subject_requested_idx")
+  @@index([requesterKeyHash, requestedAt], map: "china_stats_refresh_jobs_requester_requested_idx")
+  @@index([matchReferenceId], map: "china_stats_refresh_jobs_match_reference_idx")
+  @@map("china_stats_refresh_jobs")
+}
+
+model ChinaStatsLookupSession {
+  id                     String            @id @default(uuid()) @db.Uuid
+  subjectId              String            @map("subject_id") @db.Uuid
+  subject                ChinaStatsSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  requesterKeyHash       String            @map("requester_key_hash")
+  snapshotCapturedAt     DateTime?         @map("snapshot_captured_at") @db.Timestamptz(3)
+  requestedDetailHandles Json              @default("[]") @map("requested_detail_handles")
+  expiresAt              DateTime          @map("expires_at") @db.Timestamptz(3)
+  lastAccessedAt         DateTime          @default(now()) @map("last_accessed_at") @db.Timestamptz(3)
+  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([requesterKeyHash, expiresAt], map: "china_stats_lookup_sessions_requester_expiry_idx")
+  @@index([subjectId, expiresAt], map: "china_stats_lookup_sessions_subject_expiry_idx")
+  @@index([expiresAt], map: "china_stats_lookup_sessions_expiry_idx")
+  @@map("china_stats_lookup_sessions")
+}
+
+enum ChinaStatsQueue {
+  SOLO_DUO
+  FLEX
+}
+
+enum ChinaStatsRefreshJobKind {
+  PROFILE
+  DETAIL
+}
+
+enum ChinaStatsRefreshJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ChinaStatsRefreshJobPhase {
+  QUEUED
+  PROFILE
+  HISTORY
+  DETAIL
+  FINALIZING
+  TERMINAL
+}
+
+enum ChinaStatsRefreshTerminalCode {
+  SNAPSHOT_REPLACED
+  DETAIL_REPLACED
+  PROVIDER_UNAVAILABLE
+  PROVIDER_PRESSURE
+  IDENTITY_NOT_FOUND
+  IDENTITY_MISMATCH
+  SUBJECT_SUPERSEDED
+  LEASE_EXPIRED
+  RETENTION_EXPIRED
+  INTERNAL_ERROR
+}
+
 model LzyumiRefreshPermit {
   id                 String                    @id @default(uuid()) @db.Uuid
   tokenHash          String                    @unique @map("token_hash")

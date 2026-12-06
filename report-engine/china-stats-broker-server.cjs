@@ -90,8 +90,17 @@ function createChinaStatsBrokerRequestHandler(options) {
         writeJson(response, 200, result, 0, getBrokerTiming(result));
         return;
       }
+      if (request.url === "/china-stats/snapshot-history") {
+        const result = await broker.snapshotHistory(input);
+        writeJson(response, 200, result, 0, getBrokerTiming(result));
+        return;
+      }
       if (request.url === "/china-stats/detail") {
         writeJson(response, 200, await broker.detail(input));
+        return;
+      }
+      if (request.url === "/china-stats/detail-reference") {
+        writeJson(response, 200, await broker.detailReference(input));
         return;
       }
       if (request.url === "/game-finder/search") {

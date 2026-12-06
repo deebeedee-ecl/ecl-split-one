@@ -73,6 +73,17 @@ function parseDetailInput(value) {
   return { capability, matchHandle };
 }
 
+function parseDetailReferenceInput(value) {
+  const lookup = parseLookupInput(value);
+  const body = asRecord(value);
+  const openId = clean(body?.openId);
+  const providerGameId = clean(body?.providerGameId);
+  if (!openId || openId.length > 512 || !providerGameId || providerGameId.length > 256) {
+    throw new ChinaStatsBrokerError("The private match reference is invalid.", { status: 400, code: "invalid_match" });
+  }
+  return { ...lookup, openId, providerGameId };
+}
+
 function parseCapability(value) {
   const capability = clean(value);
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(capability)) {
@@ -222,7 +233,7 @@ function projectHistoryRow(value, matchHandle) {
   };
 }
 
-function projectHistory(value, state, randomToken) {
+function projectHistory(value, state, randomToken, queue) {
   const root = asRecord(value);
   const rows = Array.isArray(root?.data) ? root.data : [];
   const projected = [];
@@ -236,6 +247,7 @@ function projectHistory(value, state, randomToken) {
       state.providerToHandle.set(providerGameId, matchHandle);
       state.matches.set(matchHandle, providerGameId);
     }
+    state.matchQueues.set(matchHandle, queue);
     const safe = projectHistoryRow(row, matchHandle);
     if (safe) projected.push(safe);
     if (projected.length >= 20) break;
@@ -243,11 +255,11 @@ function projectHistory(value, state, randomToken) {
   return { data: projected };
 }
 
-function projectQueue(outcome, state, randomToken) {
+function projectQueue(outcome, state, randomToken, queue) {
   if (!outcome || outcome.status !== "available") {
     return { status: "unavailable", reason: "provider-unavailable" };
   }
-  return { status: "available", value: projectHistory(outcome.value, state, randomToken) };
+  return { status: "available", value: projectHistory(outcome.value, state, randomToken, queue) };
 }
 
 function resolvedAreaId(profile) {
@@ -491,6 +503,7 @@ function createChinaStatsBroker({
       providerProfile,
       expiresAt: timestamp + capabilityTtlMs,
       matches: new Map(),
+      matchQueues: new Map(),
       providerToHandle: new Map(),
       requestedDetails: new Set(),
     };
@@ -541,8 +554,8 @@ function createChinaStatsBroker({
       profile: projectProfile(identity.profile),
       recent: providerResult?.recent?.status === "available" ? projectRecent(providerResult.recent.value) : null,
       queues: {
-        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken),
-        FLEX: projectQueue(queues.FLEX, state, randomToken),
+        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken, "SOLO_DUO"),
+        FLEX: projectQueue(queues.FLEX, state, randomToken, "FLEX"),
       },
     };
     capabilities.set(capability, state);
@@ -642,8 +655,8 @@ function createChinaStatsBroker({
       profile: projectProfile(state.providerProfile),
       recent: result?.recent?.status === "available" ? projectRecent(result.recent.value) : null,
       queues: {
-        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken),
-        FLEX: projectQueue(queues.FLEX, state, randomToken),
+        SOLO_DUO: projectQueue(queues.SOLO_DUO, state, randomToken, "SOLO_DUO"),
+        FLEX: projectQueue(queues.FLEX, state, randomToken, "FLEX"),
       },
     };
     const adapterTimings = asRecord(result?.timings) || {};
@@ -656,6 +669,49 @@ function createChinaStatsBroker({
       { name: "history_cache", description: cached.cache },
       { name: "broker_total", durationMs: Math.max(0, monotonicNow() - startedAt) },
     ]);
+  }
+
+  async function snapshotHistory(input) {
+    const response = await history(input);
+    const subject = requireSubject(input.subject);
+    const parsed = parseHistoryInput(input.body);
+    const state = requireCapabilityState(parsed, subject, now());
+    return attachBrokerTiming({
+      ...response,
+      snapshotIdentity: { openId: state.openId },
+      references: [...state.matches].map(([matchHandle, providerGameId]) => ({
+        matchHandle,
+        providerGameId,
+        queue: state.matchQueues.get(matchHandle),
+      })),
+    }, getBrokerTiming(response));
+  }
+
+  async function detailReference({ authorization, subject: rawSubject, body }) {
+    authorize(authorization);
+    const subject = requireSubject(rawSubject);
+    const input = parseDetailReferenceInput(body);
+    const timestamp = now();
+    cleanup(timestamp);
+    enforceRate(subject, "detail", detailRateLimit, timestamp);
+    const state = {
+      riotId: input.riotId,
+      areaId: input.areaId,
+      openId: input.openId,
+    };
+    let rawDetail;
+    try {
+      rawDetail = await fetchDetail({
+        riotId: input.riotId,
+        areaId: input.areaId,
+        openId: input.openId,
+        gameId: input.providerGameId,
+      });
+    } catch (error) {
+      if (error instanceof ChinaStatsBrokerError) throw error;
+      throw new ChinaStatsBrokerError("The match detail is temporarily unavailable.", { status: 502, code: "provider_unavailable" });
+    }
+    return { detail: projectDetail(rawDetail, state) };
   }
 
   async function detail({ authorization, subject: rawSubject, body }) {
@@ -756,7 +812,7 @@ function createChinaStatsBroker({
     };
   }
 
-  return { lookup, profile, history, detail, finder };
+  return { lookup, profile, history, snapshotHistory, detail, detailReference, finder };
 }
 
 module.exports = {
@@ -765,6 +821,7 @@ module.exports = {
   createChinaStatsBroker,
   getBrokerTiming,
   parseDetailInput,
+  parseDetailReferenceInput,
   parseGameFinderInput,
   parseHistoryInput,
   parseLookupInput,

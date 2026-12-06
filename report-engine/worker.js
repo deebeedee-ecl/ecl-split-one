@@ -127,6 +127,9 @@ const CHINA_STATS_BROKER_PORT = Number(process.env.PORT || process.env.CHINA_STA
 const CHINA_STATS_BROKER_TTL_MS = Number(process.env.CHINA_STATS_BROKER_TTL_MS || 5 * 60_000);
 const CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT || 6);
 const CHINA_STATS_BROKER_DETAIL_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_DETAIL_RATE_LIMIT || 20);
+const CHINA_STATS_SNAPSHOT_REFRESH_ENABLED = clean(
+  process.env.CHINA_STATS_SNAPSHOT_REFRESH_ENABLED,
+).toLowerCase() === "true";
 const REPORT_CANDIDATE_LIMIT = Number(process.env.REPORT_ENGINE_CANDIDATE_LIMIT || 24);
 const REQUIRED_MATCHES = Number(process.env.REPORT_ENGINE_REQUIRED_MATCHES || 8);
 const REPORT_GAME_EARLY_GRACE_MS = Number(process.env.REPORT_ENGINE_EARLY_GRACE_MINUTES || 10) * 60 * 1000;
@@ -2622,7 +2625,7 @@ async function sendKookMessage(channelId, content) {
 
 async function processNextJob() {
   const { job } = await siteGet(`/api/jobs/inhouse-report?workerId=${encodeURIComponent(WORKER_ID)}`);
-  if (!job) return;
+  if (!job) return false;
 
   console.log(`Processing ${job.session.gameLabel || job.sessionId} (${job.id})`);
 
@@ -2660,7 +2663,7 @@ async function processNextJob() {
           error: message,
         });
         console.error(`Report confirmation will retry: ${message}`);
-        return;
+        return true;
       }
 
       confirmationResult = await sitePost("/api/jobs/inhouse-report", {
@@ -2680,7 +2683,7 @@ async function processNextJob() {
     if (confirmationResult.status === "CONFIRMED") {
       console.log(`Confirmed report for ${job.session.gameLabel || job.sessionId}`);
     }
-    return;
+    return true;
   }
 
   try {
@@ -2718,12 +2721,13 @@ async function processNextJob() {
       attempt: Math.min(20, Math.max(0, Number(job.attempts) || 0)),
     }));
   }
+  return true;
 }
 
 async function processNextViewerRefreshJob() {
-  if (!LZYUMI_VIEWER_REFRESH_ENABLED) return;
+  if (!LZYUMI_VIEWER_REFRESH_ENABLED) return false;
   const { job } = await siteGet("/api/jobs/lzyumi-viewer-refresh");
-  if (!job) return;
+  if (!job) return false;
 
   const result = await processViewerRefreshJob({
     job,
@@ -2744,6 +2748,107 @@ async function processNextViewerRefreshJob() {
     terminalCode: clean(result?.terminalCode) || "UNKNOWN",
     replayed: Boolean(result?.replayed),
   }));
+  return true;
+}
+
+function chinaStatsRefreshFailureCode(error) {
+  if (error instanceof ChinaStatsBrokerError) {
+    if (error.code === "identity_not_found") return "IDENTITY_NOT_FOUND";
+    if (error.code === "identity_mismatch") return "IDENTITY_MISMATCH";
+    if (error.code === "rate_limited" || error.code === "provider_pressure") return "PROVIDER_PRESSURE";
+    if (error.code === "provider_unavailable") return "PROVIDER_UNAVAILABLE";
+  }
+  return "INTERNAL_ERROR";
+}
+
+async function processNextChinaStatsRefreshJob() {
+  if (!CHINA_STATS_SNAPSHOT_REFRESH_ENABLED) return;
+  const { job } = await siteGet("/api/jobs/china-stats-refresh");
+  if (!job) return;
+
+  const internalSecret = "china-stats-refresh-internal";
+  const broker = createChinaStatsBroker({
+    secret: internalSecret,
+    lookupProfile: chinaStatsBrokerLookupProfile,
+    loadHistory: chinaStatsBrokerLoadHistory,
+    fetchDetail: chinaStatsBrokerFetchDetail,
+    lookupRateLimit: 2,
+    detailRateLimit: 2,
+  });
+  const input = {
+    authorization: `Bearer ${internalSecret}`,
+    subject: "refresh:durable-worker",
+  };
+  try {
+    if (job.kind === "DETAIL") {
+      const detail = await broker.detailReference({
+        ...input,
+        body: {
+          riotId: job.target.riotId,
+          areaId: job.target.areaId,
+          openId: job.target.openId,
+          providerGameId: job.target.providerGameId,
+        },
+      });
+      const finalized = await sitePost("/api/jobs/china-stats-refresh", {
+        action: "DETAIL_SUCCEEDED",
+        jobId: job.id,
+        leaseToken: job.leaseToken,
+        detail,
+      }, 30_000);
+      console.log(JSON.stringify({
+        schemaVersion: 1,
+        event: "ecl.china-stats.refresh-job",
+        terminal: clean(finalized?.result?.status).toLowerCase() || "unknown",
+        terminalCode: clean(finalized?.result?.terminalCode) || "UNKNOWN",
+      }));
+      return;
+    }
+    const profile = await broker.profile({
+      ...input,
+      body: { riotId: job.target.riotId, areaId: job.target.areaId },
+    });
+    await sitePost("/api/jobs/china-stats-refresh", {
+      action: "PROFILE_READY",
+      jobId: job.id,
+      leaseToken: job.leaseToken,
+      profile,
+    }, 30_000);
+    const snapshot = await broker.snapshotHistory({
+      ...input,
+      body: { capability: profile.capability },
+    });
+    const finalized = await sitePost("/api/jobs/china-stats-refresh", {
+      action: "SUCCEEDED",
+      jobId: job.id,
+      leaseToken: job.leaseToken,
+      snapshot,
+    }, 30_000);
+    console.log(JSON.stringify({
+      schemaVersion: 1,
+      event: "ecl.china-stats.refresh-job",
+      terminal: clean(finalized?.result?.status).toLowerCase() || "unknown",
+      terminalCode: clean(finalized?.result?.terminalCode) || "UNKNOWN",
+    }));
+  } catch (error) {
+    const terminalCode = chinaStatsRefreshFailureCode(error);
+    try {
+      await sitePost("/api/jobs/china-stats-refresh", {
+        action: "FAILED",
+        jobId: job.id,
+        leaseToken: job.leaseToken,
+        terminalCode,
+      }, 30_000);
+    } catch {
+      // The lease remains durable and will be recovered after expiry.
+    }
+    console.error(JSON.stringify({
+      schemaVersion: 1,
+      event: "ecl.china-stats.refresh-job",
+      terminal: "failed",
+      terminalCode,
+    }));
+  }
 }
 
 async function main() {
@@ -2771,8 +2876,13 @@ async function main() {
   );
   for (;;) {
     try {
-      await processNextJob();
-      await processNextViewerRefreshJob();
+      const processedInhouseReport = await processNextJob();
+      if (!processedInhouseReport) {
+        const processedViewerRefresh = await processNextViewerRefreshJob();
+        if (!processedViewerRefresh) {
+          await processNextChinaStatsRefreshJob();
+        }
+      }
     } catch (error) {
       console.error("Report Engine loop error:", error.response?.data || error.message);
     }

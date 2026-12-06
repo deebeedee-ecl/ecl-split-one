@@ -621,6 +621,8 @@ test("successful lookups switch to a compact search and player summary", async (
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.match(source, /Look up another Ionia or Super Server player/);
   assert.match(source, /snapshot \? "Change player" : "Search player"/);
+  assert.match(source, /Showing an older verified snapshot/);
+  assert.match(source, /refresh: forceRefresh/);
   assert.match(source, /LiveRankSummary/);
   assert.match(source, /LiveRecentSummary/);
   assert.match(source, /Choose a game to see the final build, player stats, and complete 5v5 scoreboard/);

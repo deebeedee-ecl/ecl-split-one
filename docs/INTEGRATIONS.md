@@ -115,6 +115,38 @@ contract remains unchanged for existing ECL profile/admin flows and is not used
 by this preview. The withdrawn China Stats-specific
 `/api/china-stats/sign` contract is removed.
 
+The repository also contains the disabled-by-default ADR 0007 durable snapshot
+path. `CHINA_STATS_SNAPSHOT_READ_ENABLED` and
+`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED` are independent, fail-closed activation
+boundaries; neither defaults on in development or deployment. A separate
+`CHINA_STATS_SNAPSHOT_SECRET` binds opaque lookup sessions to their caller.
+The private tables store a normalized projection, stable subject aliases,
+opaque match handles, durable lease state, and lookup-session detail budgets.
+They do not store raw provider responses and browser database roles have no
+privileges.
+
+The lookup, history, and detail routes can read this durable projection. A
+successful cold live lookup may write it only when the refresh flag is enabled.
+The worker's standard history/detail responses still exclude provider IDs; two
+authenticated server-only endpoints carry the verified stable identity and
+private match reference needed for durable storage. Those values never cross
+the ordinary browser response. Invalid cache data falls back to the live
+broker, which remains the immediate rollback.
+
+The durable refresh-job executor is also feature-gated. Cache misses, explicit
+profile refreshes, and uncached match details enqueue one deduplicated job per
+target. `/api/jobs/china-stats-refresh` is authenticated by the existing fixed
+report-engine secret, returns a hashed-lease claim, accepts only bounded
+profile/snapshot/detail projections, and commits the normalized replacement and
+terminal job transition atomically. The browser receives only job status and a
+sanitized profile preview. The report engine claims from the first non-empty
+queue only: KOOK report work, then eligible ECL viewer profile refresh, then
+one China Stats job. This path does
+not modify `REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency
+variables.
+The China Stats preview allowlist has no effect on ECL profile refresh or KOOK
+inhouse eligibility.
+
 Knowing the direct URL is never an access grant. In deployed environments, the
 page calls the authenticated `/api/china-stats/access` boundary and renders the
 preview only for an active, verified allowlisted profile. The lookup and detail
