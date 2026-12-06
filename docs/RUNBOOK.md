@@ -663,14 +663,26 @@ needed because this flow has no durable writes.
 #### China Stats durable snapshot rollout
 
 The ADR 0007 snapshot path is additive and disabled by default. Do not activate
-it before the migration has been applied and restored successfully in an
-isolated preview database. Deploy compatible web and report-engine code with
+it before the migration has been applied successfully in an isolated preview
+database and its logical backup has been restored successfully in a disposable
+Postgres database of the same major version. The recovery rehearsal must use
+already-available local or plan-included resources; it must not enable a paid
+backup feature or upgrade a hosting plan. Deploy compatible web and
+report-engine code with
 `CHINA_STATS_SNAPSHOT_READ_ENABLED=false` and
 `CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false` first.
 
 1. Run the root test suite, TypeScript, lint, production build, and
    `report-engine/npm test`. Verify the migration adds only the private
    `china_stats_*` tables/enums/indexes and revokes browser-role privileges.
+   With Docker already running and the existing `postgres:17-alpine` image
+   available locally, run `npm run china-stats:snapshot:recovery-check`. The
+   script must not pull an image: it applies all committed migrations to an
+   in-memory loopback-only database, writes non-user sentinels, performs a
+   logical dump/restore, requires matching China Stats schema and full-data
+   hashes, rechecks all six sentinels and seven migration records, proves that
+   `anon` and `authenticated` still have no table privileges, and removes the
+   disposable container.
 2. In an isolated preview, configure a new random 32-or-more-character
    `CHINA_STATS_SNAPSHOT_SECRET` only on the web runtime. Keep the existing
    broker and report-engine secrets distinct.
@@ -693,7 +705,12 @@ authorizations. The immediate runtime rollback is to set
 `CHINA_STATS_SNAPSHOT_READ_ENABLED=false` on web. Preserve the tables for
 recovery and inspection; do not drop them in the first rollback. The live
 broker remains the compatible fallback while its own flag and secret stay
-configured.
+configured. The migration is additive and transactional: if schema application
+fails, the transaction must roll back; if compatible application behavior
+fails after application, disable the flags and roll back the application while
+leaving the new tables in place. Before a production schema write, confirm an
+existing recovery capability included in the current database plan. If none is
+available, stop rather than enabling a paid backup or changing the plan.
 
 ### Private evidence retention and cleanup gate
 

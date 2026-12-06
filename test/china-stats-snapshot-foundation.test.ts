@@ -124,3 +124,27 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
   assert.match(worker, /await processNextJob\(\);[\s\S]*await processNextViewerRefreshJob\(\);[\s\S]*await processNextChinaStatsRefreshJob\(\);/);
   assert.match(worker, /CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
 });
+
+test("snapshot recovery rehearsal stays local, disposable, and plan-neutral", async () => {
+  const [script, packageJson, runbook] = await Promise.all([
+    readFile("scripts/china-stats-snapshot-recovery-check.ps1", "utf8"),
+    readFile("package.json", "utf8"),
+    readFile("docs/RUNBOOK.md", "utf8"),
+  ]);
+
+  assert.match(script, /docker image inspect \$PostgresImage/);
+  assert.match(script, /--tmpfs \/var\/lib\/postgresql\/data/);
+  assert.match(script, /--publish '127\.0\.0\.1::5432'/);
+  assert.match(script, /pg_dump[\s\S]*pg_restore/);
+  assert.match(script, /sourceSchemaHash -ne \$restoredSchemaHash/);
+  assert.match(script, /sourceDataHash -ne \$restoredDataHash/);
+  assert.match(script, /anon_has_any[\s\S]*authenticated_has_any/);
+  assert.match(script, /finally \{[\s\S]*docker stop \$containerName/);
+  assert.doesNotMatch(script, /docker pull|railway|supabase/i);
+  assert.match(
+    packageJson,
+    /"china-stats:snapshot:recovery-check": "powershell [^"]+china-stats-snapshot-recovery-check\.ps1"/,
+  );
+  assert.match(runbook, /must not enable a paid\s+backup feature or upgrade a hosting plan/);
+  assert.match(runbook, /npm run china-stats:snapshot:recovery-check/);
+});
