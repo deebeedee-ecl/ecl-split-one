@@ -156,6 +156,22 @@ browser request to Lzyumi. It is an opaque ECL handle for the worker's bounded
 in-memory state. A worker restart or TTL expiry invalidates it and requires a
 new search. See ADR 0004.
 
+ADR 0007 adds an additive durable snapshot foundation behind two fail-closed
+flags. Its portable subject, alias, normalized snapshot, private match
+reference, refresh-job, and lookup-session tables are not an ECL profile or
+match authority. The foundation is inert until its migration and application
+path pass isolated verification and are separately activated. The live broker
+remains the rollback during staged adoption.
+
+China Stats work must remain below KOOK report/confirmation and eligible ECL
+profile refresh work. It has a separate configuration namespace and cannot
+change the global report-engine fetch mode, retry policy, or concurrency.
+Provider pressure requeues the low-priority China Stats job; it never advances
+a snapshot timestamp or converts an incomplete response into empty history.
+Existing ECL profile and KOOK authorization remains available to all eligible
+active, KOOK-verified ECL profiles and is independent of the China Stats
+preview allowlist.
+
 ### KOOK inhouse lifecycle
 
 1. The adjacent bot reads KOOK events and voice membership.

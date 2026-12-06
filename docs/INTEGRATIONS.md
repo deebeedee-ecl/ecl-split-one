@@ -115,6 +115,22 @@ contract remains unchanged for existing ECL profile/admin flows and is not used
 by this preview. The withdrawn China Stats-specific
 `/api/china-stats/sign` contract is removed.
 
+The repository also contains the disabled-by-default ADR 0007 durable snapshot
+foundation. `CHINA_STATS_SNAPSHOT_READ_ENABLED` and
+`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED` are independent, fail-closed activation
+boundaries; neither defaults on in development or deployment. The new private
+tables store a normalized projection, stable subject aliases, opaque match
+handles, durable lease state, and lookup-session detail budgets. They do not
+store raw provider responses and browser database roles have no privileges.
+
+Until a later reviewed slice connects the routes and worker, the live broker
+above remains authoritative for the demo. That later worker path must use
+China-Stats-specific provider settings and run only after KOOK report work and
+eligible ECL profile refresh work. It may not modify
+`REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency variables.
+The China Stats preview allowlist has no effect on ECL profile refresh or KOOK
+inhouse eligibility.
+
 Knowing the direct URL is never an access grant. In deployed environments, the
 page calls the authenticated `/api/china-stats/access` boundary and renders the
 preview only for an active, verified allowlisted profile. The lookup and detail
