@@ -8,3 +8,4 @@ prisma/migrations/20261117143000_add_lzyumi_refresh_permits/migration.sql text e
 prisma/migrations/20261126030000_add_china_stats_ladder_snapshots/migration.sql text eol=lf
 prisma/migrations/20261126180000_add_china_stats_ladder_v2/migration.sql text eol=lf
 prisma/migrations/20261203023000_add_lzyumi_viewer_refresh_jobs/migration.sql text eol=lf
+prisma/migrations/20261207150000_add_admin_auth_foundation/migration.sql text eol=lf

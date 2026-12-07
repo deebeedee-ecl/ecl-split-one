@@ -21,6 +21,10 @@ const stableLfMigrations = [
     path: "prisma/migrations/20261203023000_add_lzyumi_viewer_refresh_jobs/migration.sql",
     checksum: "0853cffdf67b6e2da7cb9d847e990e308a8182ef8b1d638f40a7efdc6a8b0350",
   },
+  {
+    path: "prisma/migrations/20261207150000_add_admin_auth_foundation/migration.sql",
+    checksum: "4bcd095609a99255cef0276228ca32886b8af9ff2d4ecdc8abd58d2e79dc9934",
+  },
 ] as const;
 
 async function read(path: string) {
@@ -52,7 +56,7 @@ test("recorded production baseline checksum remains immutable", async () => {
   assert.equal(checksum, productionBaselineChecksum);
 });
 
-test("reviewed profile migrations retain their LF checksums", async () => {
+test("reviewed additive migrations retain their LF checksums", async () => {
   const attributes = await read(".gitattributes");
 
   for (const migration of stableLfMigrations) {
