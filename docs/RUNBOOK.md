@@ -328,11 +328,15 @@ request payloads must never be stored in either table.
    authorization and verify that both new tables are empty and inaccessible to
    `anon` and `authenticated`. The migration has no backfill and does not alter
    existing account, match, tournament, LP, or provider data.
-4. Add the reviewed password-hash configuration while retaining the legacy
-   password only for the rollback window. Deploy the separately reviewed
+4. Generate `ADMIN_PASSWORD_HASH` with `npm run admin:password-hash` from an
+   operator-process-only `ADMIN_PASSWORD`, then configure the hash and an
+   independent random `ADMIN_SESSION_SECRET` of at least 32 characters. Retain
+   the legacy plaintext variable only for the previous-SHA rollback window; the
+   activated application must never read it. Deploy the separately reviewed
    application activation, then verify an invalid login, a valid test login,
-   CSRF rejection, throttle activation, expiry, logout revocation, and ordinary
-   admin reads before removing the legacy password configuration.
+   browser and companion CSRF rejection/acceptance, throttle activation,
+   expiry, logout revocation, and ordinary admin reads before removing the
+   legacy password configuration.
 5. Initial rollback is the previous application SHA with the legacy password
    still present. Do not drop the additive tables or delete their evidence
    during the first rollback. A later cleanup may remove obsolete configuration

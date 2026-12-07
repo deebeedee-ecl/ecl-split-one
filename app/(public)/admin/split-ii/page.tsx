@@ -2,6 +2,7 @@
 import { useCallback,useEffect,useState } from 'react';
 import Image from 'next/image';
 import AdminShell from '@/components/admin/AdminShell';
+import { adminFetch } from '@/lib/admin-client';
 import type { TournamentData } from '@/lib/tournaments/match-types';
 import type { MatchPayload } from '@/lib/tournaments/match-policy';
 import { TournamentResults,TournamentLeaders,TournamentStandings,chinaTime } from '@/app/(public)/split-ii/TournamentMatches';
@@ -13,7 +14,7 @@ const chinaInput=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,16);
 export default function TournamentAdmin(){
   const [data,setData]=useState<TournamentData|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [fixtureId,setFixtureId]=useState(''),[winner,setWinner]=useState(''),[at,setAt]=useState(chinaInput),[duration,setDuration]=useState('1800'),[game,setGame]=useState('1'),[gameId,setGameId]=useState(''),[providerId,setProviderId]=useState(''),[note,setNote]=useState(''),[correction,setCorrection]=useState(''),[lines,setLines]=useState<Line[]>([]),[paste,setPaste]=useState(''),[reviewNote,setReviewNote]=useState(''),[evidence,setEvidence]=useState<{name:string;dataUrl:string}|null>(null),[detail,setDetail]=useState<{raw?:unknown;evidence?:{name:string;dataUrl:string};payload:unknown}|null>(null),[recoveryPreview,setRecoveryPreview]=useState<RecoveryPreview|null>(null);
-  const refresh=useCallback(async()=>{try{const r=await fetch(endpoint,{cache:'no-store'}),b=await r.json();if(!r.ok)throw new Error(b.message);setData(b);setError('');}catch(e){setError(e instanceof Error?e.message:'Could not load tournament data.');}},[]);
+  const refresh=useCallback(async()=>{try{const r=await adminFetch(endpoint,{cache:'no-store'}),b=await r.json();if(!r.ok)throw new Error(b.message);setData(b);setError('');}catch(e){setError(e instanceof Error?e.message:'Could not load tournament data.');}},[]);
   useEffect(()=>{void refresh();},[refresh]);
   const fixture=data?.fixtures.find(f=>f.id===fixtureId),team=(id:string)=>data?.teams.find(t=>t.id===id);
   function choose(id:string){
@@ -22,14 +23,14 @@ export default function TournamentAdmin(){
   }
   async function action(body:unknown){
     if(busy)return;setBusy(true);setError('');setMessage('');
-    try{const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),b=await r.json();if(!r.ok)throw new Error(b.message);if(b.mode==='recovery-dry-run'){setRecoveryPreview(b);setMessage(b.clean?'Recovery dry run is clean. Review the fingerprint and warnings before applying.':'Recovery dry run is blocked.');}else if(b.mode==='recovery-apply'){setRecoveryPreview(null);setMessage('Recovery result published. No KOOK notification or ranked LP write was made.');}else setMessage(Array.isArray(b.inserted)?(b.alreadyApplied?'The reviewed playoff fixture plan was already published.':`Published ${b.inserted.join(' and ')}. No KOOK notification was sent.`):b.status==='PENDING'?'Report saved for review. Review the ten players and evidence below before publishing.':b.notificationQueued===false?'Saved. No KOOK notification was queued: set a text channel on this fixture.':'Saved. Tournament data refreshed.');await refresh();return b;}
+    try{const r=await adminFetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),b=await r.json();if(!r.ok)throw new Error(b.message);if(b.mode==='recovery-dry-run'){setRecoveryPreview(b);setMessage(b.clean?'Recovery dry run is clean. Review the fingerprint and warnings before applying.':'Recovery dry run is blocked.');}else if(b.mode==='recovery-apply'){setRecoveryPreview(null);setMessage('Recovery result published. No KOOK notification or ranked LP write was made.');}else setMessage(Array.isArray(b.inserted)?(b.alreadyApplied?'The reviewed playoff fixture plan was already published.':`Published ${b.inserted.join(' and ')}. No KOOK notification was sent.`):b.status==='PENDING'?'Report saved for review. Review the ten players and evidence below before publishing.':b.notificationQueued===false?'Saved. No KOOK notification was queued: set a text channel on this fixture.':'Saved. Tournament data refreshed.');await refresh();return b;}
     catch(e){setError(e instanceof Error?e.message:'Action failed.');}finally{setBusy(false);}
   }
   async function screenshot(file:File|undefined){
     if(!file)return;setError('');if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1_500_000){setError('Choose a PNG, JPEG or WebP screenshot under 1.5 MB.');return;}
     const reader=new FileReader();reader.onload=()=>setEvidence({name:file.name.slice(0,100),dataUrl:String(reader.result)});reader.readAsDataURL(file);
   }
-  async function showReport(id:string){try{const r=await fetch(`${endpoint}?reportId=${encodeURIComponent(id)}`,{cache:'no-store'}),b=await r.json();if(!r.ok)throw new Error(b.message);setDetail(b.report);}catch(e){setError(e instanceof Error?e.message:'Could not load evidence.');}}
+  async function showReport(id:string){try{const r=await adminFetch(`${endpoint}?reportId=${encodeURIComponent(id)}`,{cache:'no-store'}),b=await r.json();if(!r.ok)throw new Error(b.message);setDetail(b.report);}catch(e){setError(e instanceof Error?e.message:'Could not load evidence.');}}
   const [channelId,setChannelId]=useState('');
   const approved=data?.reports.filter(r=>r.status==='APPROVED')??[];
   const semifinalOperation=data?.operations?.semifinals;

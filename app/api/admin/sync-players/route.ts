@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { syncAllPlayers } from "@/lib/player-sync";
 import { prisma } from "@/lib/prisma";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const result = await syncAllPlayers();
 

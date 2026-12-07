@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-
-const ADMIN_COOKIE = "ecl_admin_session";
+import {
+  ADMIN_SESSION_COOKIE,
+  hasMatchingAdminCsrfPair,
+  hasTrustedAdminMutationOrigin,
+  verifyAdminSessionToken,
+} from "@/lib/admin-session-token";
 
 function getAdminSessionSecret() {
-  return process.env.ADMIN_SESSION_SECRET || null;
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  return process.env.ADMIN_PASSWORD_HASH && secret && secret.length >= 32 && secret.length <= 1024
+    ? secret
+    : null;
 }
 
 function isAdminPath(pathname: string) {
@@ -19,22 +26,37 @@ function isPublicAdminPath(pathname: string) {
   return pathname === "/admin/login" || pathname === "/api/admin/login";
 }
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if ((!isAdminPath(pathname) && !isAdminApiPath(pathname)) || isPublicAdminPath(pathname)) {
     return NextResponse.next();
   }
 
-  const session = req.cookies.get(ADMIN_COOKIE)?.value;
-
   const expectedSession = getAdminSessionSecret();
-  if (expectedSession && session === expectedSession) {
+  const session = req.cookies.get(ADMIN_SESSION_COOKIE)?.value ?? "";
+  const validSession = expectedSession
+    ? await verifyAdminSessionToken(session, expectedSession)
+    : null;
+
+  if (validSession) {
+    if (
+      isAdminApiPath(pathname) &&
+      (!hasTrustedAdminMutationOrigin(req) || !hasMatchingAdminCsrfPair(req))
+    ) {
+      return NextResponse.json(
+        { error: "Admin request verification failed" },
+        { status: 403, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     return NextResponse.next();
   }
 
   if (isAdminApiPath(pathname)) {
-    return NextResponse.json({ error: "Admin access required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Admin access required" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 
   const loginUrl = req.nextUrl.clone();

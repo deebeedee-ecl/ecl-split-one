@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hasAdminSession } from "@/lib/admin-session";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { normalizeRiotPart, normalizeRiotTag } from "@/lib/riot-id";
 
-const privateHeaders = { "Cache-Control": "private, no-store" };
-
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasAdminSession(req)) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers: privateHeaders },
-    );
-  }
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   const { id } = await params;
 
@@ -81,12 +75,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasAdminSession(req)) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers: privateHeaders },
-    );
-  }
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   const { id } = await params;
 

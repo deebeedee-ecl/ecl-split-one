@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { refreshAccountProfileStats } from "@/lib/account-stats-refresh";
-import { hasAdminSession } from "@/lib/admin-session";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -24,12 +24,8 @@ function parseLimit(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  if (!hasAdminSession(request)) {
-    return NextResponse.json(
-      { message: "Unauthorized" },
-      { status: 401, headers: { "Cache-Control": "private, no-store" } },
-    );
-  }
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   let body: RefreshRequestBody = {};
 

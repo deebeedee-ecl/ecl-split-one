@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { adminFetch } from "@/lib/admin-client";
 
 type GameOption = {
   gameNumber: number;
@@ -26,7 +27,7 @@ export default function ResetGameStatsMenu({
     try {
       setIsLoading(true);
 
-      const res = await fetch("/api/admin/reset-game-stats", {
+      const res = await adminFetch("/api/admin/reset-game-stats", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

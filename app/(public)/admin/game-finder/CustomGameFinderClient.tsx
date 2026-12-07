@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Search } from "lucide-react";
+import { adminFetch } from "@/lib/admin-client";
 import {
   evaluateFinderCandidate,
   type FinderCandidate,
@@ -84,7 +85,7 @@ export default function CustomGameFinderClient({ searchEndpoint }: { searchEndpo
     setSummary(null);
     setCopied("");
     try {
-      const response = await fetch(searchEndpoint, {
+      const response = await adminFetch(searchEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ riotId, areaId, targetDate, dayWindow }),

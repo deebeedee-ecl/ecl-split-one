@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { adminFetch } from "@/lib/admin-client";
 import {
   Activity,
   CalendarDays,
@@ -30,7 +31,7 @@ const navLinks = [
 ];
 
 async function logout() {
-  await fetch("/api/admin/logout", { method: "POST" });
+  await adminFetch("/api/admin/logout", { method: "POST" });
   window.location.href = "/admin/login";
 }
 

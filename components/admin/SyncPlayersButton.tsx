@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { adminFetch } from "@/lib/admin-client";
 
 export default function SyncPlayersButton() {
   const [isLoading, setIsLoading] = useState(false);
@@ -13,7 +14,7 @@ export default function SyncPlayersButton() {
       setMessage(null);
       setIsError(false);
 
-      const res = await fetch("/api/admin/sync-players", {
+      const res = await adminFetch("/api/admin/sync-players", {
         method: "POST",
       });
 

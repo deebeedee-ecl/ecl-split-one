@@ -6,12 +6,12 @@ class TournamentAdmin extends EventEmitter {
   constructor(collector,transport=fetch){super();this.collector=collector;this.transport=transport;this.generation=0;this.data={authenticated:false,busy:false,fixtures:[],preview:null,message:'',error:''};}
   snapshot(){return structuredClone(this.data);}
   change(value){Object.assign(this.data,value);this.emit('change',this.snapshot());}
-  logout(){this.generation++;clearTimeout(this.expiry);this.cookie=null;this.raw=null;this.lookupKey=null;this.expires=0;this.change({authenticated:false,busy:false,fixtures:[],preview:null,message:'',error:''});return this.snapshot();}
-  requireSession(){if(!this.cookie||Date.now()>=this.expires){this.logout();throw new Error('Sign in to tournament admin first.');}}
+  logout(){this.generation++;clearTimeout(this.expiry);this.cookie=null;this.csrf=null;this.raw=null;this.lookupKey=null;this.expires=0;this.change({authenticated:false,busy:false,fixtures:[],preview:null,message:'',error:''});return this.snapshot();}
+  requireSession(){if(!this.cookie||!this.csrf||Date.now()>=this.expires){this.logout();throw new Error('Sign in to tournament admin first.');}}
   async request(path,body,login=false){
     if(!['/api/admin/login',endpoint].includes(path))throw new Error('Unsupported tournament admin request.');
     if(!login)this.requireSession();const generation=this.generation;
-    const response=await this.transport(origin+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(30000),headers:{Accept:'application/json',...(body?{'Content-Type':'application/json',Origin:origin}:{}),...(!login?{Cookie:this.cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const response=await this.transport(origin+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(30000),headers:{Accept:'application/json',...(body?{'Content-Type':'application/json',Origin:origin}:{}),...(!login?{Cookie:this.cookie}:{}),...(!login&&body?{'x-ecl-admin-csrf':this.csrf}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const text=await response.text();if(Buffer.byteLength(text)>3_000_000)throw new Error('Tournament response exceeds the size limit.');
     if(generation!==this.generation)throw new Error('Admin session changed. Sign in again.');
     let data;try{data=JSON.parse(text);}catch{throw new Error('Tournament admin is unavailable.');}
@@ -25,9 +25,9 @@ class TournamentAdmin extends EventEmitter {
     try{
       const {response}=await this.request('/api/admin/login',{username,password},true);password='';
       const cookies=response.headers.getSetCookie?.()??[response.headers.get('set-cookie')||''];
-      const match=cookies.map(v=>/^ecl_admin_session=([^;\r\n]+)/.exec(v)).find(Boolean);
-      if(!match||generation!==this.generation)throw new Error('Admin sign-in did not return a valid session.');
-      this.cookie=`ecl_admin_session=${match[1]}`;this.expires=Date.now()+12*3600000;
+      const session=cookies.map(v=>/^ecl_admin_session=([^;\r\n]+)/.exec(v)).find(Boolean),csrf=cookies.map(v=>/^ecl_admin_csrf=([^;\r\n]+)/.exec(v)).find(Boolean);
+      if(!session||!csrf||generation!==this.generation)throw new Error('Admin sign-in did not return a valid session.');
+      this.csrf=csrf[1];this.cookie=`ecl_admin_session=${session[1]}; ecl_admin_csrf=${csrf[1]}`;this.expires=Date.now()+12*3600000;
       const {data}=await this.request(endpoint);
       if(data.viewer?.admin!==true||!Array.isArray(data.fixtures)||!Array.isArray(data.teams))throw new Error('Tournament admin access could not be verified.');
       this.change({authenticated:true,fixtures:data.fixtures.map(f=>({id:f.id,bestOf:f.bestOf,label:`${data.teams.find(t=>t.id===f.homeTeamId)?.name||'Home'} vs ${data.teams.find(t=>t.id===f.awayTeamId)?.name||'Away'}`})),message:'Admin connected for this app session.',error:''});

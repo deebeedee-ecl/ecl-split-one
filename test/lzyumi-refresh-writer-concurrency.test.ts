@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { installSyntheticAdminSession } from "./admin-auth-test-helpers";
+
 import {
   isSameLzyumiSnapshotWriteTarget,
   parseLzyumiSnapshotVersion,
@@ -99,6 +101,7 @@ test("snapshot versions accept exact timestamps or null and reject ambiguous inp
 });
 
 test("admin refresh routes reject unauthenticated requests before private work", async () => {
+  const session = await installSyntheticAdminSession();
   const [{ GET: list }, { POST: direct }, { POST: save }] = await Promise.all([
     import("../app/api/admin/players-for-refresh/route"),
     import("../app/api/admin/refresh-lzyumi/route"),
@@ -106,13 +109,23 @@ test("admin refresh routes reject unauthenticated requests before private work",
   ]);
   const responses = await Promise.all([
     list(new Request("http://localhost/api/admin/players-for-refresh")),
-    direct(new Request("http://localhost/api/admin/refresh-lzyumi", { method: "POST" })),
-    save(new Request("http://localhost/api/admin/save-lzyumi", { method: "POST" })),
+    direct(new Request("http://localhost/api/admin/refresh-lzyumi", {
+      method: "POST",
+      headers: session.unauthenticatedMutationHeaders,
+    })),
+    save(new Request("http://localhost/api/admin/save-lzyumi", {
+      method: "POST",
+      headers: session.unauthenticatedMutationHeaders,
+    })),
   ]);
 
-  for (const response of responses) {
-    assert.equal(response.status, 401);
-    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  try {
+    for (const response of responses) {
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+    }
+  } finally {
+    session.restore();
   }
 });
 

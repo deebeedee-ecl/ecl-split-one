@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const authorization = await authorizeAdminRequest(request);
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const messages = await prisma.contactMessage.findMany({
       orderBy: { createdAt: "desc" },
@@ -29,6 +33,9 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const body = await req.json();
     const id = typeof body.id === "string" ? body.id : "";

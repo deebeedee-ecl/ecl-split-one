@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AdminShell from "@/components/admin/AdminShell";
+import { adminFetch } from "@/lib/admin-client";
 import {
   englishDuration,
   findLzyumiPlayer,
@@ -105,7 +106,7 @@ export default function AdminInhousePage() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    fetch("/api/admin/inhouse/sessions")
+    adminFetch("/api/admin/inhouse/sessions")
       .then((r) => r.json())
       .then((d) => setSessions(d.sessions ?? []))
       .catch(() => setSessions([]))
@@ -136,7 +137,7 @@ export default function AdminInhousePage() {
     setResult(null);
 
     try {
-      const response = await fetch(`/api/admin/inhouse/sessions/${session.id}/cancel`, {
+      const response = await adminFetch(`/api/admin/inhouse/sessions/${session.id}/cancel`, {
         method: "POST",
       });
       const data = await response.json().catch(() => ({}));
@@ -290,7 +291,7 @@ export default function AdminInhousePage() {
         detail = await fetchLzyumiBrowserResponse(detailSign.url, "detail") as LzyumiDetail;
       }
 
-      const res = await fetch("/api/admin/inhouse/report", {
+      const res = await adminFetch("/api/admin/inhouse/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

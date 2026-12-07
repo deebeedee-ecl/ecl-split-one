@@ -540,7 +540,7 @@ test("permit routes reject unauthenticated issuance, consumption, and outcomes",
 
 test("the legacy background-save route remains owner-bound", async () => {
   const { ownerRefreshProfileWhere } = await import(
-    "../app/api/hub/refresh-my-profile/route"
+    "../lib/owner-refresh-profile"
   );
   assert.deepEqual(ownerRefreshProfileWhere("synthetic-owner", targetId), {
     id: targetId,

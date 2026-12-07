@@ -1,17 +1,6 @@
 import { NextResponse } from "next/server";
-import { hasAdminSession } from "@/lib/admin-session";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
-
-const privateHeaders = { "Cache-Control": "private, no-store" };
-
-function adminRequired(request: Request) {
-  return hasAdminSession(request)
-    ? null
-    : NextResponse.json(
-        { error: "Admin access required" },
-        { status: 401, headers: privateHeaders },
-      );
-}
 
 function cleanText(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -109,8 +98,8 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const unauthorized = adminRequired(req);
-  if (unauthorized) return unauthorized;
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   try {
     const { id } = await context.params;
@@ -430,8 +419,8 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const unauthorized = adminRequired(req);
-  if (unauthorized) return unauthorized;
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   try {
     const { id } = await context.params;

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 
 export const dynamic = "force-dynamic";
 
-// Protected by middleware (admin session cookie).
 // Submits an admin-initiated inhouse report, bypassing the reporter-in-session check.
 export async function POST(request: NextRequest) {
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   const body = await request.json().catch(() => ({}));
   const { sessionId, rawMatchData } = body as {
     sessionId?: string;

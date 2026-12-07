@@ -4,10 +4,13 @@ import test from "node:test";
 
 import { POST as ingestMatch } from "../app/api/ingest-match-game/route";
 import { hasPrivateEvidenceIngressAccess } from "../lib/private-evidence-access";
+import { installSyntheticAdminSession } from "./admin-auth-test-helpers";
 
 const environmentKeys = [
   "ADMIN_SESSION_SECRET",
+  "ADMIN_USERNAME",
   "ADMIN_PASSWORD",
+  "ADMIN_PASSWORD_HASH",
   "ECL_REPORT_ENGINE_SECRET",
   "ECL_JOB_SECRET",
   "ECL_KOOK_BOT_SECRET",
@@ -34,22 +37,25 @@ test("private evidence ingress fails closed and accepts only exact admin or work
       method: "POST",
       body: "not-json",
     });
-    assert.equal(hasPrivateEvidenceIngressAccess(anonymous), false);
+    assert.equal(await hasPrivateEvidenceIngressAccess(anonymous), false);
 
     const response = await ingestMatch(anonymous);
     assert.equal(response.status, 401, "authorization must run before body parsing or database access");
     assert.equal(response.headers.get("cache-control"), "private, no-store");
 
-    process.env.ADMIN_SESSION_SECRET = "synthetic-admin-secret";
     process.env.ECL_JOB_SECRET = "synthetic-worker-secret";
 
-    assert.equal(hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
-      headers: { cookie: "ecl_admin_session=synthetic-admin-secret" },
+    const session = await installSyntheticAdminSession();
+    assert.equal(await hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
+      method: "POST",
+      headers: session.mutationHeaders,
     })), true);
-    assert.equal(hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
+    session.restore();
+
+    assert.equal(await hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
       headers: { "x-ecl-job-secret": "synthetic-worker-secret" },
     })), true);
-    assert.equal(hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
+    assert.equal(await hasPrivateEvidenceIngressAccess(new Request("http://localhost", {
       headers: { "x-ecl-job-secret": "synthetic-worker-secret-suffix" },
     })), false);
   });

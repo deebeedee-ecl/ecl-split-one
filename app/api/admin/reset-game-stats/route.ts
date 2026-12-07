@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { resetGameStats } from "@/lib/reset-game-stats";
 import { ArchivedRankedMatchError } from "@/lib/ranked-season";
 
 export async function POST(req: Request) {
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const body = await req.json();
 

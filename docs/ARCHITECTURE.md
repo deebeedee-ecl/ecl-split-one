@@ -1,6 +1,6 @@
 # ECL architecture
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-07
 
 ## System boundary
 
@@ -256,7 +256,7 @@ These are current code risks, not desired architecture:
 - The supported ranked-inhouse confirmation and manual-import paths protect durable results with transactions, deduplication, and the ranked advisory lock. The obsolete unauthenticated `/api/match-game-player-stat` route and the unused `POST/PATCH/DELETE /api/matches` handlers were removed; public match reads remain available, while new result, stat, LP, or schedule mutations must use an existing trusted domain boundary. Remaining authorization and privacy risks are tracked in GitHub issue #13.
 - The repository has a validated and production-activated Prisma `0_init` baseline for the existing `public` schema. The metadata table is not exposed to Supabase browser roles. Every later schema change still requires a separate reviewed migration, rollback boundary, and production authorization.
 - The committed Web CI remains credential-free and therefore cannot perform a live production-schema comparison. The read-only drift gate is an explicit trusted-operator release check; production credentials and schema artifacts do not enter CI.
-- Admin auth now requires explicit, independent username, password, and session-secret configuration and fails closed when any required value is absent. The private additive `admin_sessions` and `admin_login_throttles` tables are the inert foundation for a separately reviewed switch to hashed credentials, opaque server-side sessions, CSRF protection, and durable login throttling. Until that application release is activated, the current runtime still compares a raw shared value in the cookie; issue #13 remains open.
+- Admin auth requires an explicit username, scrypt password hash, and independent signing secret of at least 32 characters. Login creates a signed, opaque, 12-hour server-side session; password-hash rotation invalidates existing sessions, logout durably revokes one session, and raw passwords, tokens, IP addresses, and CSRF values are not persisted. Unsafe admin requests require exact same-origin metadata plus a double-submit CSRF value bound to the stored session. Durable hashed IP/account throttles block repeated login failures, and every admin handler rechecks authorization instead of relying on middleware alone. Production activation still follows the expand/activate/cleanup sequence in the runbook; issue #13 remains open for its separate non-auth security work.
 - `report-engine/` currently has no lockfile, reducing reproducibility and supply-chain reviewability.
 - The repo includes overlapping generations of tournament, match reporting, and desktop workflows. Do not consolidate them without data and rollout analysis.
 

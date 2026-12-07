@@ -95,7 +95,7 @@ test("detail confirmation requires a custom game and the verified openId player"
 
 test("admin finder stays on the read-only authenticated broker flow", async () => {
   const source = await readFile("app/(public)/admin/game-finder/CustomGameFinderClient.tsx", "utf8");
-  assert.match(source, /fetch\(searchEndpoint/);
+  assert.match(source, /adminFetch\(searchEndpoint/);
   assert.match(source, /method:\s*["']POST["']/);
   assert.match(source, /ecl-searched-player/);
   assert.doesNotMatch(source, /\/api\/lzyumi-sign|fetchLzyumiBrowserResponse|signedUrl/);
@@ -134,8 +134,8 @@ test("custom-game finder keeps production admin protection and a preview-only ve
   assert.doesNotMatch(middlewareSource, /preview\/game-finder/);
 });
 
-test("admin game finder redirects an unauthenticated request to admin login", () => {
-  const response = middleware(new NextRequest("https://eclchina.lol/admin/game-finder"));
+test("admin game finder redirects an unauthenticated request to admin login", async () => {
+  const response = await middleware(new NextRequest("https://eclchina.lol/admin/game-finder"));
   const location = response.headers.get("location");
 
   assert.equal(response.status, 307);

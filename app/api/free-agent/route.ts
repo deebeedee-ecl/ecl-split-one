@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 const privateHeaders = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
-  if (!hasAdminSession(request)) {
+  if (!(await hasAdminSession(request))) {
     return NextResponse.json(
       { error: "Admin access required" },
       { status: 401, headers: privateHeaders },
