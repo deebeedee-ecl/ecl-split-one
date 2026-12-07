@@ -16,50 +16,50 @@ model User {
 }
 
 model AccountProfile {
-  id                  String              @id @default(uuid())
-  userId              String              @unique
-  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName         String
-  email               String
-  riotName            String
-  riotTag             String
-  chinaServerId       Int?
-  chinaServerName     String?
-  openId              String?
-  lzyumiVerifiedAt    DateTime?
-  lzyumiLastLookupAt  DateTime?
-  lzyumiRawProfile    Json?
-  lzyumiRecentStat    Json?
-  lzyumiRankedGames   Json?
-  kookUsername        String
-  kookId              String?
-  wechatId            String?
-  primaryRole         String
-  secondaryRole       String?
-  currentRank         String?
-  nationality         String?
-  timezone            String?
-  bio                 String?
-  avatarStyle         String              @default("crest")
-  avatarUrl           String?
-  bannerUrl           String?
-  dashboardTheme      String              @default("crimson")
-  championPool        Json?
-  privacySettings     Json?
-  verificationStatus  VerificationStatus  @default(PENDING_KOOK)
-  accountStatus       AccountStatus       @default(PENDING)
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
-  kookVerifications   KookVerification[]
-  lzyumiRefreshQueue  LzyumiRefreshQueue?
-  requestedLzyumiRefreshPermits LzyumiRefreshPermit[] @relation("LzyumiRefreshPermitRequester")
-  targetedLzyumiRefreshPermits  LzyumiRefreshPermit[] @relation("LzyumiRefreshPermitTarget")
-  requestedLzyumiViewerRefreshJobs LzyumiViewerRefreshJob[] @relation("LzyumiViewerRefreshJobRequester")
-  targetedLzyumiViewerRefreshJobs  LzyumiViewerRefreshJob[] @relation("LzyumiViewerRefreshJobTarget")
-  tournamentRegistrations TournamentRegistration[]
-  tournamentCaptaincies TournamentTeam[] @relation("TournamentCaptain")
-  tournamentMemberships TournamentMember[]
-  tournamentFloaterAppearances TournamentFloaterAppearance[]
+  id                               String                        @id @default(uuid())
+  userId                           String                        @unique
+  user                             User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName                      String
+  email                            String
+  riotName                         String
+  riotTag                          String
+  chinaServerId                    Int?
+  chinaServerName                  String?
+  openId                           String?
+  lzyumiVerifiedAt                 DateTime?
+  lzyumiLastLookupAt               DateTime?
+  lzyumiRawProfile                 Json?
+  lzyumiRecentStat                 Json?
+  lzyumiRankedGames                Json?
+  kookUsername                     String
+  kookId                           String?
+  wechatId                         String?
+  primaryRole                      String
+  secondaryRole                    String?
+  currentRank                      String?
+  nationality                      String?
+  timezone                         String?
+  bio                              String?
+  avatarStyle                      String                        @default("crest")
+  avatarUrl                        String?
+  bannerUrl                        String?
+  dashboardTheme                   String                        @default("crimson")
+  championPool                     Json?
+  privacySettings                  Json?
+  verificationStatus               VerificationStatus            @default(PENDING_KOOK)
+  accountStatus                    AccountStatus                 @default(PENDING)
+  createdAt                        DateTime                      @default(now())
+  updatedAt                        DateTime                      @updatedAt
+  kookVerifications                KookVerification[]
+  lzyumiRefreshQueue               LzyumiRefreshQueue?
+  requestedLzyumiRefreshPermits    LzyumiRefreshPermit[]         @relation("LzyumiRefreshPermitRequester")
+  targetedLzyumiRefreshPermits     LzyumiRefreshPermit[]         @relation("LzyumiRefreshPermitTarget")
+  requestedLzyumiViewerRefreshJobs LzyumiViewerRefreshJob[]      @relation("LzyumiViewerRefreshJobRequester")
+  targetedLzyumiViewerRefreshJobs  LzyumiViewerRefreshJob[]      @relation("LzyumiViewerRefreshJobTarget")
+  tournamentRegistrations          TournamentRegistration[]
+  tournamentCaptaincies            TournamentTeam[]              @relation("TournamentCaptain")
+  tournamentMemberships            TournamentMember[]
+  tournamentFloaterAppearances     TournamentFloaterAppearance[]
 
   @@index([email])
   @@index([riotName, riotTag])
@@ -73,55 +73,55 @@ model AccountProfile {
 // Dedicated event data, separate from legacy TeamRegistration/FreeAgentRegistration.
 // The draft SQL and release notes are in docs/database/tournaments/.
 model Tournament {
-  id                    String           @id @default(uuid())
-  slug                  String           @unique
-  name                  String
-  year                  Int
-  tagline               String?
-  status                TournamentStatus @default(DRAFT)
-  capacity              Int              @default(30)
-  teamFormation         String           @default("LOTTERY_DRAFT") @map("team_formation")
-  firstPrizeRmb         Int              @default(0) @map("first_prize_rmb")
-  draftDate             DateTime?        @map("draft_date") @db.Date
-  startsOn              DateTime?        @map("starts_on") @db.Date
-  endsOn                DateTime?        @map("ends_on") @db.Date
-  timezone              String           @default("Asia/Shanghai")
-  registrationOpensAt   DateTime?        @map("registration_opens_at") @db.Timestamptz(3)
-  registrationClosesAt  DateTime?        @map("registration_closes_at") @db.Timestamptz(3)
-  floatersOpen          Boolean          @default(false) @map("floaters_open")
-  floaterRulesVersion   String?          @map("floater_rules_version")
-  termsVersion          String?          @map("terms_version")
-  rulesVersion          String?          @map("rules_version")
-  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  registrations         TournamentRegistration[]
-  teams                 TournamentTeam[]
-  notifications         TournamentNotification[]
-  collectionJobs        TournamentCollectionJob[]
+  id                   String                    @id @default(uuid())
+  slug                 String                    @unique
+  name                 String
+  year                 Int
+  tagline              String?
+  status               TournamentStatus          @default(DRAFT)
+  capacity             Int                       @default(30)
+  teamFormation        String                    @default("LOTTERY_DRAFT") @map("team_formation")
+  firstPrizeRmb        Int                       @default(0) @map("first_prize_rmb")
+  draftDate            DateTime?                 @map("draft_date") @db.Date
+  startsOn             DateTime?                 @map("starts_on") @db.Date
+  endsOn               DateTime?                 @map("ends_on") @db.Date
+  timezone             String                    @default("Asia/Shanghai")
+  registrationOpensAt  DateTime?                 @map("registration_opens_at") @db.Timestamptz(3)
+  registrationClosesAt DateTime?                 @map("registration_closes_at") @db.Timestamptz(3)
+  floatersOpen         Boolean                   @default(false) @map("floaters_open")
+  floaterRulesVersion  String?                   @map("floater_rules_version")
+  termsVersion         String?                   @map("terms_version")
+  rulesVersion         String?                   @map("rules_version")
+  createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  registrations        TournamentRegistration[]
+  teams                TournamentTeam[]
+  notifications        TournamentNotification[]
+  collectionJobs       TournamentCollectionJob[]
 
   @@index([status])
   @@map("tournaments")
 }
 
 model TournamentRegistration {
-  id                    String         @id @default(uuid())
-  tournamentId          String         @map("tournament_id")
-  profileId             String         @map("profile_id")
-  tournament            Tournament     @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
-  profile               AccountProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
-  pool                  String         @default("MAIN")
-  displayNameSnapshot   String         @map("display_name_snapshot")
-  primaryRoleSnapshot   String         @map("primary_role_snapshot")
-  secondaryRoleSnapshot String?        @map("secondary_role_snapshot")
-  riotNameSnapshot      String         @map("riot_name_snapshot")
-  riotTagSnapshot       String         @map("riot_tag_snapshot")
-  chinaServerIdSnapshot Int?           @map("china_server_id_snapshot")
+  id                    String             @id @default(uuid())
+  tournamentId          String             @map("tournament_id")
+  profileId             String             @map("profile_id")
+  tournament            Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  profile               AccountProfile     @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  pool                  String             @default("MAIN")
+  displayNameSnapshot   String             @map("display_name_snapshot")
+  primaryRoleSnapshot   String             @map("primary_role_snapshot")
+  secondaryRoleSnapshot String?            @map("secondary_role_snapshot")
+  riotNameSnapshot      String             @map("riot_name_snapshot")
+  riotTagSnapshot       String             @map("riot_tag_snapshot")
+  chinaServerIdSnapshot Int?               @map("china_server_id_snapshot")
   // Server-derived server/openId key when available; never supplied by the browser.
-  gameIdentityKey       String?        @map("game_identity_key")
-  termsVersion          String         @map("terms_version")
-  rulesVersion          String         @map("rules_version")
-  consentedAt           DateTime       @map("consented_at") @db.Timestamptz(3)
-  registeredAt          DateTime       @default(now()) @map("registered_at") @db.Timestamptz(3)
+  gameIdentityKey       String?            @map("game_identity_key")
+  termsVersion          String             @map("terms_version")
+  rulesVersion          String             @map("rules_version")
+  consentedAt           DateTime           @map("consented_at") @db.Timestamptz(3)
+  registeredAt          DateTime           @default(now()) @map("registered_at") @db.Timestamptz(3)
   memberships           TournamentMember[]
 
   @@unique([tournamentId, profileId])
@@ -143,127 +143,134 @@ enum TournamentStatus {
 
 // Split II operations never write legacy Team/Match/InhouseSession/LP tables.
 model TournamentTeam {
-  id String @id
-  tournamentId String @map("tournament_id")
-  key String
-  name String
-  tag String
-  logo String
-  accent String
-  captainProfileId String @map("captain_profile_id")
-  tournament Tournament @relation(fields:[tournamentId],references:[id],onDelete:Restrict)
-  captain AccountProfile @relation("TournamentCaptain",fields:[captainProfileId],references:[id],onDelete:Restrict)
-  members TournamentMember[]
-  homeFixtures TournamentFixture[] @relation("TournamentHome")
-  awayFixtures TournamentFixture[] @relation("TournamentAway")
+  id                 String                        @id
+  tournamentId       String                        @map("tournament_id")
+  key                String
+  name               String
+  tag                String
+  logo               String
+  accent             String
+  captainProfileId   String                        @map("captain_profile_id")
+  tournament         Tournament                    @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  captain            AccountProfile                @relation("TournamentCaptain", fields: [captainProfileId], references: [id], onDelete: Restrict)
+  members            TournamentMember[]
+  homeFixtures       TournamentFixture[]           @relation("TournamentHome")
+  awayFixtures       TournamentFixture[]           @relation("TournamentAway")
   floaterAppearances TournamentFloaterAppearance[]
-  @@unique([tournamentId,key])
-  @@unique([id,tournamentId])
+
+  @@unique([tournamentId, key])
+  @@unique([id, tournamentId])
   @@map("tournament_teams")
 }
 
 model TournamentMember {
-  id String @id
-  tournamentId String @map("tournament_id")
-  teamId String @map("team_id")
-  profileId String @map("profile_id")
-  registrationId String @map("registration_id")
-  pot Int?
-  team TournamentTeam @relation(fields:[teamId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
-  profile AccountProfile @relation(fields:[profileId],references:[id],onDelete:Restrict)
-  registration TournamentRegistration @relation(fields:[registrationId],references:[id],onDelete:Restrict)
-  @@unique([tournamentId,profileId])
+  id             String                 @id
+  tournamentId   String                 @map("tournament_id")
+  teamId         String                 @map("team_id")
+  profileId      String                 @map("profile_id")
+  registrationId String                 @map("registration_id")
+  pot            Int?
+  team           TournamentTeam         @relation(fields: [teamId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
+  profile        AccountProfile         @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  registration   TournamentRegistration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+
+  @@unique([tournamentId, profileId])
   @@map("tournament_members")
 }
 
 model TournamentFixture {
-  id String @id
-  tournamentId String @map("tournament_id")
-  code String
-  stage String @default("ROUND_ROBIN")
-  week Int
-  bestOf Int @default(1) @map("best_of")
-  pairKey String @map("pair_key")
-  homeTeamId String @map("home_team_id")
-  awayTeamId String @map("away_team_id")
-  schedule Json?
-  revision Int @default(0)
-  homeTeam TournamentTeam @relation("TournamentHome",fields:[homeTeamId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
-  awayTeam TournamentTeam @relation("TournamentAway",fields:[awayTeamId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
-  reports TournamentReport[]
-  @@unique([tournamentId,code])
-  @@unique([tournamentId,stage,pairKey])
-  @@unique([id,tournamentId])
+  id           String             @id
+  tournamentId String             @map("tournament_id")
+  code         String
+  stage        String             @default("ROUND_ROBIN")
+  week         Int
+  bestOf       Int                @default(1) @map("best_of")
+  pairKey      String             @map("pair_key")
+  homeTeamId   String             @map("home_team_id")
+  awayTeamId   String             @map("away_team_id")
+  schedule     Json?
+  revision     Int                @default(0)
+  homeTeam     TournamentTeam     @relation("TournamentHome", fields: [homeTeamId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
+  awayTeam     TournamentTeam     @relation("TournamentAway", fields: [awayTeamId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
+  reports      TournamentReport[]
+
+  @@unique([tournamentId, code])
+  @@unique([tournamentId, stage, pairKey])
+  @@unique([id, tournamentId])
   @@map("tournament_fixtures")
 }
 
 model TournamentReport {
-  id String @id @default(uuid())
-  tournamentId String @map("tournament_id")
-  fixtureId String @map("fixture_id")
-  gameNumber Int @map("game_number")
-  status String @default("PENDING")
-  source String
-  submittedBy String @map("submitted_by")
-  platform String
-  leagueGameId String? @map("league_game_id")
-  payload Json
-  raw Json?
-  evidence Json?
-  reviewNote String? @map("review_note")
-  replacesId String? @map("replaces_id")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(3)
-  fixture TournamentFixture @relation(fields:[fixtureId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
+  id                 String                        @id @default(uuid())
+  tournamentId       String                        @map("tournament_id")
+  fixtureId          String                        @map("fixture_id")
+  gameNumber         Int                           @map("game_number")
+  status             String                        @default("PENDING")
+  source             String
+  submittedBy        String                        @map("submitted_by")
+  platform           String
+  leagueGameId       String?                       @map("league_game_id")
+  payload            Json
+  raw                Json?
+  evidence           Json?
+  reviewNote         String?                       @map("review_note")
+  replacesId         String?                       @map("replaces_id")
+  createdAt          DateTime                      @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt         DateTime?                     @map("reviewed_at") @db.Timestamptz(3)
+  fixture            TournamentFixture             @relation(fields: [fixtureId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
   floaterAppearances TournamentFloaterAppearance[]
-  @@unique([id,tournamentId])
-  @@index([tournamentId,status])
+
+  @@unique([id, tournamentId])
+  @@index([tournamentId, status])
   @@map("tournament_reports")
 }
 
 model TournamentFloaterAppearance {
-  id String @id @default(uuid())
-  tournamentId String @map("tournament_id")
-  teamId String @map("team_id")
-  profileId String @map("profile_id")
-  reportId String @map("report_id")
-  team TournamentTeam @relation(fields:[teamId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
-  profile AccountProfile @relation(fields:[profileId],references:[id],onDelete:Restrict)
-  report TournamentReport @relation(fields:[reportId,tournamentId],references:[id,tournamentId],onDelete:Restrict,onUpdate:NoAction)
-  @@unique([tournamentId,teamId,profileId])
+  id           String           @id @default(uuid())
+  tournamentId String           @map("tournament_id")
+  teamId       String           @map("team_id")
+  profileId    String           @map("profile_id")
+  reportId     String           @map("report_id")
+  team         TournamentTeam   @relation(fields: [teamId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
+  profile      AccountProfile   @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  report       TournamentReport @relation(fields: [reportId, tournamentId], references: [id, tournamentId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([tournamentId, teamId, profileId])
   @@map("tournament_floater_appearances")
 }
 
 model TournamentNotification {
-  id String @id @default(uuid())
-  tournamentId String @map("tournament_id")
-  dedupeKey String @unique @map("dedupe_key")
-  channelId String @map("channel_id")
-  content String
-  status String @default("PENDING")
-  attempts Int @default(0)
-  deliveryKey String? @map("delivery_key")
-  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  tournament Tournament @relation(fields:[tournamentId],references:[id],onDelete:Restrict)
-  @@index([status,nextAttemptAt])
+  id            String     @id @default(uuid())
+  tournamentId  String     @map("tournament_id")
+  dedupeKey     String     @unique @map("dedupe_key")
+  channelId     String     @map("channel_id")
+  content       String
+  status        String     @default("PENDING")
+  attempts      Int        @default(0)
+  deliveryKey   String?    @map("delivery_key")
+  nextAttemptAt DateTime   @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
   @@map("tournament_notifications")
 }
 
 model TournamentCollectionJob {
-  id String @id @default(uuid())
-  tournamentId String @map("tournament_id")
-  fixtureId String @map("fixture_id")
-  profileId String @map("profile_id")
-  leagueGameId String @map("league_game_id")
-  gameNumber Int @default(1) @map("game_number")
-  status String @default("PENDING")
-  reportId String? @map("report_id")
-  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
-  expiresAt DateTime @db.Timestamptz(6) @map("expires_at")
-  tournament Tournament @relation(fields:[tournamentId],references:[id],onDelete:Restrict)
-  @@unique([fixtureId,profileId,leagueGameId,gameNumber])
-  @@index([profileId,status,expiresAt])
+  id           String     @id @default(uuid())
+  tournamentId String     @map("tournament_id")
+  fixtureId    String     @map("fixture_id")
+  profileId    String     @map("profile_id")
+  leagueGameId String     @map("league_game_id")
+  gameNumber   Int        @default(1) @map("game_number")
+  status       String     @default("PENDING")
+  reportId     String?    @map("report_id")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime   @map("expires_at") @db.Timestamptz(6)
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+
+  @@unique([fixtureId, profileId, leagueGameId, gameNumber])
+  @@index([profileId, status, expiresAt])
   @@map("tournament_collection_jobs")
 }
 
@@ -662,7 +669,7 @@ model Match {
 }
 
 model MatchGame {
-  id              String   @id @default(uuid())
+  id              String  @id @default(uuid())
   matchId         String
   gameNumber      Int
   winnerTeamId    String?
@@ -672,26 +679,26 @@ model MatchGame {
   homeGold        Int?
   awayGold        Int?
 
-  homeTowers      Int?
-  awayTowers      Int?
+  homeTowers Int?
+  awayTowers Int?
 
-  homeInhibitors  Int?
-  awayInhibitors  Int?
+  homeInhibitors Int?
+  awayInhibitors Int?
 
-  homeBarons      Int?
-  awayBarons      Int?
+  homeBarons Int?
+  awayBarons Int?
 
-  homeDrakes      Int?
-  awayDrakes      Int?
+  homeDrakes Int?
+  awayDrakes Int?
 
-  mvpName         String?
-  notes           String?
-  ocrRawJson      Json?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  mvpName    String?
+  notes      String?
+  ocrRawJson Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  match       Match                @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  winnerTeam  Team?                @relation("WinnerTeamGames", fields: [winnerTeamId], references: [id])
+  match       Match                 @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  winnerTeam  Team?                 @relation("WinnerTeamGames", fields: [winnerTeamId], references: [id])
   playerStats MatchGamePlayerStat[]
 
   @@unique([matchId, gameNumber])
@@ -700,37 +707,37 @@ model MatchGame {
 }
 
 model MatchGamePlayerStat {
-  id           String   @id @default(uuid())
-  matchGameId  String
-  playerId     String
-  teamId       String?
+  id          String  @id @default(uuid())
+  matchGameId String
+  playerId    String
+  teamId      String?
 
-  riotName     String?
-  riotTag      String?
+  riotName String?
+  riotTag  String?
 
-  kills        Int @default(0)
-  deaths       Int @default(0)
-  assists      Int @default(0)
+  kills   Int @default(0)
+  deaths  Int @default(0)
+  assists Int @default(0)
 
-  gold         Int?
-  damage       Int?
-  cs           Int?
-  visionScore  Int?
+  gold        Int?
+  damage      Int?
+  cs          Int?
+  visionScore Int?
 
-  isWin        Boolean @default(false)
-  isMVP        Boolean @default(false)
-  isSVP        Boolean @default(false)
+  isWin Boolean @default(false)
+  isMVP Boolean @default(false)
+  isSVP Boolean @default(false)
 
-  lpChange     Int      @default(0)
-  eloBefore    Int?
-  eloAfter     Int?
+  lpChange  Int  @default(0)
+  eloBefore Int?
+  eloAfter  Int?
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  matchGame    MatchGame @relation(fields: [matchGameId], references: [id], onDelete: Cascade)
-  player       Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  team         Team?     @relation(fields: [teamId], references: [id])
+  matchGame MatchGame @relation(fields: [matchGameId], references: [id], onDelete: Cascade)
+  player    Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  team      Team?     @relation(fields: [teamId], references: [id])
 
   @@unique([matchGameId, playerId])
   @@index([matchGameId])
@@ -788,18 +795,18 @@ model InhouseSessionPlayer {
 }
 
 model InhouseReportJob {
-  id                String   @id @default(uuid())
+  id                String    @id @default(uuid())
   sessionId         String
   requestedByKookId String
   responseChannelId String?
-  status            String   @default("PENDING")
-  attempts          Int      @default(0)
+  status            String    @default("PENDING")
+  attempts          Int       @default(0)
   lockedAt          DateTime?
   lockedBy          String?
   rawMatchData      Json?
   lastError         String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @default(now()) @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
   completedAt       DateTime?
 
   session InhouseSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -808,6 +815,39 @@ model InhouseReportJob {
   @@index([sessionId])
   @@index([requestedByKookId])
   @@index([lockedAt])
+}
+
+// Private admin-authentication state. These additive tables remain inert until
+// the separately reviewed application rollout switches away from the legacy
+// shared-secret cookie.
+model AdminSession {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tokenHash             String    @unique @map("token_hash") @db.Char(64)
+  csrfTokenHash         String    @map("csrf_token_hash") @db.Char(64)
+  credentialVersionHash String    @map("credential_version_hash") @db.Char(64)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt             DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt             DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revocationReason      String?   @map("revocation_reason") @db.VarChar(40)
+  lastSeenAt            DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+
+  @@index([expiresAt], map: "admin_sessions_expires_at_idx")
+  @@index([revokedAt, expiresAt], map: "admin_sessions_revoked_expiry_idx")
+  @@map("admin_sessions")
+}
+
+model AdminLoginThrottle {
+  keyHash         String    @id @map("key_hash") @db.Char(64)
+  failureCount    Int       @default(0) @map("failure_count")
+  windowStartedAt DateTime  @default(now()) @map("window_started_at") @db.Timestamptz(3)
+  blockedUntil    DateTime? @map("blocked_until") @db.Timestamptz(3)
+  lastAttemptAt   DateTime  @default(now()) @map("last_attempt_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([blockedUntil], map: "admin_login_throttles_blocked_until_idx")
+  @@index([updatedAt], map: "admin_login_throttles_updated_at_idx")
+  @@map("admin_login_throttles")
 }
 
 enum MatchStage {

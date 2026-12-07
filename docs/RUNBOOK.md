@@ -308,6 +308,36 @@ If any assertion or cleanup statement fails, the transaction must roll back.
 Re-run a read-only ownership/dependency audit before another write; never repeat
 role creation or migration SQL blindly.
 
+#### Admin authentication hardening rollout
+
+Admin-session hardening is an expand/activate/cleanup release, not an in-place
+cookie change. The additive `admin_sessions` and `admin_login_throttles` tables
+must be deployed and verified before application code is allowed to use them.
+They contain only hashes, bounded revocation metadata, counters, and timestamps;
+raw passwords, session tokens, CSRF tokens, IP addresses, user agents, and
+request payloads must never be stored in either table.
+
+1. Deploy the inert Prisma models and reviewed additive migration without
+   changing the active login/session code.
+2. Against an isolated database, apply only
+   `20261207150000_add_admin_auth_foundation`, then verify its constraints,
+   indexes, row-level security, and privilege revocation. Exercise session
+   expiry/revocation and concurrent throttle increments with synthetic data.
+3. Before the production schema write, record a database restore point and the
+   current application SHA. Apply the exact migration under separate production
+   authorization and verify that both new tables are empty and inaccessible to
+   `anon` and `authenticated`. The migration has no backfill and does not alter
+   existing account, match, tournament, LP, or provider data.
+4. Add the reviewed password-hash configuration while retaining the legacy
+   password only for the rollback window. Deploy the separately reviewed
+   application activation, then verify an invalid login, a valid test login,
+   CSRF rejection, throttle activation, expiry, logout revocation, and ordinary
+   admin reads before removing the legacy password configuration.
+5. Initial rollback is the previous application SHA with the legacy password
+   still present. Do not drop the additive tables or delete their evidence
+   during the first rollback. A later cleanup may remove obsolete configuration
+   only after the new boundary is stable and separately approved.
+
 #### Manual Lzyumi refresh permit rollout
 
 The permit ledger/API is an additive, disabled-by-default, owner-only capability. Apply and verify its Prisma migration in an isolated preview database before any production schema operation. Preview must prove that simultaneous issuance for one owner target produces only one permit, simultaneous consumption commits only once, invalid provider data preserves the prior snapshot/timestamp, a viewer-bound permit with correct target identity plus forged/foreign history cannot write or advance freshness, and Supabase browser roles have no ledger privileges. Do not widen the owner permit or reuse a China Stats capability as write authorization; ADR 0006 owns the separate broker-backed viewer job.
