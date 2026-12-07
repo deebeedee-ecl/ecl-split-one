@@ -1,26 +1,20 @@
 import { NextResponse } from "next/server";
+import { getAdminLoginConfiguration } from "@/lib/admin-session";
 
 export const dynamic = "force-dynamic";
 
 const ADMIN_COOKIE = "ecl_admin_session";
-
-function getAdminUsername() {
-  return process.env.ADMIN_USERNAME ?? "admin";
-}
-
-function getAdminPassword() {
-  return process.env.ADMIN_PASSWORD ?? "ecl2026";
-}
-
-function getAdminSessionSecret() {
-  return (
-    process.env.ADMIN_SESSION_SECRET ??
-    process.env.ADMIN_PASSWORD ??
-    "ecl2026"
-  );
-}
+const privateHeaders = { "Cache-Control": "private, no-store" };
 
 export async function POST(request: Request) {
+  const configuration = getAdminLoginConfiguration();
+  if (!configuration) {
+    return NextResponse.json(
+      { error: "Admin login is not configured" },
+      { status: 503, headers: privateHeaders },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as
     | { username?: unknown; password?: unknown }
     | null;
@@ -28,14 +22,17 @@ export async function POST(request: Request) {
   const username = typeof body?.username === "string" ? body.username : "";
   const password = typeof body?.password === "string" ? body.password : "";
 
-  if (username !== getAdminUsername() || password !== getAdminPassword()) {
-    return NextResponse.json({ error: "Invalid admin login" }, { status: 401 });
+  if (username !== configuration.username || password !== configuration.password) {
+    return NextResponse.json(
+      { error: "Invalid admin login" },
+      { status: 401, headers: privateHeaders },
+    );
   }
 
-  const response = NextResponse.json({ ok: true });
+  const response = NextResponse.json({ ok: true }, { headers: privateHeaders });
   response.cookies.set({
     name: ADMIN_COOKIE,
-    value: getAdminSessionSecret(),
+    value: configuration.sessionSecret,
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

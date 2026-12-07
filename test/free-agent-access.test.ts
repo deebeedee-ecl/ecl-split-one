@@ -36,7 +36,7 @@ test("free-agent mutations reject unauthenticated requests before database acces
   assert.deepEqual(await remove.json(), { error: "Admin access required" });
 });
 
-test("admin-session matching is exact and fails closed in production", () => {
+test("admin-session matching is exact and never falls back to the password", () => {
   const previousSecret = process.env.ADMIN_SESSION_SECRET;
   const previousPassword = process.env.ADMIN_PASSWORD;
   const previousNodeEnv = process.env.NODE_ENV;
@@ -54,7 +54,11 @@ test("admin-session matching is exact and fails closed in production", () => {
     })), true);
 
     delete process.env.ADMIN_SESSION_SECRET;
-    Reflect.set(process.env, "NODE_ENV", "production");
+    process.env.ADMIN_PASSWORD = "synthetic-password";
+    Reflect.set(process.env, "NODE_ENV", "development");
+    assert.equal(hasAdminSession(new Request("http://localhost", {
+      headers: { cookie: "ecl_admin_session=synthetic-password" },
+    })), false);
     assert.equal(hasAdminSession(new Request("http://localhost", {
       headers: { cookie: "ecl_admin_session=ecl2026" },
     })), false);
