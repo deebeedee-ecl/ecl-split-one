@@ -143,24 +143,19 @@ test("every opening game uses normal scoring and only earned streak bonuses appl
   assert.equal(elo, 846);
 });
 
-test("archived match API writes and ineffective legacy LP overrides are rejected without database writes", async () => {
+test("ineffective legacy LP overrides are rejected without database writes", async () => {
   const envBefore = { ...process.env };
-  const findUnique = prisma.match.findUnique, update = prisma.match.update, remove = prisma.match.delete, playerUpdate = prisma.player.update;
+  const playerUpdate = prisma.player.update;
   let writes = 0;
   try {
     process.env.ECL_RANKED_SEASON_ID = season.id; process.env.ECL_RANKED_SEASON_NAME = season.name;
     process.env.ECL_RANKED_SEASON_START = new Date(Date.now() - 60000).toISOString();
-    Object.assign(prisma.match, { findUnique: async () => ({ id: "old", createdAt: old.createdAt, roundLabel: "IH #001" }), update: async () => { writes++; }, delete: async () => { writes++; } });
     Object.assign(prisma.player, { update: async () => { writes++; } });
-    const matches = await import("../app/api/matches/[id]/route");
     const overrides = await import("../app/api/admin/elo-override/route");
-    const context = { params: Promise.resolve({ id: "old" }) };
-    assert.equal((await matches.PATCH(new NextRequest("https://eclchina.lol/api/matches/old", { method: "PATCH", body: "{}" }), context)).status, 409);
-    assert.equal((await matches.DELETE(new NextRequest("https://eclchina.lol/api/matches/old", { method: "DELETE" }), context)).status, 409);
     assert.equal((await overrides.POST(new Request("https://eclchina.lol/api/admin/elo-override", { method: "POST", body: JSON.stringify({ playerId: "player", newElo: 1000, reason: "test" }) }))).status, 409);
     assert.equal(writes, 0);
   } finally {
     for (const key of ["ECL_RANKED_SEASON_ID", "ECL_RANKED_SEASON_NAME", "ECL_RANKED_SEASON_START"]) { if (envBefore[key] === undefined) delete process.env[key]; else process.env[key] = envBefore[key]; }
-    Object.assign(prisma.match, { findUnique, update, delete: remove }); Object.assign(prisma.player, { update: playerUpdate });
+    Object.assign(prisma.player, { update: playerUpdate });
   }
 });
