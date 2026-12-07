@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { inhouseMatchHref } from "@/lib/inhouse-match-route";
+import type { InhouseMatchSummary, LiveMatchData } from "@/lib/inhouse-match-dto";
 import { useMemo, useState } from "react";
 
 const championIcons: Record<string, string> = {
@@ -95,212 +96,6 @@ const dragonIcons: Record<string, string> = {
   Hextech: "/lol/objectives/dragon.png",
 };
 
-const matches = [
-  {
-    id: "IH - 001",
-    date: "19 Jun",
-    blue: "Blue Side",
-    red: "Red Side",
-    score: "0 - 1",
-    blueResult: "LOSS",
-    redResult: "WIN",
-    duration: "31:28",
-    stage: "Flex source",
-    game: "ecl.gg Galio sample",
-    stats: {
-      kda: ["21/38/30", "38/21/73"],
-      gold: ["56.1K", "71.4K"],
-      towers: ["3", "11"],
-      grubs: ["-", "-"],
-      heralds: ["-", "-"],
-      drakes: ["0", "4"],
-      elders: ["-", "-"],
-      barons: ["1", "1"],
-    },
-    blueDraft: ["Darius", "Yone", "Elise", "Draven", "Thresh"],
-    redDraft: ["Malphite", "Zed", "Shaco", "Lulu", "Swain"],
-    blueDamage: [
-      ["03射手座代言人#70860", "Kennen", 28.7, "3/7/4"],
-      ["过季短袖#42152", "Xin Zhao", 16.8, "5/7/9"],
-      ["重蹈覆辙#70801", "Sylas", 20.2, "6/5/5"],
-      ["耐摔の牢大科比#98914", "Varus", 28.3, "6/9/5"],
-      ["对鱼说#73597", "Neeko", 8.7, "1/10/7"],
-    ],
-    redDamage: [
-      ["Flan#55511", "Fiora", 21.7, "4/5/11"],
-      ["MADᅠCUZᅠBAD#36614", "Morgana", 23.7, "9/5/14"],
-      ["deebeedee#34323", "Galio", 32.7, "8/4/16"],
-      ["Uunlru#43247", "Caitlyn", 46.7, "16/5/11"],
-      ["xrcrhino#69949", "Seraphine", 10.9, "1/2/21"],
-    ],
-    standouts: {
-      mvp: ["Uunlru#43247", "Caitlyn", "16/5/11"],
-      svp: ["重蹈覆辙#70801", "Sylas", "6/5/5"],
-    },
-    goldDiff: [],
-  },
-  {
-    id: "IH - 002",
-    date: "09 Jun",
-    blue: "Blue Side",
-    red: "Red Side",
-    score: "0 - 1",
-    blueResult: "LOSS",
-    redResult: "WIN",
-    duration: "17:01",
-    stage: "Solo/Duo source",
-    game: "ecl.gg Ahri sample",
-    stats: {
-      kda: ["6/17/6", "17/6/21"],
-      gold: ["26.6K", "37.0K"],
-      towers: ["0", "5"],
-      grubs: ["-", "-"],
-      heralds: ["-", "-"],
-      drakes: ["0", "2"],
-      elders: ["-", "-"],
-      barons: ["0", "0"],
-    },
-    blueDraft: ["Brand", "Blitzcrank", "Nasus", "Zed", "No Ban"],
-    redDraft: ["Sylas", "Thresh", "Yuumi", "Master Yi", "Morgana"],
-    blueDamage: [
-      ["遇坑送不解释#73505", "Malphite", 5.5, "0/2/1"],
-      ["漫步野区喷全场#74892", "Kayn", 6.4, "2/4/2"],
-      ["deebeedee#34323", "Ahri", 5.6, "2/1/1"],
-      ["她对我来说#43738", "Lucian", 8.8, "2/5/1"],
-      ["一二三四丶吴先生#36012", "Milio", 3.0, "0/5/1"],
-    ],
-    redDamage: [
-      ["天才美少女卡沙#90567", "Sion", 9.2, "1/1/5"],
-      ["QaQ#69147", "Naafiri", 7.0, "3/1/6"],
-      ["雪落成眠#25126", "Mel", 6.3, "3/1/0"],
-      ["秋秋叶#20574", "Samira", 9.0, "9/1/2"],
-      ["小小贝#26304", "Nautilus", 3.5, "1/2/8"],
-    ],
-    standouts: {
-      mvp: ["秋秋叶#20574", "Samira", "9/1/2"],
-      svp: ["deebeedee#34323", "Ahri", "2/1/1"],
-    },
-    goldDiff: [],
-  },
-  {
-    id: "IH - 003",
-    date: "14 Jun",
-    blue: "Sky Smash VC",
-    red: "Thunder Spike VC",
-    score: "3 - 2",
-    blueResult: "WIN",
-    redResult: "LOSS",
-    duration: "38:42",
-    stage: "Ranked Inhouse",
-    game: "Game 1",
-    stats: {
-      kda: ["34/27/83", "27/34/66"],
-      gold: ["72.4K", "68.9K"],
-      towers: ["9", "6"],
-      grubs: ["3", "-"],
-      heralds: ["1", "-"],
-      drakes: ["Cloud", "Infernal", "Mountain", "Cloud"],
-      elders: ["-", "-"],
-      barons: ["1", "-"],
-    },
-    blueDraft: ["Ahri", "Vi", "Jinx", "Thresh", "Aatrox"],
-    redDraft: ["Orianna", "Viego", "Kai'Sa", "Rakan", "K'Sante"],
-    blueDamage: [
-      ["Jade", "Ahri", 28.4],
-      ["Storm", "Vi", 18.1],
-      ["Shadow", "Jinx", 31.7],
-      ["Ghost", "Thresh", 7.8],
-      ["Vortex", "Aatrox", 14.2],
-    ],
-    redDamage: [
-      ["Night", "Orianna", 27.2],
-      ["Killer", "Viego", 22.8],
-      ["Spike", "Kai'Sa", 29.6],
-      ["Bolt", "Rakan", 8.4],
-      ["Anchor", "K'Sante", 18.9],
-    ],
-    goldDiff: [0, -0.1, -0.3, -0.4, -0.2, 0.1, 0.4, 0.3, 0.7, 0.5, 0.8, 0.6, 1.0, 0.8, 0.9, 1.2, 0.8, 0.6, 5.8, 6.4, 5.5, 3.1, 3.5, 1.2, 0.9, 4.5, 5.4, 6.2, 5.0, 7.2, 5.9],
-  },
-  {
-    id: "IH - 004",
-    date: "14 Jun",
-    blue: "Sigma Lone Wolves",
-    red: "Kiff's Drive",
-    score: "2 - 0",
-    blueResult: "WIN",
-    redResult: "LOSS",
-    duration: "29:15",
-    stage: "Ranked Inhouse",
-    game: "Game 2",
-    stats: {
-      kda: ["29/13/71", "13/29/34"],
-      gold: ["61.3K", "49.2K"],
-      towers: ["10", "3"],
-      grubs: ["2", "1"],
-      heralds: ["1", "-"],
-      drakes: ["Infernal", "Ocean", "Ocean"],
-      elders: ["-", "-"],
-      barons: ["1", "-"],
-    },
-    blueDraft: ["Syndra", "Lee Sin", "Ezreal", "Nautilus", "Renekton"],
-    redDraft: ["Viktor", "Xin Zhao", "Zeri", "Lulu", "Ornn"],
-    blueDamage: [
-      ["Alpha", "Syndra", 32.1],
-      ["Dino", "Lee Sin", 19.4],
-      ["Bait", "Ezreal", 26.8],
-      ["Ward", "Nautilus", 6.7],
-      ["Brake", "Renekton", 14.9],
-    ],
-    redDamage: [
-      ["Kiffa", "Viktor", 21.2],
-      ["Drive", "Xin Zhao", 13.5],
-      ["Zip", "Zeri", 18.4],
-      ["Bloom", "Lulu", 5.9],
-      ["Forge", "Ornn", 12.7],
-    ],
-    goldDiff: [0, 0.1, 0.6, 1.1, 1.4, 1.2, -0.7, -1.3, -1.1, -0.8, 0.4, 1.7, 1.9, 0.1, -0.3, -2.1, -1.7, -2.2, -1.9, -2.5, -2.0, 0.3, -3.4, -5.2, -7.7],
-  },
-  {
-    id: "IH - 005",
-    date: "13 Jun",
-    blue: "Bean There Done That",
-    red: "Big Booty Brodies",
-    score: "0 - 1",
-    blueResult: "LOSS",
-    redResult: "WIN",
-    duration: "41:06",
-    stage: "Ranked Inhouse",
-    game: "Game 3",
-    stats: {
-      kda: ["17/24/48", "24/17/62"],
-      gold: ["70.1K", "75.6K"],
-      towers: ["5", "8"],
-      grubs: ["1", "3"],
-      heralds: ["-", "1"],
-      drakes: ["Ocean", "Hextech", "Hextech", "Cloud"],
-      elders: ["-", "1"],
-      barons: ["-", "1"],
-    },
-    blueDraft: ["Azir", "Jarvan", "Xayah", "Rell", "Gwen"],
-    redDraft: ["Taliyah", "Maokai", "Aphelios", "Braum", "Jax"],
-    blueDamage: [
-      ["Bean", "Azir", 28.2],
-      ["Flag", "Jarvan", 11.9],
-      ["Feather", "Xayah", 24.4],
-      ["Crash", "Rell", 7.2],
-      ["Snip", "Gwen", 18.6],
-    ],
-    redDamage: [
-      ["Booty", "Aphelios", 35.9],
-      ["Root", "Maokai", 11.8],
-      ["Side", "Jax", 18.6],
-      ["Peel", "Braum", 5.4],
-      ["Wave", "Taliyah", 20.1],
-    ],
-    goldDiff: [0, -0.3, -1.2, -2.4, -1.6, -3.1, -5.4, -6.8, -5.9, -8.1, -5.5],
-  },
-];
-
 const statLabels = [
   ["KDA", "kda"],
   ["Gold", "gold"],
@@ -311,39 +106,22 @@ const statLabels = [
   ["Barons", "barons"],
 ] as const;
 
-// Type for live data fetched from the DB (compatible with mock shape)
-export type LiveMatchData = {
-  routeId?: string;
-  id: string;
-  date: string;
-  blue: string;
-  red: string;
-  score: string;
-  blueResult: string;
-  redResult: string;
-  duration: string;
-  stage: string;
-  game: string;
-  stats: { kda: [string, string]; gold: [string, string]; towers: [string, string]; grubs: [string, string]; heralds: [string, string]; drakes: [string, string]; elders: [string, string]; barons: [string, string] };
-  blueDraft: string[];
-  redDraft: string[];
-  blueDamage: [string, string, number, string?, string?, string?, (number | null)?, (number | null)?, (number | null)?][];
-  redDamage: [string, string, number, string?, string?, string?, (number | null)?, (number | null)?, (number | null)?][];
-  goldDiff: number[];
-  standouts?: { mvp: [string, string, string, string?]; svp: [string, string, string, string?] };
-};
-
-// Show all matches (real data will override the mock array via props)
-const visibleMatches = matches;
-
-export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches?: LiveMatchData[] }) {
-  const allMatches = (liveMatches && liveMatches.length > 0 ? liveMatches : visibleMatches) as LiveMatchData[];
-  const recentMatches = allMatches.slice(0, 5);
-  const [selectedId, setSelectedId] = useState(allMatches[0]?.id ?? "");
+export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches: LiveMatchData[] }) {
+  const recentMatches = liveMatches.slice(0, 5);
+  const [selectedId, setSelectedId] = useState(recentMatches[0]?.routeId ?? "");
   const selected = useMemo(
-    () => recentMatches.find((match) => match.id === selectedId) ?? recentMatches[0],
+    () => recentMatches.find((match) => match.routeId === selectedId) ?? recentMatches[0],
     [selectedId, recentMatches],
   );
+
+  if (!selected) {
+    return (
+      <InhouseEmptyState
+        title="No ranked inhouse matches yet"
+        description="Completed ranked inhouses will appear here after their results are accepted."
+      />
+    );
+  }
 
   return (
     <div className="grid gap-7 2xl:grid-cols-[20rem_minmax(0,1fr)]">
@@ -354,7 +132,7 @@ export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches?: LiveM
             href="/hub/inhouses/archive"
             className="rounded-full border border-white/[0.10] px-3 py-1 text-[0.65rem] font-black uppercase tracking-[0.12em] text-[#48f0df] transition hover:border-[#48f0df]/70 hover:bg-[#48f0df]/10"
           >
-            View all
+            Recent archive
           </Link>
         </div>
         <div className="mt-5 space-y-3">
@@ -364,9 +142,9 @@ export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches?: LiveM
 
             return (
               <button
-                key={match.id}
+                key={match.routeId}
                 type="button"
-                onClick={() => setSelectedId(match.id)}
+                onClick={() => setSelectedId(match.routeId)}
                 className="w-full rounded-2xl border p-4 text-left transition hover:brightness-110"
                 style={{
                   background: isRedCard
@@ -405,8 +183,7 @@ export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches?: LiveM
   );
 }
 
-export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchData[] }) {
-  const allMatches = (liveMatches && liveMatches.length > 0 ? liveMatches : visibleMatches) as LiveMatchData[];
+export function InhouseArchiveClient({ liveMatches }: { liveMatches: InhouseMatchSummary[] }) {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-5">
@@ -415,7 +192,7 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchD
             Stored Inhouses
           </p>
           <h2 className="mt-2 text-3xl font-black uppercase text-white">
-            Full Match Archive
+            Recent Match Archive
           </h2>
         </div>
         <Link
@@ -439,9 +216,16 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchD
           <span>Duration</span>
           <span />
         </div>
-        {allMatches.map((match) => (
+        {liveMatches.length === 0 ? (
+          <div className="min-w-[58rem] px-5 py-12 text-center">
+            <p className="text-lg font-black text-white">No archived inhouse matches yet</p>
+            <p className="mt-2 text-sm font-semibold text-[#8f97c5]">
+              Completed ranked inhouses will appear here after their results are accepted.
+            </p>
+          </div>
+        ) : liveMatches.map((match) => (
           <Link
-            key={match.id}
+            key={match.routeId}
             href={inhouseMatchHref(match)}
             className="grid min-w-[58rem] grid-cols-[7rem_minmax(14rem,1fr)_8rem_7rem_8rem_7rem] items-center border-b border-white/[0.06] px-5 py-4 text-sm font-bold text-white transition last:border-b-0 hover:bg-white/[0.04]"
           >
@@ -464,6 +248,20 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches?: LiveMatchD
         ))}
       </section>
     </div>
+  );
+}
+
+function InhouseEmptyState({ title, description }: { title: string; description: string }) {
+  return (
+    <section className="rounded-[1.4rem] border border-white/[0.08] bg-[#101420] px-6 py-16 text-center shadow-[0_24px_90px_rgba(0,0,0,0.34)]">
+      <p className="text-xs font-black uppercase tracking-[0.16em] text-[#48f0df]">
+        Ranked Inhouses
+      </p>
+      <h2 className="mt-3 text-2xl font-black uppercase text-white">{title}</h2>
+      <p className="mx-auto mt-3 max-w-xl text-sm font-semibold leading-6 text-[#8f97c5]">
+        {description}
+      </p>
+    </section>
   );
 }
 

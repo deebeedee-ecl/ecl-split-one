@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { LiveMatchData } from "@/app/(hub)/hub/inhouses/InhouseMatchHistoryClient";
+import type { InhouseMatchSummary, LiveMatchData } from "@/lib/inhouse-match-dto";
+import { findInhouseMatchByRoute } from "@/lib/inhouse-match-route";
 import { riotIdKey, splitRiotId } from "@/lib/riot-id";
 
 type WgPlayer = {
@@ -158,23 +160,100 @@ function parseDurationFromTitle(title: string): string | null {
   return null;
 }
 
-export async function fetchInhouseMatches(): Promise<LiveMatchData[]> {
-  const championNames = await loadChampionNames();
-  const rawMatches = await prisma.match.findMany({
-    where: {
-      roundLabel: { startsWith: "IH" },
-      status: "COMPLETED",
-    },
-    include: {
-      games: {
-        include: {
-          playerStats: { orderBy: { damage: "desc" } },
-        },
+const inhouseMatchWhere = {
+  roundLabel: { startsWith: "IH" },
+  status: "COMPLETED",
+} as const satisfies Prisma.MatchWhereInput;
+
+const inhousePlayerStatSelect = {
+  riotName: true,
+  riotTag: true,
+  teamId: true,
+  kills: true,
+  deaths: true,
+  assists: true,
+  gold: true,
+  damage: true,
+  lpChange: true,
+  eloBefore: true,
+  eloAfter: true,
+} as const satisfies Prisma.MatchGamePlayerStatSelect;
+
+const inhouseDetailSelect = {
+  id: true,
+  roundLabel: true,
+  homeTeamId: true,
+  awayTeamId: true,
+  winnerTeamId: true,
+  homeScore: true,
+  awayScore: true,
+  createdAt: true,
+  games: {
+    orderBy: { gameNumber: "asc" as const },
+    take: 1,
+    select: {
+      durationSeconds: true,
+      homeTowers: true,
+      awayTowers: true,
+      homeInhibitors: true,
+      awayInhibitors: true,
+      homeBarons: true,
+      awayBarons: true,
+      homeDrakes: true,
+      awayDrakes: true,
+      ocrRawJson: true,
+      playerStats: {
+        orderBy: { damage: "desc" as const },
+        select: inhousePlayerStatSelect,
       },
     },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  },
+} as const satisfies Prisma.MatchSelect;
+
+const inhouseArchiveSelect = {
+  id: true,
+  roundLabel: true,
+  homeScore: true,
+  awayScore: true,
+  createdAt: true,
+  games: {
+    orderBy: { gameNumber: "asc" as const },
+    take: 1,
+    select: { durationSeconds: true },
+  },
+} as const satisfies Prisma.MatchSelect;
+
+type InhouseReadDatabase = Pick<PrismaClient, "match">;
+type RawInhouseDetail = Prisma.MatchGetPayload<{ select: typeof inhouseDetailSelect }>;
+type RawInhouseSummary = Prisma.MatchGetPayload<{ select: typeof inhouseArchiveSelect }>;
+
+export const RECENT_INHOUSE_MATCH_LIMIT = 5;
+export const INHOUSE_ARCHIVE_PR1_LIMIT = 50;
+const LEGACY_INHOUSE_ROUTE_SCAN_LIMIT = 100;
+
+function formatMatchDate(createdAt: Date) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${createdAt.getDate()} ${months[createdAt.getMonth()]}`;
+}
+
+function mapInhouseSummary(match: RawInhouseSummary): InhouseMatchSummary {
+  const game = match.games[0];
+  return {
+    routeId: match.id,
+    id: match.roundLabel ?? "IH Game",
+    date: formatMatchDate(match.createdAt),
+    blue: "Blue Side",
+    red: "Red Side",
+    score: `${match.homeScore} - ${match.awayScore}`,
+    duration: game?.durationSeconds ? formatDuration(game.durationSeconds) : "–",
+    stage: "ECL Ranked Inhouses",
+    game: match.roundLabel ?? "IH Game",
+  };
+}
+
+async function mapInhouseDetails(rawMatches: RawInhouseDetail[]): Promise<LiveMatchData[]> {
+  if (rawMatches.length === 0) return [];
+  const championNames = await loadChampionNames();
 
   return rawMatches
     .map((match): LiveMatchData | null => {
@@ -363,4 +442,79 @@ export async function fetchInhouseMatches(): Promise<LiveMatchData[]> {
       };
     })
     .filter((m): m is NonNullable<typeof m> => m !== null) as LiveMatchData[];
+}
+
+export async function fetchRecentInhouseMatches(
+  db: InhouseReadDatabase = prisma,
+): Promise<LiveMatchData[]> {
+  const matches = await db.match.findMany({
+    where: inhouseMatchWhere,
+    select: inhouseDetailSelect,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: RECENT_INHOUSE_MATCH_LIMIT,
+  });
+  return mapInhouseDetails(matches);
+}
+
+export async function fetchInhouseArchiveMatches(
+  db: InhouseReadDatabase = prisma,
+): Promise<InhouseMatchSummary[]> {
+  const matches = await db.match.findMany({
+    where: inhouseMatchWhere,
+    select: inhouseArchiveSelect,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: INHOUSE_ARCHIVE_PR1_LIMIT,
+  });
+  return matches.map(mapInhouseSummary);
+}
+
+function decodeRouteSegment(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function isDatabaseMatchId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export async function fetchInhouseMatchDetail(
+  routeSegment: string,
+  db: InhouseReadDatabase = prisma,
+): Promise<LiveMatchData | null> {
+  const decodedSegment = decodeRouteSegment(routeSegment);
+  let match: RawInhouseDetail | null = null;
+  if (isDatabaseMatchId(decodedSegment)) {
+    match = await db.match.findFirst({
+      where: { ...inhouseMatchWhere, id: decodedSegment },
+      select: inhouseDetailSelect,
+    });
+  }
+
+  if (!match) {
+    const routeCandidates = await db.match.findMany({
+      where: inhouseMatchWhere,
+      select: { id: true, roundLabel: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: LEGACY_INHOUSE_ROUTE_SCAN_LIMIT,
+    });
+    const candidate = findInhouseMatchByRoute(
+      routeSegment,
+      routeCandidates.map(({ id, roundLabel }) => ({
+        routeId: id,
+        id: roundLabel ?? "IH Game",
+      })),
+    );
+
+    if (!candidate) return null;
+    match = await db.match.findFirst({
+      where: { ...inhouseMatchWhere, id: candidate.routeId },
+      select: inhouseDetailSelect,
+    });
+  }
+
+  if (!match) return null;
+  return (await mapInhouseDetails([match]))[0] ?? null;
 }

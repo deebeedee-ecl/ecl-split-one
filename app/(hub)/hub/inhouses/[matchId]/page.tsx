@@ -1,7 +1,6 @@
 import { HubShell } from "../../_components/HubShell";
 import { InhouseMatchDetailClient } from "../InhouseMatchHistoryClient";
-import { findInhouseMatchByRoute } from "@/lib/inhouse-match-route";
-import { fetchInhouseMatches } from "@/lib/inhouse-matches";
+import { fetchInhouseMatchDetail } from "@/lib/inhouse-matches";
 import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +11,7 @@ export default async function InhouseMatchPage({
   params: Promise<{ matchId: string }>;
 }) {
   const { matchId } = await params;
-  const liveMatches = await fetchInhouseMatches();
-  const match = findInhouseMatchByRoute(matchId, liveMatches);
+  const match = await fetchInhouseMatchDetail(matchId);
   if (!match) notFound();
 
   return (
