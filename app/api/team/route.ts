@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
+import { hasAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
+
+const privateHeaders = { "Cache-Control": "private, no-store" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -16,13 +19,20 @@ export async function GET(req: NextRequest) {
     const registrations = req.nextUrl.searchParams.get("registrations");
 
     if (registrations === "1" || registrations === "true") {
+      if (!hasAdminSession(req)) {
+        return NextResponse.json(
+          { error: "Admin access required" },
+          { status: 401, headers: privateHeaders },
+        );
+      }
+
       const teams = await prisma.teamRegistration.findMany({
         orderBy: {
           submittedAt: "desc",
         },
       });
 
-      return NextResponse.json(teams);
+      return NextResponse.json(teams, { headers: privateHeaders });
     }
 
     const teams = await prisma.team.findMany({
