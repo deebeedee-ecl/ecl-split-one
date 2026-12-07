@@ -1,24 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { cookies } from "next/headers";
+import { hasAdminSession } from "@/lib/admin-session";
 import { normalizeRiotPart, normalizeRiotTag } from "@/lib/riot-id";
 
-function getAdminSessionSecret() {
-  return (
-    process.env.ADMIN_SESSION_SECRET ??
-    process.env.ADMIN_PASSWORD ??
-    "ecl2026"
-  );
-}
-
-async function requireAdmin() {
-  const jar = await cookies();
-  return jar.get("ecl_admin_session")?.value === getAdminSessionSecret();
-}
+const privateHeaders = { "Cache-Control": "private, no-store" };
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasAdminSession(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: privateHeaders },
+    );
   }
 
   const { id } = await params;
@@ -88,9 +80,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!hasAdminSession(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: privateHeaders },
+    );
   }
 
   const { id } = await params;

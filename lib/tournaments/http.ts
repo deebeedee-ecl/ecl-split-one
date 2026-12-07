@@ -3,16 +3,14 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAccountFromRequest } from "@/lib/account-auth";
+import { hasAdminSession, isAdminSessionConfigured } from "@/lib/admin-session";
 import { TournamentError } from "./match-policy";
 import type { TournamentActor } from "./matches";
 
 function equal(a:string,b:string) { const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y); }
 export function tournamentAdmin(request:Request):TournamentActor {
-  const expected=process.env.ADMIN_SESSION_SECRET||process.env.ADMIN_PASSWORD;
-  if(!expected)throw new TournamentError("Admin authentication is not configured.",503);
-  const match=request.headers.get('cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith('ecl_admin_session='));
-  let value='';try{value=decodeURIComponent(match?.slice('ecl_admin_session='.length)||'');}catch{}
-  if(!equal(value,expected))throw new TournamentError("Admin access required.",401);
+  if(!isAdminSessionConfigured())throw new TournamentError("Admin authentication is not configured.",503);
+  if(!hasAdminSession(request))throw new TournamentError("Admin access required.",401);
   return {admin:true};
 }
 export function tournamentBot(request:Request) {

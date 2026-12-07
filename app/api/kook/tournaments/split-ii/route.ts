@@ -4,6 +4,7 @@ import { object,text,integer,TournamentError } from "@/lib/tournaments/match-pol
 import { tournamentView,scheduleFixture } from "@/lib/tournaments/matches";
 import { queueTournamentCollection } from '@/lib/tournaments/collection';
 import { splitTwoHelp,splitTwoReportHelp,splitTwoReadReply,fixtureFinished,completedFixtureReply } from '@/lib/tournaments/kook-copy';
+import { isAdminLoginConfigured } from '@/lib/admin-session';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function POST(request:Request){
@@ -13,7 +14,7 @@ export async function POST(request:Request){
     const action=command[0]?.toLowerCase();
     if(action==='health'){
       if(b.isAdmin!==true)throw new TournamentError('Administrator access required.',403);
-      return tournamentJson({adminConfigured:Boolean(process.env.ADMIN_SESSION_SECRET||process.env.ADMIN_PASSWORD),botConfigured:Boolean(process.env.ECL_KOOK_BOT_SECRET),workflow:'split-ii-v1'});
+      return tournamentJson({adminConfigured:isAdminLoginConfigured(),botConfigured:Boolean(process.env.ECL_KOOK_BOT_SECRET),workflow:'split-ii-v1'});
     }
     if(!action||action==='help')return tournamentJson({reply:splitTwoHelp});
     if(action==='report'&&(!command[1]||command[1].toLowerCase()==='help'))return tournamentJson({reply:splitTwoReportHelp()});

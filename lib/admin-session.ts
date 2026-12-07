@@ -10,10 +10,26 @@ function safeEqual(left: string, right: string) {
 }
 
 function adminSessionSecret() {
-  const configured = process.env.ADMIN_SESSION_SECRET ?? process.env.ADMIN_PASSWORD;
-  if (configured) return configured;
+  const configured = process.env.ADMIN_SESSION_SECRET;
+  return configured ? configured : null;
+}
 
-  return process.env.NODE_ENV === "production" ? null : "ecl2026";
+export function getAdminLoginConfiguration() {
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  const sessionSecret = adminSessionSecret();
+
+  return username && password && sessionSecret
+    ? { username, password, sessionSecret }
+    : null;
+}
+
+export function isAdminLoginConfigured() {
+  return getAdminLoginConfiguration() !== null;
+}
+
+export function isAdminSessionConfigured() {
+  return adminSessionSecret() !== null;
 }
 
 function cookieValue(request: Request, name: string) {

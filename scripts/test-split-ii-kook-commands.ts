@@ -93,6 +93,7 @@ function routeHarness() {
   };
   const requireMock = (name: string) => {
     if (name === '@/lib/prisma') return { prisma: { tournamentRegistration: { findFirst: async () => floater ? { id: 'floater-registration' } : null } } };
+    if (name === '@/lib/admin-session') return { isAdminLoginConfigured: () => false };
     if (name.endsWith('/http')) return http;
     if (name.endsWith('/match-policy')) return policy;
     if (name.endsWith('/kook-copy')) return { splitTwoReadReply, splitTwoHelp, splitTwoReportHelp, fixtureFinished, completedFixtureReply };

@@ -4,11 +4,7 @@ import type { NextRequest } from "next/server";
 const ADMIN_COOKIE = "ecl_admin_session";
 
 function getAdminSessionSecret() {
-  return (
-    process.env.ADMIN_SESSION_SECRET ??
-    process.env.ADMIN_PASSWORD ??
-    "ecl2026"
-  );
+  return process.env.ADMIN_SESSION_SECRET || null;
 }
 
 function isAdminPath(pathname: string) {
@@ -32,7 +28,8 @@ export function middleware(req: NextRequest) {
 
   const session = req.cookies.get(ADMIN_COOKIE)?.value;
 
-  if (session === getAdminSessionSecret()) {
+  const expectedSession = getAdminSessionSecret();
+  if (expectedSession && session === expectedSession) {
     return NextResponse.next();
   }
 
