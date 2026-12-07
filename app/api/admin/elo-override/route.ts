@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 import { getRankedSeason } from "@/lib/ranked-season";
 
@@ -11,6 +12,9 @@ type OverrideBody = {
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   const body = (await request.json().catch(() => null)) as OverrideBody | null;
   const playerId = String(body?.playerId ?? "").trim();
   const reason = String(body?.reason ?? "").trim();

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { getLzyumiRefreshQueueSnapshot } from "@/lib/lzyumi-refresh-queue";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const authorization = await authorizeAdminRequest(request);
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const queue = await getLzyumiRefreshQueueSnapshot();
     return NextResponse.json(queue);
@@ -17,7 +21,10 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const result = await prisma.lzyumiRefreshQueue.updateMany({
       where: {

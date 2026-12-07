@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const registrations = req.nextUrl.searchParams.get("registrations");
 
     if (registrations === "1" || registrations === "true") {
-      if (!hasAdminSession(req)) {
+      if (!(await hasAdminSession(req))) {
         return NextResponse.json(
           { error: "Admin access required" },
           { status: 401, headers: privateHeaders },

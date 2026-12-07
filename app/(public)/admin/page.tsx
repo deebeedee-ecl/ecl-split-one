@@ -30,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { adminFetch } from "@/lib/admin-client";
 import {
   fetchLzyumiBrowserResponse,
   unavailableLzyumiRecentStat,
@@ -159,7 +160,7 @@ export default function AdminPage() {
     setOverviewError("");
 
     try {
-      const response = await fetch("/api/admin/overview", {
+      const response = await adminFetch("/api/admin/overview", {
         cache: "no-store",
         credentials: "include",
       });
@@ -182,7 +183,7 @@ export default function AdminPage() {
   }, []);
 
   async function logout() {
-    await fetch("/api/admin/logout", { method: "POST" });
+    await adminFetch("/api/admin/logout", { method: "POST" });
     window.location.href = "/admin/login";
   }
 
@@ -379,7 +380,7 @@ function LzyumiRefreshPanel() {
     const timeout = window.setTimeout(() => controller.abort(), 15000);
 
     try {
-      const res = await fetch("/api/admin/lzyumi-refresh-queue", {
+      const res = await adminFetch("/api/admin/lzyumi-refresh-queue", {
         credentials: "include",
         signal: controller.signal,
       });
@@ -404,7 +405,7 @@ function LzyumiRefreshPanel() {
     const timeout = window.setTimeout(() => controller.abort(), 15000);
 
     try {
-      const res = await fetch("/api/admin/lzyumi-refresh-queue", {
+      const res = await adminFetch("/api/admin/lzyumi-refresh-queue", {
         method: "POST",
         credentials: "include",
         signal: controller.signal,
@@ -443,7 +444,7 @@ function LzyumiRefreshPanel() {
 
     try {
       // Step 1: get players to refresh
-      const listRes = await fetch("/api/admin/players-for-refresh", { credentials: "include" });
+      const listRes = await adminFetch("/api/admin/players-for-refresh", { credentials: "include" });
       if (!listRes.ok) throw new Error("Failed to load player list.");
       const { profiles } = (await listRes.json()) as {
         profiles: {
@@ -514,7 +515,7 @@ function LzyumiRefreshPanel() {
           })();
 
           // Step 4: validate and atomically save every displayed source.
-          const saveRes = await fetch("/api/admin/save-lzyumi", {
+          const saveRes = await adminFetch("/api/admin/save-lzyumi", {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
@@ -696,7 +697,7 @@ function UsersSection({
     setSaving(true);
     setActionMsg("");
     try {
-      const res = await fetch(`/api/admin/users/${editingUser.id}`, {
+      const res = await adminFetch(`/api/admin/users/${editingUser.id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -719,7 +720,7 @@ function UsersSection({
     setDeleting(true);
     setActionMsg("");
     try {
-      const res = await fetch(`/api/admin/users/${deletingUser.id}`, {
+      const res = await adminFetch(`/api/admin/users/${deletingUser.id}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -1093,7 +1094,7 @@ function MessagesSection() {
     setLoading(true);
     setError("");
 
-    const res = await fetch("/api/admin/contact-messages", {
+    const res = await adminFetch("/api/admin/contact-messages", {
       cache: "no-store",
       credentials: "include",
     });
@@ -1109,7 +1110,7 @@ function MessagesSection() {
   }, []);
 
   async function setMessageStatus(id: string, status: "new" | "resolved") {
-    const res = await fetch("/api/admin/contact-messages", {
+    const res = await adminFetch("/api/admin/contact-messages", {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -1219,7 +1220,7 @@ function WorldCupSection() {
     setMessage("");
 
     try {
-      const res = await fetch("/api/team?registrations=1", {
+      const res = await adminFetch("/api/team?registrations=1", {
         credentials: "include",
         cache: "no-store",
       });
@@ -1242,7 +1243,7 @@ function WorldCupSection() {
     setMessage("");
 
     try {
-      const res = await fetch(`/api/team/${teamId}`, {
+      const res = await adminFetch(`/api/team/${teamId}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -1267,7 +1268,7 @@ function WorldCupSection() {
     setMessage("");
 
     try {
-      const res = await fetch(`/api/team/${teamId}`, {
+      const res = await adminFetch(`/api/team/${teamId}`, {
         method: "DELETE",
         credentials: "include",
       });

@@ -69,9 +69,11 @@ or rerun the original registration creation SQL. The helper refuses an unexpecte
 main roster and writes hashes/counts of existing tables to a private audit under
 `.tmp`. It seeds the exact five rosters and ten existing round-robin fixtures.
 
-Required production settings: existing `ECL_KOOK_BOT_SECRET` and explicitly
-configured `ADMIN_SESSION_SECRET` or `ADMIN_PASSWORD`. New tournament admin
-endpoints refuse a hardcoded default. Vercel CLI authentication was restored by
+Current production prerequisites are the existing `ECL_KOOK_BOT_SECRET` plus
+explicit `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, and an independent
+`ADMIN_SESSION_SECRET` of at least 32 characters. Generate the hash with the
+repository command and never deploy the plaintext password to the active
+application. Tournament admin endpoints refuse missing or legacy defaults. Vercel CLI authentication was restored by
 the owner. After explicit owner approval, encrypted production admin password
 and session-secret variables were configured. The login is saved privately in
 `.tmp/ECL-admin-login.txt`; no password or bot token is included in source control.

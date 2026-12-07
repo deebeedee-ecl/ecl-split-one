@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,10 @@ function formatRiotId(riotName: string | null, riotTag: string | null) {
   return riotTag ? `${riotName}#${riotTag}` : riotName;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const authorization = await authorizeAdminRequest(request);
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   try {
     const weekAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 7);
 

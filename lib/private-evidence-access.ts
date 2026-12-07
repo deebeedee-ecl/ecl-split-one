@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { hasAdminSession } from "@/lib/admin-session";
+import { authorizeAdminRequest } from "@/lib/admin-session";
 
 function clean(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -18,9 +18,7 @@ function safeEqual(left: string, right: string) {
  * of the established server-to-server worker credentials. Missing
  * configuration never opens the route.
  */
-export function hasPrivateEvidenceIngressAccess(request: Request) {
-  if (hasAdminSession(request)) return true;
-
+export async function hasPrivateEvidenceIngressAccess(request: Request) {
   const expectedSecrets = [
     process.env.ECL_REPORT_ENGINE_SECRET,
     process.env.ECL_JOB_SECRET,
@@ -32,5 +30,9 @@ export function hasPrivateEvidenceIngressAccess(request: Request) {
     request.headers.get("x-ecl-kook-secret"),
   );
 
-  return Boolean(suppliedSecret && expectedSecrets.some((secret) => safeEqual(secret, suppliedSecret)));
+  if (suppliedSecret && expectedSecrets.some((secret) => safeEqual(secret, suppliedSecret))) {
+    return true;
+  }
+
+  return (await authorizeAdminRequest(request, { mutation: true })).ok;
 }

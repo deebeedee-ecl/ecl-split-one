@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import {
   defaultEloRuleConfig,
   getEloRuleConfig,
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 
 type EloConfigBody = Partial<EloRuleConfig> & { reset?: boolean };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const authorization = await authorizeAdminRequest(request);
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   return NextResponse.json({
     config: getEloRuleConfig(),
     defaults: defaultEloRuleConfig,
@@ -19,6 +23,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const authorization = await authorizeAdminRequest(request, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   const body = (await request.json().catch(() => null)) as EloConfigBody | null;
 
   if (!body) {

@@ -31,7 +31,8 @@ ECL_DESKTOP_REPORTING_ENABLED=0
 ECL_DESKTOP_LINK_SECRET=
 # Comma-separated ECL AccountProfile IDs for the initial reporters. Empty denies everyone.
 ECL_DESKTOP_REPORTER_PROFILE_IDS=
-# Strong existing admin session secret, at least 32 characters, for protected review reads.
+# Current admin review also requires ADMIN_USERNAME and ADMIN_PASSWORD_HASH.
+# Strong independent signing secret, at least 32 characters, for protected review reads.
 ADMIN_SESSION_SECRET=
 # Existing server bot token is required for outbound KOOK notifications.
 KOOK_BOT_TOKEN=
@@ -46,7 +47,7 @@ Deploy the reviewed website changes first. Verify disabled API requests return 5
 - `POST /api/desktop/reports` supports link, claim and submit. Uses verified Supabase user IDs, not client-supplied owner/KOOK IDs. POSTs are bounded to 2 MiB; responses are non-cacheable. Only fixed-origin HTTPS is used by the app.
 - The signed, user-bound consent capability expires after ten minutes and is renewed only during an active consented session. It verifies that the claimed Riot name/tag matches the profile, **not** that the desktop JSON or PUUID is attested by Riot/Tencent. Never remove manual review on this basis.
 - Existing `InhouseReportJob` rows use separate `DESKTOP_*` statuses. Legacy worker claims cannot pick them up. Serializable transactions and conditional updates guard competing claims/submissions; leases last two minutes, requests one hour, with at most 20 claims.
-- `GET /api/admin/desktop-reports` lists the latest 20 review summaries. `?jobId=...` includes that record's raw JSON. Existing admin middleware plus an explicit strong configured admin session secret protects these reads. No approval/scoring endpoint is exposed by this pilot. Admin review UI and a safe authoritative final-scoring workflow are follow-up work.
+- `GET /api/admin/desktop-reports` lists the latest 20 review summaries. `?jobId=...` includes that record's raw JSON. Current admin middleware and handler authorization require a valid signed server-side session backed by the configured username, password hash, and signing secret. No approval/scoring endpoint is exposed by this pilot. Admin review UI and a safe authoritative final-scoring workflow are follow-up work.
 - Signing out or switching ECL/League identities disconnects future uploads. Disconnect/Quit aborts in-flight client requests but cannot retract data already received by the server. Local collection jobs remain local and may finish separately.
 - A 30-day raw retention policy is approved and implemented locally. The protected daily purge remains disabled until Vercel configuration/deployment; local raw files expire when Hub runs. Review-expired uploads are scrubbed without awarding points, with minimal duplicate-check identifiers retained. See `UPDATE_AND_DATA_SETUP.md` before pilot activation. An in-app erasure endpoint is not implemented. Restrict raw record access, never post PUUIDs publicly and never copy production tokens into diagnostics.
 - Add server-side per-user rate limits, a notification outbox/retry policy and operational review/cancellation tools before broad distribution. The current pilot limits body size, request lifetime and claim attempts, but does not replace these controls.

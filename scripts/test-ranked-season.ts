@@ -5,6 +5,7 @@ import { getRankedSeason, rankedSeasonEnvironment, currentRankedFilter, rankedSe
 import { deployedRankedSeason } from "../lib/ranked-season-config";
 import { prisma } from "../lib/prisma";
 import { NextRequest } from "next/server";
+import { installSyntheticAdminSession } from "../test/admin-auth-test-helpers";
 
 const start = new Date("2026-10-18T12:00:00.000Z");
 const season: RankedSeason = { id: "ranked-2026-10", name: "October ranked", startedAt: start };
@@ -100,13 +101,13 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     Object.assign(prisma.matchGamePlayerStat, { findMany: async (args: { where: { createdAt?: { gte: Date } } }) => args.where.createdAt ? current : [...current, archived] });
     const ladder = await import("../app/api/hub/ladder/route");
     const history = await import("../app/api/hub/my-inhouse-history/route");
-    const admin = await import("../app/api/admin/elo-players/route");
+    const admin = await import("../lib/admin-elo-players");
     const response = await ladder.GET(); const standings = await response.json();
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(standings.scope, "season"); assert.equal(standings.season.id, season.id);
     assert.equal(standings.players[0].elo, 800); assert.equal(standings.players[0].gamesPlayed, 0); assert.equal(standings.players[0].winRate, "-");
     assert.ok(!JSON.stringify(standings).includes("discard"));
-    assert.equal((await (await admin.GET()).json()).players[0].elo, 800);
+    assert.equal((await (await admin.loadAdminEloPlayers()).json()).players[0].elo, 800);
     const readHistory = () => history.GET(new NextRequest("https://eclchina.lol/api/hub/my-inhouse-history?profileId=profile"));
     const empty = await (await readHistory()).json();
     assert.equal(empty.summary.elo, 800); assert.equal(empty.summary.games, 0); assert.equal(empty.summary.streakLabel, "-");
@@ -120,7 +121,7 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     assert.equal(active.lpLedger.entries[0].matchId, "old-match");
     assert.equal(active.games.length, 2); assert.equal(active.games[1].lpChange, 65);
     assert.equal((await (await ladder.GET()).json()).players[0].elo, active.summary.elo);
-    assert.equal((await (await admin.GET()).json()).players[0].elo, active.summary.elo);
+    assert.equal((await (await admin.loadAdminEloPlayers()).json()).players[0].elo, active.summary.elo);
   } finally {
     for (const key of ["ECL_RANKED_SEASON_ID", "ECL_RANKED_SEASON_NAME", "ECL_RANKED_SEASON_START"]) { if (envBefore[key] === undefined) delete process.env[key]; else process.env[key] = envBefore[key]; }
     Object.assign(prisma.player, { findMany: methods.players, findFirst: methods.player });
@@ -146,15 +147,17 @@ test("every opening game uses normal scoring and only earned streak bonuses appl
 test("ineffective legacy LP overrides are rejected without database writes", async () => {
   const envBefore = { ...process.env };
   const playerUpdate = prisma.player.update;
+  const session = await installSyntheticAdminSession();
   let writes = 0;
   try {
     process.env.ECL_RANKED_SEASON_ID = season.id; process.env.ECL_RANKED_SEASON_NAME = season.name;
     process.env.ECL_RANKED_SEASON_START = new Date(Date.now() - 60000).toISOString();
     Object.assign(prisma.player, { update: async () => { writes++; } });
     const overrides = await import("../app/api/admin/elo-override/route");
-    assert.equal((await overrides.POST(new Request("https://eclchina.lol/api/admin/elo-override", { method: "POST", body: JSON.stringify({ playerId: "player", newElo: 1000, reason: "test" }) }))).status, 409);
+    assert.equal((await overrides.POST(new Request("http://localhost/api/admin/elo-override", { method: "POST", headers: { "Content-Type": "application/json", ...session.mutationHeaders }, body: JSON.stringify({ playerId: "player", newElo: 1000, reason: "test" }) }))).status, 409);
     assert.equal(writes, 0);
   } finally {
+    session.restore();
     for (const key of ["ECL_RANKED_SEASON_ID", "ECL_RANKED_SEASON_NAME", "ECL_RANKED_SEASON_START"]) { if (envBefore[key] === undefined) delete process.env[key]; else process.env[key] = envBefore[key]; }
     Object.assign(prisma.player, { update: playerUpdate });
   }

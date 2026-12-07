@@ -817,9 +817,9 @@ model InhouseReportJob {
   @@index([lockedAt])
 }
 
-// Private admin-authentication state. These additive tables remain inert until
-// the separately reviewed application rollout switches away from the legacy
-// shared-secret cookie.
+// Private admin-authentication state for signed, revocable server-side sessions
+// and durable hashed login throttles. Raw credentials and request identifiers
+// never belong in these tables.
 model AdminSession {
   id                    String    @id @default(uuid()) @db.Uuid
   tokenHash             String    @unique @map("token_hash") @db.Char(64)

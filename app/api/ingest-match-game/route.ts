@@ -145,7 +145,7 @@ function scoreSideAgainstRoster(
 }
 
 export async function POST(req: Request) {
-  if (!hasPrivateEvidenceIngressAccess(req)) {
+  if (!(await hasPrivateEvidenceIngressAccess(req))) {
     return NextResponse.json(
       { error: "Private evidence writer authorization required" },
       { status: 401, headers: { "Cache-Control": "private, no-store" } },

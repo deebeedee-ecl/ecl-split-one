@@ -1,5 +1,7 @@
 "use client";
 
+import { adminFetch } from "@/lib/admin-client";
+
 export default function DeleteTeamButton({ teamId }: { teamId: string }) {
   const handleDelete = async () => {
     const confirmed = window.confirm(
@@ -7,7 +9,7 @@ export default function DeleteTeamButton({ teamId }: { teamId: string }) {
     );
     if (!confirmed) return;
 
-    const res = await fetch(`/api/team/${teamId}`, {
+    const res = await adminFetch(`/api/team/${teamId}`, {
       method: "DELETE",
     });
 

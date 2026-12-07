@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
-import { hasAdminSession } from "@/lib/admin-session";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { getLzyumiRankRows, formatLzyumiRank } from "@/lib/hub-profile";
 import {
   LzyumiSnapshotValidationError,
@@ -24,12 +24,8 @@ function getCurrentRank(raw: unknown): string | null {
 }
 
 export async function POST(req: Request) {
-  if (!hasAdminSession(req)) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers: { "Cache-Control": "private, no-store" } },
-    );
-  }
+  const authorization = await authorizeAdminRequest(req, { mutation: true });
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
 
   let body: {
     profileId?: string;

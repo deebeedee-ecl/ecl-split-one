@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminAuthorizationFailure, authorizeAdminRequest } from "@/lib/admin-session";
 import { REPORTABLE_INHOUSE_STATUSES } from "@/lib/inhouse-report-lifecycle";
 import { prisma } from "@/lib/prisma";
 import { normalizeRiotTag } from "@/lib/riot-id";
@@ -15,8 +16,10 @@ function rosterKey(session: {
   return session.players.map((player) => player.kookUserId).sort().join("|");
 }
 
-// Protected by middleware (admin session cookie).
-export async function GET() {
+export async function GET(request: Request) {
+  const authorization = await authorizeAdminRequest(request);
+  if (!authorization.ok) return adminAuthorizationFailure(authorization);
+
   const rawSessions = await prisma.inhouseSession.findMany({
     where: { status: { in: [...REPORTABLE_INHOUSE_STATUSES, "COMPLETED"] } },
     include: { players: true },

@@ -74,7 +74,7 @@ The root `.env.example` is the source of truth for supported variable names. It 
 | --- | --- | --- |
 | `DATABASE_URL` | Prisma and all database-backed pages/APIs | Use a PostgreSQL connection string. |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Hub/account sign-in | These values are browser-visible. Use only the Supabase public anon or publishable key. |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` | Admin UI and APIs | Set all three to independent, non-empty values. Keep them server-only. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET` | Admin UI and APIs | Generate the scrypt hash with `npm run admin:password-hash`; deploy only the hash and an independent random signing secret of at least 32 characters. Keep all three server-only. |
 | `ECL_KOOK_BOT_SECRET` | Trusted requests between the KOOK bot and web API | The same secret must be configured on both services. |
 | `ECL_JOB_SECRET`, `ECL_REPORT_ENGINE_SECRET` | Scheduled jobs and report worker | Use separate random secrets where possible. |
 | `KOOK_BOT_TOKEN` and KOOK channel IDs | KOOK notifications and tournament workflows | Optional for ordinary web development. |

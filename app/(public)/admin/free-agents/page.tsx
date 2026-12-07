@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { adminFetch } from "@/lib/admin-client";
 import { parseWorldCupApplication } from "@/lib/world-cup-applications";
 
 type FreeAgent = {
@@ -101,7 +102,7 @@ export default function AdminFreeAgentsPage() {
 
   async function fetchFreeAgents() {
     try {
-      const res = await fetch("/api/free-agent");
+      const res = await adminFetch("/api/free-agent");
       const data = await res.json();
       setFreeAgents(data);
     } catch (error) {
@@ -111,7 +112,7 @@ export default function AdminFreeAgentsPage() {
 
   async function fetchTeams() {
     try {
-      const res = await fetch("/api/team");
+      const res = await adminFetch("/api/team");
       const data = await res.json();
 
       const safeTeams = Array.isArray(data)
@@ -149,7 +150,7 @@ export default function AdminFreeAgentsPage() {
     }
   ) {
     try {
-      const res = await fetch(`/api/free-agent/${id}`, {
+      const res = await adminFetch(`/api/free-agent/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -232,7 +233,7 @@ export default function AdminFreeAgentsPage() {
     setSavingEdit(true);
 
     try {
-      const res = await fetch(`/api/free-agent/${agent.id}`, {
+      const res = await adminFetch(`/api/free-agent/${agent.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -270,7 +271,7 @@ export default function AdminFreeAgentsPage() {
     if (!confirm("Are you sure you want to delete this player?")) return;
 
     try {
-      const res = await fetch(`/api/free-agent/${id}`, {
+      const res = await adminFetch(`/api/free-agent/${id}`, {
         method: "DELETE",
       });
 

@@ -11,6 +11,7 @@ import {
 } from "@/lib/lzyumi-snapshot";
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
 import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
+import { ownerRefreshProfileWhere } from "@/lib/owner-refresh-profile";
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "icn1";
@@ -20,20 +21,6 @@ function getCurrentRank(raw: unknown): string | null {
   const rank = ranks.solo ?? ranks.flex;
   const formatted = formatLzyumiRank(rank);
   return formatted.label === "Unranked" ? null : formatted.label;
-}
-
-export function ownerRefreshProfileWhere(
-  accountId: string,
-  targetProfileId: string | null,
-): Prisma.AccountProfileWhereInput {
-  return targetProfileId
-    ? {
-        id: targetProfileId,
-        userId: accountId,
-        verificationStatus: "VERIFIED",
-        accountStatus: "ACTIVE",
-      }
-    : { userId: accountId };
 }
 
 export async function POST(request: Request) {

@@ -8,7 +8,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
   try{
-    const actor=tournamentAdmin(request),reportId=new URL(request.url).searchParams.get('reportId');
+    const actor=await tournamentAdmin(request),reportId=new URL(request.url).searchParams.get('reportId');
     if(reportId){
       const report=await prisma.tournamentReport.findFirst({where:{id:text(reportId,100),fixture:{homeTeam:{tournament:{slug:'ecl-split-ii-2026'}}}}});
       if(!report)throw new TournamentError('Report not found.',404);
@@ -19,7 +19,7 @@ export async function GET(request:Request){
 }
 export async function POST(request:Request){
   try{
-    const actor=tournamentAdmin(request),b=object(await tournamentBody(request,true));
+    const actor=await tournamentAdmin(request),b=object(await tournamentBody(request,true));
     if(b.action==='publishSemifinals')return tournamentJson(await publishSplitTwoSemifinals(prisma,actor,text(b.fingerprint,64)),201);
     if(b.action==='publishFinal')return tournamentJson(await publishSplitTwoFinal(prisma,actor,text(b.fingerprint,64)),201);
     if(b.action==='submit')return tournamentJson(await submitTournamentReport(prisma,actor,b.report),201);
