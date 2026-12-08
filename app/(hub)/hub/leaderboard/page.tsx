@@ -40,21 +40,24 @@ type LadderRow = {
 
 async function loadLadderData() {
   // Privacy matching also includes non-public profiles so a stored opt-out cannot be bypassed.
-  const profiles = await prisma.accountProfile.findMany({
-    select: {
-      id: true,
-      displayName: true,
-      riotName: true,
-      riotTag: true,
-      primaryRole: true,
-      privacySettings: true,
-      verificationStatus: true,
-      accountStatus: true,
-    },
-  });
-
   const season = getRankedSeason();
-  return { profiles, standings: await getFrozenInhouseLeaderboardRows(season), season };
+  const [profiles, standings] = await Promise.all([
+    prisma.accountProfile.findMany({
+      select: {
+        id: true,
+        displayName: true,
+        riotName: true,
+        riotTag: true,
+        primaryRole: true,
+        privacySettings: true,
+        verificationStatus: true,
+        accountStatus: true,
+      },
+    }),
+    getFrozenInhouseLeaderboardRows(season),
+  ]);
+
+  return { profiles, standings, season };
 }
 
 export default async function RankedLadderPage() {
@@ -82,17 +85,26 @@ export default async function RankedLadderPage() {
     }
     const { profiles, standings, season } = data;
     const publicRiotId = createPublicRiotIdResolver(profiles);
+    const activeProfileByRiotId = new Map<string, (typeof profiles)[number]>();
+    for (const profile of profiles) {
+      const key = riotIdKey(profile.riotName, profile.riotTag);
+      if (
+        key
+        && profile.verificationStatus === "VERIFIED"
+        && profile.accountStatus === "ACTIVE"
+        && !activeProfileByRiotId.has(key)
+      ) {
+        activeProfileByRiotId.set(key, profile);
+      }
+    }
 
-    // Build ladder rows from every reported ranked inhouse.
+    // Build ladder rows from the canonical ranked-inhouse aggregate.
     const ladderRows = trace.phaseSync("transform.rows", (): LadderRow[] =>
       standings.map((p, index) => {
         const playerRiotKey = riotIdKey(p.riotName, p.riotTag);
-        const profile = profiles.find(
-          (pr) => playerRiotKey !== null
-            && pr.verificationStatus === "VERIFIED"
-            && pr.accountStatus === "ACTIVE"
-            && riotIdKey(pr.riotName, pr.riotTag) === playerRiotKey,
-        );
+        const profile = playerRiotKey
+          ? activeProfileByRiotId.get(playerRiotKey)
+          : undefined;
         const gamesPlayed = p.wins + p.losses;
         return {
           profileId: profile?.id ?? null,

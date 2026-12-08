@@ -79,6 +79,8 @@ This client bootstrap controls presentation only. It is not an authorization bou
 
 Live ranked leaderboards derive standings from `Player`, but account privacy remains owned by `AccountProfile`. Before rendering a Riot ID on the Hub ladder, public stats ladder, or KOOK leaderboard, the server resolves the normalized full Riot ID against stored account profiles and suppresses it when any matching profile has `showRiotId: false`. This fail-closed duplicate rule prevents an ambiguous second account row from bypassing an opt-out. A legacy `Player` with no matching account profile keeps the existing competitive identity display because no account privacy choice exists. This projection does not alter `Player`, report, LP, or snapshot data.
 
+Leaderboard reads aggregate stat rows inside PostgreSQL and return one narrow row per player; page and command processes do not load complete `MatchGamePlayerStat` collections. The Hub ladder, ranked JSON routes, and KOOK leaderboard use the canonical active-season ranked-inhouse aggregate, including the recorded LP sum, current-season record, latest-result streak, and inactivity decay. The older public `/stats/leaderboard` surface intentionally retains its existing all-stat/stored-`Player.elo` semantics through a separate SQL aggregate until a product decision explicitly unifies it. Neither aggregate is cached or persisted, so accepted games, corrections, season configuration changes, and reviewed imports are visible on the next read without an invalidation or rebuild path. Match/stat/LP records remain authoritative.
+
 ## Core flows
 
 ### Authenticated profile refresh

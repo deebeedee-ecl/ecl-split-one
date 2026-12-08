@@ -119,6 +119,8 @@ The route-specific request has a bounded skeleton and distinguishes a missing pr
 
 `/hub/leaderboard` shows the active ranked-season description and rows derived from reported ranked inhouses. The empty state explains that the ladder populates after reports. Player names link to public Hub player profiles. The Hub ladder, public `/stats/leaderboard`, and KOOK `!leaderboard` show a Riot ID only when every matching account profile allows `showRiotId`; a matching opt-out wins if duplicate account rows exist. Legacy competitive `Player` rows with no matching account profile retain their Riot ID because they have no stored account privacy choice.
 
+The Hub, ranked JSON, and KOOK surfaces share the active-season ranked-inhouse aggregate. The older public stats page continues to show its established all-stat/stored-ELO table rather than silently changing its rankings; both paths now aggregate in PostgreSQL instead of serializing every stat row into the web process. They are live reads, not cached projections.
+
 The authenticated pass showed the live October 2026 ladder populated with player rank, allowed Riot ID, ELO, record, win percentage, streak, and role.
 
 ### Players
