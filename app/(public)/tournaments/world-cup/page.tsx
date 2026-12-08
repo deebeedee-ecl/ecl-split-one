@@ -33,6 +33,7 @@ export default function WorldCupInfoPage() {
         <video
           className="absolute inset-0 h-full w-full object-cover"
           src="/ecl-earth.mp4"
+          poster="/posters/ecl-earth.jpg"
           autoPlay
           muted
           loop

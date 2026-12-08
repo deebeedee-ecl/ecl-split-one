@@ -2,16 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { BarChart3, CheckCircle2, Crown, RefreshCw, Sparkles, Trophy, UserCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, Crown, RefreshCw, Sparkles, UserCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  PolarAngleAxis,
-  PolarGrid,
-  Radar,
-  RadarChart,
-  ResponsiveContainer,
-} from "recharts";
 import { useHubBootstrap } from "@/app/(hub)/hub/_components/HubBootstrapProvider";
 import {
   formatLzyumiRank as formatSharedLzyumiRank,
@@ -56,6 +50,11 @@ import {
 import { profileLoadErrorMessage } from "./profile-request";
 import type { PlayerProfileDto } from "@/lib/account-profile-dto";
 import { inhouseMatchHref } from "@/lib/inhouse-match-route";
+
+const ProfilePerformanceRadar = dynamic(
+  () => import("./ProfilePerformanceRadar"),
+  { ssr: false },
+);
 
 export type AccountProfile = PlayerProfileDto;
 
@@ -1304,7 +1303,7 @@ export default function PlayerProfileView({
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)_22rem]">
-        <PerformanceRadar data={inhouse?.performance ?? []} loading={inhouseLoading} />
+        <DeferredPerformanceRadar data={inhouse?.performance ?? []} loading={inhouseLoading} />
         <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
         <AwardsPanel summary={inhouse} loading={inhouseLoading} />
       </section>
@@ -1838,64 +1837,51 @@ function KookVerificationNotice({
   );
 }
 
-function PerformanceRadar({
+function DeferredPerformanceRadar({
   data,
   loading,
 }: {
   data: Array<{ label: string; value: number }>;
   loading: boolean;
 }) {
-  const chartData = data.length
-    ? data
-    : ["Mechanics", "Damage", "Teamplay", "Economy", "Consistency"].map((label) => ({
-        label,
-        value: 0,
-      }));
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (visible) return;
+    const container = containerRef.current;
+    if (!container) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const timeout = window.setTimeout(() => setVisible(true), 0);
+      return () => window.clearTimeout(timeout);
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setVisible(true);
+        observer.disconnect();
+      },
+      { rootMargin: "320px 0px" },
+    );
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [visible]);
 
   return (
-    <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-      <div className="flex items-center gap-3">
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#8b7cff]/14 text-[#c9c2ff]">
-          <Trophy size={27} />
-        </span>
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">
-            Inhouse Only
-          </p>
-          <h3 className="text-xl font-black text-white">Performance Radar</h3>
-        </div>
-      </div>
-      <div className="mt-3 h-56 w-full" aria-label="Inhouse performance ratings">
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-          minWidth={1}
-          minHeight={224}
-          initialDimension={{ width: 320, height: 224 }}
+    <div ref={containerRef}>
+      {visible ? (
+        <ProfilePerformanceRadar data={data} loading={loading} />
+      ) : (
+        <section
+          className="min-h-[22rem] rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]"
+          aria-label="Performance radar loads when it approaches the viewport"
         >
-          <RadarChart data={chartData} outerRadius="62%">
-            <PolarGrid stroke="rgba(174,181,218,0.18)" />
-            <PolarAngleAxis
-              dataKey="label"
-              tick={{ fill: "#aeb5da", fontSize: 10, fontWeight: 800 }}
-            />
-            <Radar
-              dataKey="value"
-              stroke="#ff4058"
-              fill="#ff1728"
-              fillOpacity={0.28}
-              strokeWidth={2}
-              isAnimationActive={!loading}
-            />
-          </RadarChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="text-xs font-semibold leading-5 text-[#6b7280]">
-        {loading
-          ? "Loading recorded inhouse performance..."
-          : "Calculated from KDA, damage, participation, gold, and game-to-game consistency."}
-      </p>
-    </section>
+          <div className="h-14 w-52 animate-pulse rounded-2xl bg-white/[0.05]" />
+          <div className="mt-6 h-56 animate-pulse rounded-2xl bg-white/[0.035]" />
+        </section>
+      )}
+    </div>
   );
 }
 

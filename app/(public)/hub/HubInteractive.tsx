@@ -13,6 +13,7 @@ export default function HubInteractive() {
             transform: "translate(-50%, -50%) rotate(-90deg) scale(1.18)",
           }}
           src="/videos/hub-hero-2.mp4"
+          poster="/posters/hub-hero.jpg"
           autoPlay
           muted
           loop

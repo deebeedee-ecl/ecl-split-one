@@ -14,6 +14,7 @@ This directory separates durable product/architecture context from dated deliver
 | [`RUNBOOK.md`](RUNBOOK.md) | Safe local setup, verification, diagnostics, deployment boundaries, and documentation upkeep |
 | [`FONTS.md`](FONTS.md) | Production font sources, exact bundled weights, licensing, and no-CDN verification |
 | [`performance/HUB_BASELINE.md`](performance/HUB_BASELINE.md) | Reproducible Hub cold/warm measurement method, provisional budgets, and the initial sanitized baseline |
+| [`performance/DELIVERY_ASSETS.md`](performance/DELIVERY_ASSETS.md) | Route media inventory, loading rules, optimized sizes, and initial client-delivery budgets |
 | [`decisions/`](decisions/) | Accepted architectural decisions and their consequences |
 
 These documents describe the best verified current understanding. They should be updated when an approved change alters behavior, ownership, or an external contract.
