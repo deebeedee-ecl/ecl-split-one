@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
+import { getStoredPlayerLeaderboardRows } from "@/lib/inhouse-leaderboard";
 
 export const dynamic = "force-dynamic";
 
@@ -45,25 +46,9 @@ function getRankBadge(rank: number) {
   return null;
 }
 
-function formatWinRate(wins: number, gamesPlayed: number) {
-  if (gamesPlayed === 0) return "—";
-  return `${Math.round((wins / gamesPlayed) * 100)}%`;
-}
-
-function formatKDA(kills: number, deaths: number, assists: number) {
-  if (kills === 0 && deaths === 0 && assists === 0) return "—";
-  const kda = (kills + assists) / Math.max(1, deaths);
-  return kda.toFixed(2);
-}
-
 export default async function LeaderboardPage() {
   const [players, privacyProfiles] = await Promise.all([
-    prisma.player.findMany({
-      include: {
-        team: true,
-        gameStats: true,
-      },
-    }),
+    getStoredPlayerLeaderboardRows(),
     prisma.accountProfile.findMany({
       select: {
         riotName: true,
@@ -76,35 +61,18 @@ export default async function LeaderboardPage() {
 
   const leaderboard = players
     .map((player) => {
-      const teamTag = getTeamTag(player.team?.name);
-
-      const gamesPlayed = player.gameStats.length;
-      const wins = player.gameStats.filter((stat) => stat.isWin).length;
-      const mvpCount = player.gameStats.filter((stat) => stat.isMVP).length;
-
-      const totalKills = player.gameStats.reduce((sum, stat) => sum + stat.kills, 0);
-      const totalDeaths = player.gameStats.reduce((sum, stat) => sum + stat.deaths, 0);
-      const totalAssists = player.gameStats.reduce((sum, stat) => sum + stat.assists, 0);
-
-      let streakLabel = "—";
-      if (player.winStreak > 0) {
-        streakLabel = `W${player.winStreak}`;
-      } else if (player.lossStreak > 0) {
-        streakLabel = `L${player.lossStreak}`;
-      }
-
       return {
-        id: player.id,
+        id: player.playerId,
         name: player.name,
         riotLine: publicRiotId(player),
-        teamTag,
+        teamTag: getTeamTag(player.teamName),
         elo: player.elo,
-        gamesPlayed,
-        wins,
-        winRate: formatWinRate(wins, gamesPlayed),
-        kda: formatKDA(totalKills, totalDeaths, totalAssists),
-        mvpCount,
-        streakLabel,
+        gamesPlayed: player.gamesPlayed,
+        wins: player.wins,
+        winRate: player.winRate === "-" ? "—" : player.winRate,
+        kda: player.kda === "-" ? "—" : player.kda,
+        mvpCount: player.mvpCount,
+        streakLabel: player.streak === "-" ? "—" : player.streak,
       };
     })
     .sort((a, b) => {

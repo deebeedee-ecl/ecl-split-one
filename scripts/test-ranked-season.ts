@@ -84,6 +84,7 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     players: prisma.player.findMany, player: prisma.player.findFirst,
     profiles: prisma.accountProfile.findMany, profile: prisma.accountProfile.findFirst,
     stats: prisma.matchGamePlayerStat.findMany,
+    queryRaw: prisma.$queryRaw,
   };
   const boundary = new Date(Date.now() - 60000);
   const archived = { ...old, matchGameId: "old-game", playerId: "player", lpChange: 65,
@@ -99,6 +100,28 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     Object.assign(prisma.player, { findFirst: async () => player, findMany: async () => [{ ...player, gameStats: [...current, archived] }] });
     Object.assign(prisma.accountProfile, { findFirst: async () => ({ id: "profile", riotName: "Player", riotTag: "12345" }), findMany: async () => [] });
     Object.assign(prisma.matchGamePlayerStat, { findMany: async (args: { where: { createdAt?: { gte: Date } } }) => args.where.createdAt ? current : [...current, archived] });
+    Object.assign(prisma, { $queryRaw: async () => {
+      const ordered = current.slice().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
+      const firstResult = ordered[0]?.isWin ?? null;
+      const streakLength = firstResult === null
+        ? 0
+        : ordered.findIndex((stat) => stat.isWin !== firstResult);
+      return [{
+        playerId: player.id, name: player.name, riotName: player.riotName,
+        riotTag: player.riotTag, teamName: null,
+        gamesPlayed: ordered.length || null,
+        wins: ordered.length ? ordered.filter((stat) => stat.isWin).length : null,
+        totalKills: ordered.length ? ordered.reduce((sum, stat) => sum + stat.kills, 0) : null,
+        totalDeaths: ordered.length ? ordered.reduce((sum, stat) => sum + stat.deaths, 0) : null,
+        totalAssists: ordered.length ? ordered.reduce((sum, stat) => sum + stat.assists, 0) : null,
+        mvpCount: ordered.length ? ordered.filter((stat) => stat.isMVP).length : null,
+        totalLpChange: ordered.length ? ordered.reduce((sum, stat) => sum + stat.lpChange, 0) : null,
+        latestEloAfter: ordered[0]?.eloAfter ?? null,
+        lastPlayedAt: ordered[0]?.createdAt ?? null,
+        firstResult,
+        streakLength: streakLength < 0 ? ordered.length : streakLength,
+      }];
+    } });
     const ladder = await import("../app/api/hub/ladder/route");
     const history = await import("../app/api/hub/my-inhouse-history/route");
     const admin = await import("../lib/admin-elo-players");
@@ -127,6 +150,7 @@ test("season APIs reset the displayed ladder and summary while keeping old game 
     Object.assign(prisma.player, { findMany: methods.players, findFirst: methods.player });
     Object.assign(prisma.accountProfile, { findMany: methods.profiles, findFirst: methods.profile });
     Object.assign(prisma.matchGamePlayerStat, { findMany: methods.stats });
+    Object.assign(prisma, { $queryRaw: methods.queryRaw });
   }
 });
 

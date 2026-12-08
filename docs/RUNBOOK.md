@@ -545,6 +545,8 @@ For an incident or integration change:
 
 For Hub performance diagnostics, run the documented command in `docs/performance/HUB_BASELINE.md`. Each benchmark sample uses a random `X-ECL-Performance-Request-ID`; match it to the structured `ecl.performance` server log. The Players, Ranked Ladder, Champions, recent Inhouses, and paginated Inhouse archive pages emit the same bounded page-render record. Do not add account, profile, Riot, KOOK, query-string, SQL-argument, or provider fields to performance logs. `Server-Timing` is available on private/uncached instrumented read-API responses, while post-routing page/database phases and publicly cacheable requests are available in the correlated server log.
 
+For leaderboard read-model changes, run `npm run audit:leaderboard-read-model` only after selecting an explicitly approved read-only database target. It compares the current SQL aggregates with the previous in-process ranked and public-stats recomputations and emits only row and mismatch counts. A nonzero mismatch fails the command; it never prints player identities, stat values, SQL arguments, or credentials.
+
 ### Prisma schema-drift review gate
 
 Web CI is deliberately credential-free and does not contact production PostgreSQL. The live drift check runs only from a trusted operator process after explicit production read authorization. Run the credential-free plan first, then the read-only gate:
