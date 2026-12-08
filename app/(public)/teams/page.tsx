@@ -1,12 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { Great_Vibes } from "next/font/google";
 
 export const dynamic = "force-dynamic";
-
-const signatureFont = Great_Vibes({
-  subsets: ["latin"],
-  weight: "400",
-});
 
 type TeamPlayer = {
   playerName?: string;
@@ -196,7 +190,7 @@ export default async function TeamsPage() {
                             </p>
 
                             <p
-                              className={`${signatureFont.className} mt-3 text-4xl leading-none text-white/85 md:text-5xl`}
+                              className="font-signature mt-3 text-4xl leading-none text-white/85 md:text-5xl"
                             >
                               {team.captainName}
                             </p>
