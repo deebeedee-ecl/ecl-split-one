@@ -463,6 +463,7 @@ export default function WinterCupPage() {
         <video
           className="absolute inset-0 h-full w-full object-cover opacity-70"
           src="/videos/winter-cup.mp4"
+          poster="/posters/winter-cup.jpg"
           autoPlay
           muted
           loop

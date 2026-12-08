@@ -1,5 +1,5 @@
 import { HubShell } from "./_components/HubShell";
-import { HubSplitTwoRegistration } from "./_components/HubSplitTwoRegistration";
+import { HubDashboardSplitTwo } from "./_components/HubDashboardSplitTwo";
 
 export default function HubDashboard() {
   return (
@@ -11,7 +11,7 @@ export default function HubDashboard() {
       hideHeader
       theme="blue"
     >
-      <HubSplitTwoRegistration />
+      <HubDashboardSplitTwo />
     </HubShell>
   );
 }

@@ -232,16 +232,6 @@ export default async function SplitOneArchivePage() {
   return (
     <main className="min-h-screen bg-[#050505] text-white">
       <section className="relative isolate min-h-[760px] overflow-hidden border-b border-[#1f1f1f] bg-[#050505]">
-        <video
-          className="absolute inset-0 h-full w-full object-cover opacity-68"
-          src="/videos/split-one.mp4"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-        />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.9)_28%,rgba(5,5,5,0.48)_62%,rgba(5,5,5,0.82)_100%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_76%_36%,rgba(177,18,38,0.34),transparent_35%),linear-gradient(115deg,rgba(177,18,38,0.22),transparent_34%)]" />
         <div className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#050505] via-[#050505]/78 to-transparent" />

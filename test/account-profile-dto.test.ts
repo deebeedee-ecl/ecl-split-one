@@ -184,10 +184,14 @@ test("public ladder Riot IDs honor every matching profile privacy choice", () =>
 });
 
 test("profile radar starts ResponsiveContainer with valid dimensions", async () => {
-  const source = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+  const source = await readFile("components/account/ProfilePerformanceRadar.tsx", "utf8");
   assert.match(source, /initialDimension=\{\{ width: 320, height: 224 \}\}/);
   assert.match(source, /minWidth=\{1\}/);
   assert.match(source, /minHeight=\{224\}/);
+
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+  assert.match(profile, /dynamic\([\s\S]*import\("\.\/ProfilePerformanceRadar"\)/);
+  assert.match(profile, /new IntersectionObserver/);
 });
 
 test("narrow profile views still reject unauthenticated requests before database access", async () => {

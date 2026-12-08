@@ -3,11 +3,14 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const artifactPath = path.resolve(".tmp/ci/performance-tests.xml");
-const testPath = "test/hub-route-baseline.test.mjs";
+const testPaths = [
+  "test/hub-route-baseline.test.mjs",
+  "test/delivery-assets.test.mjs",
+];
 const result = spawnSync(process.execPath, [
   "--test",
   "--test-reporter=junit",
-  testPath,
+  ...testPaths,
 ], {
   encoding: "utf8",
   env: process.env,
@@ -27,7 +30,7 @@ function sanitizeJUnit(xml, workspace) {
   return sanitizeText(xml, workspace)
     .replace(/\s+time="[0-9.]+"/g, "")
     .replace(/\s*<!-- duration_ms [0-9.]+ -->\r?\n/g, "\n")
-    .replace(/\s+file="[^"]*hub-route-baseline\.test\.mjs"/g, "");
+    .replace(/\s+file="[^"]*(?:hub-route-baseline|delivery-assets)\.test\.mjs"/g, "");
 }
 
 function sanitizeText(value, workspace) {
