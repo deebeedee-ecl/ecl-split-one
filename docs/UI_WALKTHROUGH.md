@@ -141,6 +141,8 @@ recalculation action.
 
 `/hub/champions` aggregates reported inhouse champion data. It supports role tabs, champion search, minimum-games filtering, and sorting by strength, win rate, pick rate, ban rate, or games. The table presents champion, tier, role, games, win rate, and pick rate, with an explicit no-data state.
 
+Normal page reads use a bounded cached aggregate DTO rather than transferring complete raw report payloads. Accepted reports, manual imports, and protected corrections expire that aggregate after commit; raw evidence remains private and durable.
+
 The authenticated pass showed this table populated from current reported inhouses.
 
 ### Inhouses

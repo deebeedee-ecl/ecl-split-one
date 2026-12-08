@@ -7,6 +7,7 @@ import { MatchStage, MatchStatus, Prisma } from "@prisma/client";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { getRankedSeason, isRankedInhouse, assertCurrentRankedWrite } from "@/lib/ranked-season";
 import { chinaDayBounds } from "@/lib/elo";
+import { invalidateChampionStatsCache } from "@/lib/champion-stats-cache";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -677,6 +678,7 @@ async function updateMatch(formData: FormData) {
       }
     });
 
+    invalidateChampionStatsCache();
     revalidatePath("/admin");
     revalidatePath("/admin/matches");
     revalidatePath(`/admin/matches/${id}`);
@@ -1068,6 +1070,7 @@ async function saveGamePlayerRows(formData: FormData) {
       console.error("saveGamePlayerRows recalculateAllPlayerStats error:", error);
     }
 
+    invalidateChampionStatsCache();
     revalidatePath("/admin");
     revalidatePath("/admin/matches");
     revalidatePath(`/admin/matches/${matchId}`);
@@ -1116,6 +1119,7 @@ async function deleteMatch(formData: FormData) {
       where: { id },
     });
 
+    invalidateChampionStatsCache();
     revalidatePath("/admin");
     revalidatePath("/admin/matches");
     revalidatePath("/schedule");
