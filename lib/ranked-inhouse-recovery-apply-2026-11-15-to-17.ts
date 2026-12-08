@@ -622,6 +622,7 @@ export async function applyRankedInhouseImport(
       alreadyPresentGames: plan.public.summary.alreadyPresentGames,
       insertedStatRows: plan.public.summary.eligibleStatRowsToInsert,
       replayedExistingStatRows: plan.public.summary.existingSeasonStatsReplayed,
+      changedExistingStatRows: plan.public.summary.existingStatsChanged,
       affectedPlayers: plan.public.summary.affectedPlayers,
       inserted,
     };

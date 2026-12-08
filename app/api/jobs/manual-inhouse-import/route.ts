@@ -8,6 +8,7 @@ import {
   MANUAL_INHOUSE_IMPORT_APPLY_OPERATION,
   manualInhouseImportDefinition,
 } from "@/lib/manual-inhouse-import";
+import { invalidateInhouseReadCache } from "@/lib/inhouse-read-cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -80,6 +81,9 @@ export async function POST(request: Request) {
     const fingerprint = typeof body.fingerprint === "string" ? body.fingerprint.trim() : "";
     if (!fingerprint) return json({ ok: false, code: "FINGERPRINT_REQUIRED" }, 400);
     const result = await applyRankedInhouseImport(body.manifest, fingerprint, definition);
+    if (result.insertedGames > 0 || result.changedExistingStatRows > 0) {
+      invalidateInhouseReadCache();
+    }
     return json({ ok: true, mode: "apply", result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

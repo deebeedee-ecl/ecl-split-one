@@ -112,13 +112,27 @@ function sortDamageRowsByRole(rows: DamageRow[]) {
   });
 }
 
-async function loadChampionNames() {
-  const file = await readFile(
-    path.join(process.cwd(), "public", "lol", "champions", "champions.json"),
-    "utf8",
-  );
-  const champions = JSON.parse(file.replace(/^\uFEFF/, "")) as Array<{ id: number; name: string }>;
-  return new Map(champions.map((champion) => [String(champion.id), champion.name]));
+let championNamesPromise: Promise<ReadonlyMap<string, string>> | null = null;
+
+/**
+ * Champion metadata is a versioned build asset. Reuse one parsed map per
+ * server process; a failed read is not retained so a transient failure can be
+ * retried. A deploy or process restart naturally picks up a changed asset.
+ */
+export function loadChampionNames() {
+  if (!championNamesPromise) {
+    championNamesPromise = readFile(
+      path.join(process.cwd(), "public", "lol", "champions", "champions.json"),
+      "utf8",
+    ).then((file) => {
+      const champions = JSON.parse(file.replace(/^\uFEFF/, "")) as Array<{ id: number; name: string }>;
+      return new Map(champions.map((champion) => [String(champion.id), champion.name]));
+    }).catch((error) => {
+      championNamesPromise = null;
+      throw error;
+    });
+  }
+  return championNamesPromise;
 }
 
 /** Damage in K — prefer raw echartsMap int, else top-level (already K) */
@@ -228,8 +242,57 @@ type RawInhouseDetail = Prisma.MatchGetPayload<{ select: typeof inhouseDetailSel
 type RawInhouseSummary = Prisma.MatchGetPayload<{ select: typeof inhouseArchiveSelect }>;
 
 export const RECENT_INHOUSE_MATCH_LIMIT = 5;
-export const INHOUSE_ARCHIVE_PR1_LIMIT = 50;
+export const INHOUSE_ARCHIVE_PAGE_SIZE = 25;
 const LEGACY_INHOUSE_ROUTE_SCAN_LIMIT = 100;
+
+type InhouseArchiveCursorPayload = {
+  v: 1;
+  createdAt: string;
+  id: string;
+};
+
+type InhouseArchiveCursor = {
+  createdAt: Date;
+  id: string;
+};
+
+export type InhouseArchivePage = {
+  matches: InhouseMatchSummary[];
+  nextCursor: string | null;
+};
+
+export class InvalidInhouseArchiveCursorError extends Error {
+  constructor() {
+    super("Invalid inhouse archive cursor.");
+    this.name = "InvalidInhouseArchiveCursorError";
+  }
+}
+
+function encodeInhouseArchiveCursor(cursor: InhouseArchiveCursor) {
+  const payload: InhouseArchiveCursorPayload = {
+    v: 1,
+    createdAt: cursor.createdAt.toISOString(),
+    id: cursor.id,
+  };
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+}
+
+export function decodeInhouseArchiveCursor(value: string): InhouseArchiveCursor | null {
+  if (!value || value.length > 256) return null;
+  try {
+    const payload = JSON.parse(
+      Buffer.from(value, "base64url").toString("utf8"),
+    ) as Partial<InhouseArchiveCursorPayload>;
+    if (payload.v !== 1 || typeof payload.createdAt !== "string" || typeof payload.id !== "string") {
+      return null;
+    }
+    const createdAt = new Date(payload.createdAt);
+    if (!Number.isFinite(createdAt.getTime()) || !isDatabaseMatchId(payload.id)) return null;
+    return { createdAt, id: payload.id };
+  } catch {
+    return null;
+  }
+}
 
 function formatMatchDate(createdAt: Date) {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -456,16 +519,41 @@ export async function fetchRecentInhouseMatches(
   return mapInhouseDetails(matches);
 }
 
-export async function fetchInhouseArchiveMatches(
+export async function fetchInhouseArchivePage(
+  after: string | null = null,
   db: InhouseReadDatabase = prisma,
-): Promise<InhouseMatchSummary[]> {
+): Promise<InhouseArchivePage> {
+  const cursor = after ? decodeInhouseArchiveCursor(after) : null;
+  if (after && !cursor) throw new InvalidInhouseArchiveCursorError();
+
+  const where: Prisma.MatchWhereInput = cursor
+    ? {
+        AND: [
+          inhouseMatchWhere,
+          {
+            OR: [
+              { createdAt: { lt: cursor.createdAt } },
+              { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+            ],
+          },
+        ],
+      }
+    : inhouseMatchWhere;
   const matches = await db.match.findMany({
-    where: inhouseMatchWhere,
+    where,
     select: inhouseArchiveSelect,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: INHOUSE_ARCHIVE_PR1_LIMIT,
+    take: INHOUSE_ARCHIVE_PAGE_SIZE + 1,
   });
-  return matches.map(mapInhouseSummary);
+  const hasNextPage = matches.length > INHOUSE_ARCHIVE_PAGE_SIZE;
+  const pageRows = hasNextPage ? matches.slice(0, INHOUSE_ARCHIVE_PAGE_SIZE) : matches;
+  const lastRow = pageRows.at(-1);
+  return {
+    matches: pageRows.map(mapInhouseSummary),
+    nextCursor: hasNextPage && lastRow
+      ? encodeInhouseArchiveCursor({ createdAt: lastRow.createdAt, id: lastRow.id })
+      : null,
+  };
 }
 
 function decodeRouteSegment(value: string) {

@@ -14,6 +14,7 @@ export type PerformanceRoute =
   | "hub.leaderboard.page"
   | "hub.champions.page"
   | "hub.inhouses.page"
+  | "hub.inhouses.archive.page"
   | "api.account.profile.get"
   | "api.hub.my-inhouse-history.get";
 
