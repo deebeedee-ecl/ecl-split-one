@@ -22,6 +22,7 @@ import { acquireRankedInhouseReportLock } from "@/lib/inhouse-report-lock";
 import { syncPlayerForProfile } from "@/lib/player-profile-sync";
 import { prisma } from "@/lib/prisma";
 import { invalidateInhouseReadCache } from "@/lib/inhouse-read-cache";
+import { invalidateChampionStatsCache } from "@/lib/champion-stats-cache";
 import {
   normalizeRiotPart,
   normalizeRiotTag,
@@ -766,6 +767,7 @@ export async function POST(request: Request) {
 
   // Revalidate live match/profile/ladder surfaces immediately after LP is applied.
   invalidateInhouseReadCache();
+  invalidateChampionStatsCache();
   revalidatePath("/hub/inhouses");
   revalidatePath("/hub/inhouses/archive");
   revalidatePath("/hub/me");

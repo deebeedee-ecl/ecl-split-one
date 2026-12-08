@@ -9,6 +9,7 @@ import {
   manualInhouseImportDefinition,
 } from "@/lib/manual-inhouse-import";
 import { invalidateInhouseReadCache } from "@/lib/inhouse-read-cache";
+import { invalidateChampionStatsCache } from "@/lib/champion-stats-cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
     const result = await applyRankedInhouseImport(body.manifest, fingerprint, definition);
     if (result.insertedGames > 0 || result.changedExistingStatRows > 0) {
       invalidateInhouseReadCache();
+      invalidateChampionStatsCache();
     }
     return json({ ok: true, mode: "apply", result });
   } catch (error) {

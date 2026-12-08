@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { HubShell } from "../_components/HubShell";
 import { ChampionsClient } from "./ChampionsClient";
-import { getChampionStatsRows } from "@/lib/champion-stats";
+import { getChampionStatsRows } from "@/lib/champion-stats-cache";
 import {
   PERFORMANCE_REQUEST_HEADER,
   withPerformanceTrace,

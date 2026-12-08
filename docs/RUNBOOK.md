@@ -547,6 +547,8 @@ For Hub performance diagnostics, run the documented command in `docs/performance
 
 For leaderboard read-model changes, run `npm run audit:leaderboard-read-model` only after selecting an explicitly approved read-only database target. It compares the current SQL aggregates with the previous in-process ranked and public-stats recomputations and emits only row and mismatch counts. A nonzero mismatch fails the command; it never prints player identities, stat values, SQL arguments, or credentials.
 
+For Champions read-model changes, run `npm run audit:champion-stats-read-model` against an explicitly approved read-only database target. It compares the bounded SQL aggregate with the previous 250-report in-process recomputation and emits only aggregate row and mismatch counts. A nonzero mismatch fails the command. It never writes data or prints match, player, provider, raw-payload, SQL-argument, or credential values.
+
 ### Prisma schema-drift review gate
 
 Web CI is deliberately credential-free and does not contact production PostgreSQL. The live drift check runs only from a trusted operator process after explicit production read authorization. Run the credential-free plan first, then the read-only gate:

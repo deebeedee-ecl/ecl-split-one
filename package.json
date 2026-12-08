@@ -15,6 +15,7 @@
     "tournament:recovery": "tsx scripts/tournament-recovery.ts",
     "perf:hub": "node scripts/performance/hub-route-baseline.mjs",
     "audit:leaderboard-read-model": "tsx scripts/audit-leaderboard-read-model.ts",
+    "audit:champion-stats-read-model": "tsx scripts/audit-champion-stats-read-model.ts",
     "release:status": "node scripts/release-status.mjs",
     "ops:preflight": "tsx scripts/ops-preflight.ts",
     "smoke:layouts": "node scripts/smoke-layout-boundaries.mjs",

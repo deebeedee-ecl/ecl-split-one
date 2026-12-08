@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { calculateLpChange, chinaDayBounds } from "@/lib/elo";
 import { hasPrivateEvidenceIngressAccess } from "@/lib/private-evidence-access";
 import { getRankedSeason, isRankedInhouse, assertCurrentRankedWrite, loadRankedSeasonStates, ArchivedRankedMatchError } from "@/lib/ranked-season";
+import { invalidateChampionStatsCache } from "@/lib/champion-stats-cache";
 
 type ParsedPlayer = {
   name?: string;
@@ -551,6 +552,8 @@ export async function POST(req: Request) {
       where: { id: matchId },
       data: { homeScore, awayScore, status, winnerTeamId: finalWinner },
     });
+
+    invalidateChampionStatsCache();
 
     return NextResponse.json({
       success: true,
