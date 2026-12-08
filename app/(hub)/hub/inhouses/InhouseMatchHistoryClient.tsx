@@ -183,7 +183,15 @@ export function InhouseMatchHistoryClient({ liveMatches }: { liveMatches: LiveMa
   );
 }
 
-export function InhouseArchiveClient({ liveMatches }: { liveMatches: InhouseMatchSummary[] }) {
+export function InhouseArchiveClient({
+  liveMatches,
+  nextCursor = null,
+  isFirstPage = true,
+}: {
+  liveMatches: InhouseMatchSummary[];
+  nextCursor?: string | null;
+  isFirstPage?: boolean;
+}) {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-5">
@@ -247,6 +255,30 @@ export function InhouseArchiveClient({ liveMatches }: { liveMatches: InhouseMatc
           </Link>
         ))}
       </section>
+
+      <nav aria-label="Inhouse archive pagination" className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8f97c5]">
+          Showing {liveMatches.length} accepted {liveMatches.length === 1 ? "match" : "matches"}
+        </p>
+        <div className="flex items-center gap-3">
+          {!isFirstPage && (
+            <Link
+              href="/hub/inhouses/archive"
+              className="border border-white/[0.10] bg-[#15161a] px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-white transition hover:bg-white/[0.06]"
+            >
+              Newest
+            </Link>
+          )}
+          {nextCursor && (
+            <Link
+              href={`/hub/inhouses/archive?after=${encodeURIComponent(nextCursor)}`}
+              className="border border-[#48f0df]/35 bg-[#48f0df]/10 px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-[#48f0df] transition hover:bg-[#48f0df]/15"
+            >
+              Older matches
+            </Link>
+          )}
+        </div>
+      </nav>
     </div>
   );
 }

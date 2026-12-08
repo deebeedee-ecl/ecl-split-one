@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { HubShell } from "../_components/HubShell";
 import { InhouseMatchHistoryClient } from "./InhouseMatchHistoryClient";
-import { fetchRecentInhouseMatches } from "@/lib/inhouse-matches";
+import { fetchRecentInhouseMatchesCached } from "@/lib/inhouse-read-cache";
 import {
   PERFORMANCE_REQUEST_HEADER,
   withPerformanceTrace,
@@ -15,7 +15,7 @@ export default async function InhousesPage() {
     route: "hub.inhouses.page",
     requestId: requestHeaders.get(PERFORMANCE_REQUEST_HEADER),
   }, async (trace) => {
-    const liveMatches = await trace.phase("server.read-model", fetchRecentInhouseMatches);
+    const liveMatches = await trace.phase("server.read-model", fetchRecentInhouseMatchesCached);
 
     return (
       <HubShell

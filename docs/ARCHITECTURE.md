@@ -206,6 +206,8 @@ safe. With the flags disabled, the pre-existing live broker remains unchanged.
 8. The web API accepts only an `ASSIGNED` or `REPORTING` session, then revalidates authorization, roster, time window, provider identity, and deduplication before committing the match, statistics, session completion, and LP effects atomically and idempotently. `CANCELLED` never becomes reportable through this path.
 9. KOOK delivery happens after the durable commit. Delivery failure must not revert or disguise completed ECL state; it is an operational retry concern.
 
+The Hub inhouse read model keeps only two bounded shared cache entries: the recent-five projection and the newest 25-row archive page. Both use one tag with a five-minute fallback lifetime, and the KOOK report route expires that tag immediately only after a new result transaction commits. Older keyset pages and single-match details read the database directly, so arbitrary cursors or match IDs cannot create an unbounded data cache. Champion names come from a versioned build asset parsed once per server process; deploy/restart replaces that map.
+
 ### Manual ranked-inhouse import
 
 Custom games played outside the KOOK lifecycle use a separate operator-reviewed boundary. Local `report-engine` discovery collects private Lzyumi evidence without database access. A prepared manifest selects the exact provider-game set, date window, filler policy, and optional provider-mode override. `/api/jobs/manual-inhouse-import` then performs a read-only production preflight or a fingerprinted apply using the dedicated worker credential.
@@ -218,7 +220,7 @@ returns only sanitized detail-confirmed custom-game candidates. The operator's
 browser never receives provider credentials, `openId`, or raw envelopes. This
 discovery path does not connect to result, LP, tournament, or KOOK write paths.
 
-The website remains the final authority. It revalidates provider evidence, stable identities, tournament/ranked collisions, and the active season; excludes only owner-approved non-ECL fillers; takes the ranked advisory lock; and commits missing sessions, matches, stats, chronological LP replay, player state, and recovery evidence in one transaction. The provider game ID is the idempotency key. Manual imports never send KOOK notifications.
+The website remains the final authority. It revalidates provider evidence, stable identities, tournament/ranked collisions, and the active season; excludes only owner-approved non-ECL fillers; takes the ranked advisory lock; and commits missing sessions, matches, stats, chronological LP replay, player state, and recovery evidence in one transaction. The provider game ID is the idempotency key. A successful apply that inserts a game or changes an existing displayed stat expires the same bounded Hub inhouse read tag after commit; preflight, rejected apply, and unchanged idempotent apply do not invalidate it. Manual imports never send KOOK notifications.
 
 ### Tournament lifecycle
 
