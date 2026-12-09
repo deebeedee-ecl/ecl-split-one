@@ -68,7 +68,7 @@ export function HubShell({
         <HubSidebar active={active} />
         <section className="mx-2 mb-2 min-w-0 flex-1 border border-white/[0.08] bg-[#111216]/94 p-3 shadow-[0_24px_90px_rgba(0,0,0,0.48)] backdrop-blur-sm sm:p-4 lg:mx-0 lg:my-5 lg:mr-5 lg:p-6">
           {!hideHeader && (
-            <div className="mb-5 flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-6">
+            <div className="mb-5 min-w-0">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-[#36D7FF]">
                   {eyebrow}
@@ -79,9 +79,6 @@ export function HubShell({
                 <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#a9adb4]">
                   {description}
                 </p>
-              </div>
-              <div className="shrink-0 bg-[#0755C9] px-4 py-2.5 text-xs font-black uppercase tracking-[0.12em] text-white shadow-[0_0_32px_rgba(54,215,255,0.18)]">
-                Hub
               </div>
             </div>
           )}

@@ -19,6 +19,7 @@ test("registry inventories every active feature flag with operational metadata",
       "CHINA_STATS_SNAPSHOT_REFRESH_ENABLED",
       "LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED",
       "LZYUMI_VIEWER_REFRESH_ENABLED",
+      "PLAYER_PROFILE_LAYOUT_V2_ENABLED",
       "RIOT_ID_PRIVACY_ENABLED",
     ],
   );
@@ -87,6 +88,14 @@ test("preview and privacy flags keep their safe nonstandard fallbacks", () => {
   }), true);
   assert.equal(resolveBooleanFeatureFlag("riot-id.privacy", {
     environment: { RIOT_ID_PRIVACY_ENABLED: "false" },
+  }), false);
+
+  assert.equal(resolveBooleanFeatureFlag("hub.player-profile-v2", { environment: {} }), true);
+  assert.equal(resolveBooleanFeatureFlag("hub.player-profile-v2", {
+    environment: { PLAYER_PROFILE_LAYOUT_V2_ENABLED: "FALSE" },
+  }), true);
+  assert.equal(resolveBooleanFeatureFlag("hub.player-profile-v2", {
+    environment: { PLAYER_PROFILE_LAYOUT_V2_ENABLED: "false" },
   }), false);
 });
 

@@ -162,13 +162,24 @@ uses the Players route loading boundary, so dynamic profile reads provide an
 immediate accessible loading state and can be partially prefetched without
 eagerly requesting every profile.
 
-The own and public player profiles include a read-only LP tracker for the active
-ranked-inhouse season. It states the season baseline, sum of recorded game LP,
-current inactivity deduction, and displayed LP, then lists every season ledger
-entry with its exact `before → after` value and a link to the immutable match
-route. This is a public projection of competition results; it does not expose a
-private Riot ID when the profile has hidden it and does not provide a write or
-recalculation action.
+The own and public player profiles default to the reversible V2 presentation.
+The generic Hub page title is hidden for V2, the player banner spans the profile
+hero, and the identity appears once beside compact ECL and Riot summaries. The
+body then separates ECL inhouse analytics from Riot-ranked Solo/Duo and Flex
+snapshots. `PLAYER_PROFILE_LAYOUT_V2_ENABLED=false` restores the legacy profile
+presentation while both versions consume the same profile, refresh, and
+inhouse-history contracts. The static blue `Hub` label was removed from the
+shared shell because it was not an action; route titles remain on other Hub
+pages.
+
+V2 presents the active ranked-inhouse ledger as **Inhouse Match History** rather
+than making LP the purpose of the section. A compact trend states the season
+baseline, recorded game LP, inactivity deduction, and displayed rating. The
+initial view shows six recent season matches with champion/role, result, KDA,
+LP change, exact `before → after` rating, and immutable match link. `View all`
+expands the complete personal season ledger on the same page without a nested
+vertical scroller. The projection remains read-only, respects Riot ID privacy,
+and provides no write or recalculation action.
 
 ### Champions
 

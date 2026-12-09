@@ -19,7 +19,7 @@ test("report engine consumes the canonical feature flag registry from its deploy
     assert.equal(path.relative(packageRoot, modulePath).startsWith(".."), false);
   }
 
-  assert.equal(featureFlagRegistry.length, 8);
+  assert.equal(featureFlagRegistry.length, 9);
   assert.equal(resolveBooleanFeatureFlag("china-stats.broker", {
     environment: { CHINA_STATS_BROKER_ENABLED: " yes " },
     runtime: "report-engine",

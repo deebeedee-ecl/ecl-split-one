@@ -91,6 +91,19 @@
     "cleanupCondition": "Reclassify or remove after the viewer refresh path is fully released and its rollback window closes."
   },
   {
+    "key": "hub.player-profile-v2",
+    "environmentKey": "PLAYER_PROFILE_LAYOUT_V2_ENABLED",
+    "type": "boolean",
+    "category": "release",
+    "owner": "hub-profile",
+    "runtimes": ["web"],
+    "parserByRuntime": { "web": "explicit-false-disables" },
+    "safeFallback": true,
+    "lifecycle": "temporary",
+    "description": "Selects the redesigned player-profile layout while retaining the legacy presentation as a rollback path.",
+    "cleanupCondition": "Remove the flag and legacy layout after the redesigned profile is verified in production and the rollback window closes."
+  },
+  {
     "key": "riot-id.privacy",
     "environmentKey": "RIOT_ID_PRIVACY_ENABLED",
     "type": "boolean",
