@@ -13,6 +13,7 @@ const {
   detailParticipantMatchesExpectedIdentity,
   findBoundedLzyumiMatch,
   formatIncompleteLzyumiDiscovery,
+  formatNon5v5LzyumiDiscovery,
   historyCandidatePriority,
   sourceMatchesExpectedIdentity,
 } = require("../lzyumi-discovery.cjs");
@@ -21,8 +22,29 @@ function game(gameId, battleTypeInfo, distance = 0) {
   return { gameId, battleTypeInfo, distance };
 }
 
-function detail(gameType, matched = 10) {
-  return { data: { gameType, matched } };
+function detail(gameType, matched = 10, teamSize = 5) {
+  const players = Array.from({ length: teamSize * 2 }, (_, index) => {
+    const won = index < teamSize;
+    return {
+      nickNameStr: `Player${index}#ECL`,
+      openIdNow: `open-${index}`,
+      teamId: won ? "100" : "200",
+      win: won ? "1" : "0",
+      scoreInfo: won ? "5/1/8" : "1/5/2",
+      goldEarned: won ? 10_000 : 8_000,
+    };
+  });
+  return {
+    data: {
+      gameType,
+      matched,
+      wgBattleDetailInfo: players,
+      teamDetails: [
+        { teamId: "100", win: "1", totalKills: 5 * teamSize, totalDeaths: teamSize, totalAssists: 8 * teamSize, totalGoldEarned: 10_000 * teamSize },
+        { teamId: "200", win: "0", totalKills: teamSize, totalDeaths: 5 * teamSize, totalAssists: 2 * teamSize, totalGoldEarned: 8_000 * teamSize },
+      ],
+    },
+  };
 }
 
 test("classifies only observed history types as a prefilter and requires detail confirmation", () => {
@@ -72,6 +94,45 @@ test("provider failures take priority over stale or partial negative matches", (
     }).kind,
     "out-of-window",
   );
+});
+
+test("complete 3v3 and 4v4 games are terminal exclusions without provider retries", async () => {
+  const detailCalls = [];
+  const lookupErrors = [];
+  const budget = createDiscoveryRequestBudget({ historyLimit: 1, detailLimit: 2 });
+  const result = await findBoundedLzyumiMatch({
+    players: ["reporter"],
+    filters: [1],
+    budget,
+    fetchHistory: async (_player, _filter, requestBudget) => {
+      requestBudget.consumeHistory();
+      return { games: [game("three", 10, 1), game("four", 10, 2)] };
+    },
+    fetchDetail: async (_source, candidate, requestBudget) => {
+      requestBudget.consumeDetail();
+      detailCalls.push(candidate.gameId);
+      return detail("CUSTOM_GAME", 10, candidate.gameId === "three" ? 3 : 4);
+    },
+    isInWindow: () => true,
+    sortValue: (candidate) => candidate.distance,
+    matchRoster: () => assert.fail("non-5v5 games must not reach roster matching"),
+    requiredMatches: 8,
+    onLookupError: (failure) => lookupErrors.push(failure),
+  });
+
+  assert.deepEqual(detailCalls, ["three", "four"]);
+  assert.equal(result.detailFailures, 0);
+  assert.equal(result.excludedNon5v5.length, 2);
+  assert.deepEqual(result.excludedNon5v5.map((entry) => entry.rosterShape.rosterShape), ["3v3", "4v4"]);
+  assert.equal(lookupErrors.length, 0);
+  const outcome = classifyLzyumiDiscoveryResult(result);
+  assert.equal(outcome.kind, "non-5v5");
+  assert.match(formatNon5v5LzyumiDiscovery(outcome), /no LP or result was applied/);
+  assert.equal(classifyLzyumiDiscoveryResult({
+    ...result,
+    historyFailures: 1,
+    detailFailures: 1,
+  }).kind, "non-5v5");
 });
 
 test("a detail timeout cannot be reported as only a stale closest candidate", async () => {

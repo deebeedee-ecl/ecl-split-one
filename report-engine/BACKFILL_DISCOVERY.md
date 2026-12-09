@@ -33,12 +33,14 @@ The command produces a JSON file with the complete provider payload and a CSV re
 
 - `HIGH_CONFIDENCE`: 10 supplied ECL players and a provider custom-game marker.
 - `REVIEW`: at least 8 supplied ECL players, or an explicitly supplied known game ID.
+- `EXCLUDE_NON_5V5`: structurally complete symmetric 3v3 or 4v4 custom detail; it is review evidence only and can never affect ranked results or LP.
+- `EXCLUDE_TOURNAMENT`: an official tournament exclusion matched by reviewed provider ID or time/duration evidence.
 - `EXCLUDE`: outside the requested date range or fewer than 8 supplied players.
 - `ERROR`: the match detail could not be retrieved.
 
 Check `coverage[].oldest` in the JSON result. If active players do not reach October 18, increase `allCount` or add lower-volume players whose histories cover the missing dates.
 
-Discovery intentionally stops before database import. The worker queries complementary participant detail variants until it has a complete ten-player detail or exhausts the bounded source set, then merges only non-conflicting identities. This reduces false partial results without weakening review.
+Discovery intentionally stops before database import. The worker queries complementary participant detail variants until it has a complete detail or exhausts the bounded source set, then merges only non-conflicting identities. A verified 3v3/4v4 is explicitly excluded rather than retried or mislabeled as partial 5v5 evidence. This reduces false partial results without weakening review.
 
 After reviewing candidates, copy `manual-inhouse-import-review.example.json` to an ignored `inhouse-discovery-*.json` file and list only the approved provider game IDs. Prepare the immutable import manifest from the repository root:
 

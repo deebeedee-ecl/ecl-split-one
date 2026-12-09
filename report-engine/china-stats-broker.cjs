@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { classifyLzyumiDetailRoster } = require("./lzyumi-detail-roster.cjs");
 
 const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
 const ALLOWED_AREA_IDS = new Set([1, 31]);
@@ -292,12 +293,14 @@ function detailParticipantAreaId(player) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function projectDetail(value, state) {
+function projectDetail(value, state, { allowCompleteNon5v5 = false } = {}) {
   const root = asRecord(value);
   const data = asRecord(root?.data);
   const players = Array.isArray(data?.wgBattleDetailInfo) ? data.wgBattleDetailInfo : [];
   const teams = Array.isArray(data?.teamDetails) ? data.teamDetails : [];
-  if (players.length !== 10 || teams.length !== 2) {
+  const rosterShape = classifyLzyumiDetailRoster(value);
+  if (rosterShape.kind === "incomplete"
+      || (rosterShape.kind === "complete-non-5v5" && !allowCompleteNon5v5)) {
     throw new ChinaStatsBrokerError("The provider match detail is incomplete.", { status: 502, code: "provider_malformed" });
   }
 
@@ -363,6 +366,8 @@ function projectDetail(value, state) {
       mapId: optionalScalar(data.mapId ?? data.map_id ?? data.mapIdNow),
       endOfGameResult: clean(data.endOfGameResult ?? data.end_of_game_result),
       gameTime: finiteNumber(data.gameTime ?? data.duration ?? data.gameDuration),
+      rosterShape: rosterShape.rosterShape,
+      rankedInhouseEligible: rosterShape.kind === "standard-5v5",
       wgBattleDetailInfo: safePlayers,
       teamDetails: safeTeams,
     },
@@ -785,7 +790,7 @@ function createChinaStatsBroker({
       seen.add(gameId);
       let detail;
       try {
-        detail = projectDetail(entry?.detail, state);
+        detail = projectDetail(entry?.detail, state, { allowCompleteNon5v5: true });
       } catch (error) {
         if (error instanceof ChinaStatsBrokerError && error.code === "identity_mismatch") throw error;
         projectionFailures += 1;

@@ -42,11 +42,36 @@ function discovery(count = 10, mode = "CLASSIC") {
             gameType: "CUSTOM_GAME",
             gameMode: mode,
             wgBattleDetailInfo: Array.from({ length: count }, (_, index) => participant(index, count)),
+            teamDetails: [] as Array<Record<string, string | number>>,
           },
         },
       },
     }],
   };
+}
+
+function completeNon5Discovery(teamSize: 3 | 4, reviewStatus = "REVIEW") {
+  const artifact = discovery(teamSize * 2);
+  artifact.candidates[0].reviewStatus = reviewStatus;
+  artifact.candidates[0].raw.detail.data.teamDetails = [
+    {
+      teamId: "100",
+      win: "1",
+      totalKills: 5 * teamSize,
+      totalDeaths: teamSize,
+      totalAssists: 8 * teamSize,
+      totalGoldEarned: 10_000 * teamSize,
+    },
+    {
+      teamId: "200",
+      win: "0",
+      totalKills: teamSize,
+      totalDeaths: 5 * teamSize,
+      totalAssists: 2 * teamSize,
+      totalGoldEarned: 10_000 * teamSize,
+    },
+  ];
+  return artifact;
 }
 
 function review({ approved = true, fillerSlots = 0, kiwi = false } = {}) {
@@ -165,6 +190,36 @@ test("partial and KIWI evidence require exact explicit review overrides", async 
   );
   assert.equal(plan.clean, true);
   assert.ok(plan.warnings.includes("GAME_1_PROVIDER_MODE_KIWI_OWNER_CONFIRMED"));
+});
+
+test("complete 3v3 and 4v4 custom games cannot use the partial-evidence filler override", () => {
+  for (const teamSize of [3, 4] as const) {
+    const fillerSlots = 10 - teamSize * 2;
+    assert.throws(
+      () => buildManualInhouseImportManifest(
+        completeNon5Discovery(teamSize),
+        review({ fillerSlots }),
+      ),
+      new RegExp(`complete ${teamSize}v${teamSize} custom game`),
+    );
+  }
+
+  assert.throws(
+    () => buildManualInhouseImportManifest(
+      completeNon5Discovery(4, "EXCLUDE_NON_5V5"),
+      review({ fillerSlots: 2 }),
+    ),
+    /marked as a complete non-5v5 custom game/,
+  );
+});
+
+test("server definition rejects a forged manifest containing complete non-5v5 detail", () => {
+  const manifest = buildManualInhouseImportManifest(discovery(), review());
+  const forged = structuredClone(manifest);
+  forged.games[0].detail = completeNon5Discovery(3).candidates[0].raw.detail;
+  forged.games[0].ownerAuthorizedUnregisteredFillerSlots = 4;
+  forged.games[0].evidenceStatus = "AUTHORIZED_REGISTERED_PARTICIPANTS_ONLY";
+  assert.throws(() => manualInhouseImportDefinition(forged), /complete 3v3 custom game/);
 });
 
 test("manual import blocks tournament evidence and foreign partial collisions", async () => {

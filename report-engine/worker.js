@@ -33,6 +33,7 @@ const {
   detailParticipantMatchesExpectedIdentity,
   findBoundedLzyumiMatch,
   formatIncompleteLzyumiDiscovery,
+  formatNon5v5LzyumiDiscovery,
   sourceMatchesExpectedIdentity,
 } = require("./lzyumi-discovery.cjs");
 const { findFirstRecentGameSource } = require("./report-sources.cjs");
@@ -2236,6 +2237,7 @@ async function debugDiscoverInhouse() {
         highConfidence: candidates.filter((item) => item.reviewStatus === "HIGH_CONFIDENCE").length,
         needsReview: candidates.filter((item) => item.reviewStatus === "REVIEW").length,
         excluded: candidates.filter((item) => item.reviewStatus === "EXCLUDE").length,
+        excludedNon5v5: candidates.filter((item) => item.reviewStatus === "EXCLUDE_NON_5V5").length,
         excludedTournament: candidates.filter((item) => item.reviewStatus === "EXCLUDE_TOURNAMENT").length,
         errors: candidates.filter((item) => item.reviewStatus === "ERROR").length,
         missingKnownGameIds,
@@ -2430,6 +2432,10 @@ async function findMatchingGameBounded(job) {
   if (outcome.kind === "provider-incomplete") {
     recordTerminal({ terminal: "provider-incomplete", retryable: true, result });
     throw new RetryableReportDiscoveryError(formatIncompleteLzyumiDiscovery(outcome));
+  }
+  if (outcome.kind === "non-5v5") {
+    recordTerminal({ terminal: "non-5v5", retryable: false, result });
+    throw new Error(formatNon5v5LzyumiDiscovery(outcome));
   }
   if (outcome.kind === "roster-miss") {
     recordTerminal({ terminal: "roster-miss", retryable: false, result });

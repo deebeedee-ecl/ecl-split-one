@@ -560,7 +560,16 @@ export async function searchCustomGamesThroughBroker({
     || riotIdKey(requested.riotName, requested.riotTag) !== riotIdKey(resolved.riotName, resolved.riotTag)
     || !Array.isArray(response.games)
     || response.games.length > 12
-    || response.games.some(({ game, detail }) => !clean(game?.gameId) || !asRecord(detail?.data))
+    || response.games.some(({ game, detail }) => {
+      const data = asRecord(detail?.data);
+      const rosterShape = clean(data?.rosterShape);
+      const rankedInhouseEligible = data?.rankedInhouseEligible;
+      return !clean(game?.gameId)
+        || !data
+        || !["3v3", "4v4", "5v5"].includes(rosterShape)
+        || typeof rankedInhouseEligible !== "boolean"
+        || rankedInhouseEligible !== (rosterShape === "5v5");
+    })
   ) {
     throw new ChinaStatsBrokerClientError("Some custom-game evidence was incomplete. Try again shortly.", 503, "broker_malformed");
   }

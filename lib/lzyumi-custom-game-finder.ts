@@ -37,6 +37,8 @@ export type FinderDetail = {
     gameMode?: string;
     mapId?: string | number;
     endOfGameResult?: string;
+    rosterShape?: string;
+    rankedInhouseEligible?: boolean;
     wgBattleDetailInfo?: DetailPlayer[];
     teamDetails?: Array<{ teamId?: string | number }>;
   } | null;
@@ -57,6 +59,9 @@ export type FinderCandidate = {
   gameType: "CUSTOM_GAME";
   gameMode: string | null;
   mapId: string | null;
+  rosterShape: "3v3" | "4v4" | "5v5";
+  rankedInhouseEligible: boolean;
+  exclusionReason: string | null;
   score: number;
   clues: {
     localizedCustomLabel: boolean;
@@ -205,9 +210,13 @@ export function evaluateFinderCandidate({
   const data = detail.data;
   const players = data?.wgBattleDetailInfo;
   const teams = data?.teamDetails;
-  if (clean(data?.gameType).toUpperCase() !== "CUSTOM_GAME" || !Array.isArray(players) || players.length !== 10 || !Array.isArray(teams) || teams.length !== 2) return null;
+  if (clean(data?.gameType).toUpperCase() !== "CUSTOM_GAME" || !Array.isArray(players) || ![6, 8, 10].includes(players.length) || !Array.isArray(teams) || teams.length !== 2) return null;
   const teamIds = teams.map(team => String(team.teamId ?? ""));
-  if (teamIds.some(teamId => !teamId) || new Set(teamIds).size !== 2 || teamIds.some(teamId => players.filter(player => String(player.teamId ?? "") === teamId).length !== 5)) return null;
+  const teamSize = players.length / 2;
+  if (![3, 4, 5].includes(teamSize) || teamIds.some(teamId => !teamId) || new Set(teamIds).size !== 2 || teamIds.some(teamId => players.filter(player => String(player.teamId ?? "") === teamId).length !== teamSize)) return null;
+  const rosterShape = `${teamSize}v${teamSize}` as "3v3" | "4v4" | "5v5";
+  const rankedInhouseEligible = teamSize === 5;
+  if (data?.rosterShape !== rosterShape || data?.rankedInhouseEligible !== rankedInhouseEligible) return null;
   const time = parseFinderGameTime(game, targetDate);
   if (!time) return null;
 
@@ -261,6 +270,11 @@ export function evaluateFinderCandidate({
     gameType: "CUSTOM_GAME",
     gameMode: clean(data?.gameMode) || null,
     mapId: data?.mapId === undefined || data.mapId === null ? null : String(data.mapId),
+    rosterShape,
+    rankedInhouseEligible,
+    exclusionReason: rankedInhouseEligible
+      ? null
+      : `Complete ${rosterShape} custom game; ranked ECL inhouses require a standard 5v5 roster.`,
     score,
     clues: { localizedCustomLabel, primaryChampion: primaryChampionMatch, opponentFound, opponentOnOtherTeam, opponentChampion: opponentChampionMatch },
     participants,

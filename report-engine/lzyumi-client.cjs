@@ -1,5 +1,7 @@
 "use strict";
 
+const { classifyLzyumiDetailRoster } = require("./lzyumi-detail-roster.cjs");
+
 const crypto = require("crypto");
 
 const DEFAULT_LZYUMI_BASE_URL = "https://l.lzyumi.top/lzyumi/lol";
@@ -226,13 +228,12 @@ function assertLzyumiHistoryResponse(value) {
 
 function assertLzyumiDetailResponse(value) {
   assertApplicationSuccess(value, "match-details");
-  const players = value.data?.wgBattleDetailInfo;
-  if (!Array.isArray(players)) {
-    throw new LzyumiResponseError("Lzyumi match-details response is missing its player list.");
-  }
-  if (players.length !== 10) {
+  const roster = classifyLzyumiDetailRoster(value);
+  if (roster.kind === "incomplete") {
     throw new LzyumiResponseError(
-      `Lzyumi match-details response contained ${players.length}/10 players.`,
+      "Lzyumi match-details response is incomplete or internally inconsistent.",
+      null,
+      { reason: `incomplete-detail-${roster.reason}` },
     );
   }
   return value;

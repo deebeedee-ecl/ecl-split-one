@@ -43,6 +43,31 @@ const knownPlayers = Array.from({ length: 10 }, (_, index) => ({
   openId: "",
 }));
 
+function completeDetail(teamSize) {
+  const players = knownPlayers.slice(0, teamSize * 2).map((player, index) => {
+    const won = index < teamSize;
+    return {
+      nickNameStr: `${player.riotName}#${player.riotTag}`,
+      openIdNow: `open-${index}`,
+      teamId: won ? "100" : "200",
+      win: won ? "1" : "0",
+      scoreInfo: won ? "5/1/8" : "1/5/2",
+      goldEarned: won ? 10_000 : 8_000,
+    };
+  });
+  return {
+    data: {
+      gameType: "CUSTOM_GAME",
+      gameMode: "CLASSIC",
+      wgBattleDetailInfo: players,
+      teamDetails: [
+        { teamId: "100", win: "1", totalKills: 5 * teamSize, totalDeaths: teamSize, totalAssists: 8 * teamSize, totalGoldEarned: 10_000 * teamSize },
+        { teamId: "200", win: "0", totalKills: teamSize, totalDeaths: 5 * teamSize, totalAssists: 2 * teamSize, totalGoldEarned: 8_000 * teamSize },
+      ],
+    },
+  };
+}
+
 test("normalizes string and object player entries and removes duplicates", () => {
   assert.deepEqual(normalizeDiscoveryPlayers([
     "Kasper#82130",
@@ -72,15 +97,9 @@ test("game finder prioritizes labelled rows inside the bounded China-date window
 });
 
 test("classifies an exact labelled custom roster as high confidence", () => {
-  const detail = {
-    data: {
-      gameType: "CUSTOM_GAME",
-      gameMode: "CLASSIC",
-      mapId: 11,
-      endOfGameResult: "GameComplete",
-      wgBattleDetailInfo: knownPlayers.map((player) => ({ nickNameStr: `${player.riotName}#${player.riotTag}` })),
-    },
-  };
+  const detail = completeDetail(5);
+  detail.data.mapId = 11;
+  detail.data.endOfGameResult = "GameComplete";
   const candidate = classifyCandidate({
     game: { gameId: "11442067974", title: "\u65b0\u6a21\u5f0f", titleTime: "11-05 19:03:45" },
     detail,
@@ -93,6 +112,21 @@ test("classifies an exact labelled custom roster as high confidence", () => {
   assert.equal(candidate.rosterMatchCount, 10);
   assert.equal(candidate.knownGameId, true);
   assert.match(candidatesCsv([candidate]), /11442067974/);
+});
+
+test("classifies complete 3v3 and 4v4 evidence as explicit non-5v5 exclusions", () => {
+  for (const teamSize of [3, 4]) {
+    const candidate = classifyCandidate({
+      game: { gameId: `non5-${teamSize}`, title: "\u65b0\u6a21\u5f0f", titleTime: "11-05 19:03:45" },
+      detail: completeDetail(teamSize),
+      knownPlayers,
+      since: new Date("2026-10-18T00:00:00Z"),
+      until: new Date("2026-11-06T15:59:59Z"),
+    });
+    assert.equal(candidate.reviewStatus, "EXCLUDE_NON_5V5");
+    assert.equal(candidate.rosterShape, `${teamSize}v${teamSize}`);
+    assert.match(candidate.reasons.join(" "), /ranked ECL inhouses require 5v5/);
+  }
 });
 
 test("does not treat an explicitly matched game as custom from its localized title", () => {

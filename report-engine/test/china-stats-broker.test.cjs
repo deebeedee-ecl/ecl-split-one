@@ -112,8 +112,37 @@ function providerDetail({ riotId = "Synthetic Player#LAB", areaId = 1, openId = 
         privateProviderField: "must-not-leave-broker",
       })),
       teamDetails: [
-        { teamId: 100, win: "win", totalKills: 20, totalGoldEarned: 55_000, totalTurretsKilled: 8, totalDragonKills: 3, totalBaronKills: 1 },
-        { teamId: 200, win: "loss", totalKills: 12, totalGoldEarned: 48_000, totalTurretsKilled: 3, totalDragonKills: 1, totalBaronKills: 0 },
+        { teamId: 100, win: "win", totalKills: 15, totalDeaths: 10, totalAssists: 15, totalGoldEarned: 50_010, totalTurretsKilled: 8, totalDragonKills: 3, totalBaronKills: 1 },
+        { teamId: 200, win: "loss", totalKills: 40, totalDeaths: 10, totalAssists: 15, totalGoldEarned: 50_035, totalTurretsKilled: 3, totalDragonKills: 1, totalBaronKills: 0 },
+      ],
+    },
+  };
+}
+
+function providerNon5Detail(teamSize, { riotId = "Synthetic Player#LAB", areaId = 1, openId = "private-open-id" } = {}) {
+  const players = Array.from({ length: teamSize * 2 }, (_, index) => {
+    const won = index < teamSize;
+    return {
+      nickNameStr: index === 0 ? riotId : `NonFive${index}#LAB`,
+      openIdNow: index === 0 ? openId : `non-five-open-${index}`,
+      translateAreaId: areaId,
+      detailChampionId: 100 + index,
+      teamId: won ? 100 : 200,
+      position: "TOP",
+      scoreInfo: won ? "5/1/8" : "1/5/2",
+      win: won ? "win" : "loss",
+      goldEarned: won ? 10_000 : 8_000,
+    };
+  });
+  return {
+    code: 1,
+    data: {
+      gameType: "CUSTOM_GAME",
+      gameMode: "CLASSIC",
+      wgBattleDetailInfo: players,
+      teamDetails: [
+        { teamId: 100, win: "win", totalKills: 5 * teamSize, totalDeaths: teamSize, totalAssists: 8 * teamSize, totalGoldEarned: 10_000 * teamSize },
+        { teamId: 200, win: "loss", totalKills: teamSize, totalDeaths: 5 * teamSize, totalAssists: 2 * teamSize, totalGoldEarned: 8_000 * teamSize },
       ],
     },
   };
@@ -427,6 +456,35 @@ test("game finder returns only bounded custom-game evidence for the verified ide
     [1001, 2001, 3001, 4001, 5001, 6001, 7001],
   );
   assert.doesNotMatch(JSON.stringify(result), /private-open-id|must-not-leave-broker/i);
+});
+
+test("game finder projects complete 3v3 and 4v4 details as explicit non-ranked evidence", async () => {
+  for (const teamSize of [3, 4]) {
+    const lookup = providerLookup();
+    const { broker } = createFixture({
+      findCustomGames: async () => ({
+        resolvedRiotId: lookup.resolvedRiotId,
+        areaId: lookup.areaId,
+        openId: lookup.openId,
+        profile: lookup.profile,
+        historyCount: 1,
+        detailsChecked: 1,
+        failedDetails: 0,
+        games: [{
+          game: lookup.queues.SOLO_DUO.value.data[0],
+          detail: providerNon5Detail(teamSize),
+        }],
+      }),
+    });
+    const result = await broker.finder({
+      authorization: AUTHORIZATION,
+      subject: SUBJECT,
+      body: { riotId: "Synthetic Player#LAB", areaId: 1, targetDate: "2026-11-23", dayWindow: 1 },
+    });
+    assert.equal(result.games.length, 1);
+    assert.equal(result.games[0].detail.data.rosterShape, `${teamSize}v${teamSize}`);
+    assert.equal(result.games[0].detail.data.rankedInhouseEligible, false);
+  }
 });
 
 test("progressive lookup cache is short-lived and issues fresh caller-bound capabilities", async () => {
