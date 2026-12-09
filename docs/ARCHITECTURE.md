@@ -202,7 +202,7 @@ safe. With the flags disabled, the pre-existing live broker remains unchanged.
 2. It calls shared-secret `/api/kook/*` endpoints; the web layer validates identities and persists the session.
 3. The bot performs KOOK-native actions such as messages and voice moves from returned instructions.
 4. After play, `!report` atomically moves the session from `ASSIGNED` to `REPORTING` and creates an `InhouseReportJob`; the next inhouse can be assigned without abandoning the earlier result.
-5. The worker claims a job, queries the configured provider, and returns a candidate with raw evidence. Provider-sync and incomplete-provider outcomes return the same durable job to `PENDING` with bounded backoff and a hard attempt ceiling.
+5. The worker claims a job, queries the configured provider, and returns a candidate with raw evidence. Provider-sync and incomplete-provider outcomes return the same durable job to `PENDING` with bounded backoff and a hard attempt ceiling. Structurally complete symmetric 3v3/4v4 custom details terminate as non-retryable non-5v5 exclusions with no result or LP; partial, asymmetric, or contradictory detail remains provider-incomplete and fails closed.
 6. A player confirms the preview with `!yes`; the web API records a durable confirmation job and returns promptly to the KOOK gateway.
 7. The report engine claims the confirmation job and submits the saved candidate back to the web API with its worker credential.
 8. The web API accepts only an `ASSIGNED` or `REPORTING` session, then revalidates authorization, roster, time window, provider identity, and deduplication before committing the match, statistics, session completion, and LP effects atomically and idempotently. `CANCELLED` never becomes reportable through this path.
@@ -222,11 +222,13 @@ The interactive Game Finder is a read-only discovery client of the same
 authenticated worker boundary. Its admin route and preview-only verification
 route send a bounded identity/date query to the worker; the worker verifies the
 full Riot ID, China server, and `openId`, scans filters `1` through `8`, and
-returns only sanitized detail-confirmed custom-game candidates. The operator's
+returns only sanitized detail-confirmed custom-game candidates, including an
+explicit roster shape and ranked-eligibility marker. Complete 3v3/4v4 evidence
+may be shown for explanation but is excluded; only 5v5 can progress. The operator's
 browser never receives provider credentials, `openId`, or raw envelopes. This
 discovery path does not connect to result, LP, tournament, or KOOK write paths.
 
-The website remains the final authority. It revalidates provider evidence, stable identities, tournament/ranked collisions, and the active season; excludes only owner-approved non-ECL fillers; takes the ranked advisory lock; and commits missing sessions, matches, stats, chronological LP replay, player state, and recovery evidence in one transaction. The provider game ID is the idempotency key. A successful apply that inserts a game or changes an existing displayed stat expires the same bounded Hub inhouse read tag after commit; preflight, rejected apply, and unchanged idempotent apply do not invalidate it. Manual imports never send KOOK notifications.
+The website remains the final authority. It revalidates provider evidence, stable identities, tournament/ranked collisions, and the active season; excludes only owner-approved non-ECL fillers; rejects complete non-5v5 detail at both manifest preparation and server-definition boundaries; takes the ranked advisory lock; and commits missing sessions, matches, stats, chronological LP replay, player state, and recovery evidence in one transaction. The provider game ID is the idempotency key. A successful apply that inserts a game or changes an existing displayed stat expires the same bounded Hub inhouse read tag after commit; preflight, rejected apply, and unchanged idempotent apply do not invalidate it. Manual imports never send KOOK notifications.
 
 ### Tournament lifecycle
 

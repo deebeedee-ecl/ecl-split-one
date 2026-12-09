@@ -51,6 +51,8 @@ test("detail confirmation requires a custom game and the verified openId player"
       gameType: "CUSTOM_GAME",
       gameMode: "CLASSIC",
       mapId: 11,
+      rosterShape: "5v5",
+      rankedInhouseEligible: true,
       wgBattleDetailInfo: players,
       teamDetails: [{ teamId: 100 }, { teamId: 200 }],
     },
@@ -68,6 +70,9 @@ test("detail confirmation requires a custom game and the verified openId player"
   });
   assert.ok(result);
   assert.equal(result.gameType, "CUSTOM_GAME");
+  assert.equal(result.rosterShape, "5v5");
+  assert.equal(result.rankedInhouseEligible, true);
+  assert.equal(result.exclusionReason, null);
   assert.equal(result.durationSeconds, 1815);
   assert.deepEqual(result.clues, {
     localizedCustomLabel: true,
@@ -91,6 +96,37 @@ test("detail confirmation requires a custom game and the verified openId player"
     primaryRiotId: "Peter#43636",
     primaryOpenId: "different-open-id",
   }), null);
+});
+
+test("finder labels complete 3v3 and 4v4 evidence as visible but not ranked-import eligible", () => {
+  for (const teamSize of [3, 4] as const) {
+    const players = Array.from({ length: teamSize * 2 }, (_, index) => ({
+      nickNameStr: index === 0 ? "Peter#43636" : `Player${index}#ECL`,
+      openIdNow: index === 0 ? "ecl-searched-player" : "",
+      detailChampionId: index + 1,
+      teamId: index < teamSize ? 100 : 200,
+      win: index < teamSize ? "win" : "loss",
+    }));
+    const result = evaluateFinderCandidate({
+      game: { gameId: `non5-${teamSize}`, title: "\u65b0\u6a21\u5f0f", titleTime: "11-12 20:03:45" },
+      detail: {
+        data: {
+          gameType: "CUSTOM_GAME",
+          rosterShape: `${teamSize}v${teamSize}`,
+          rankedInhouseEligible: false,
+          wgBattleDetailInfo: players,
+          teamDetails: [{ teamId: 100 }, { teamId: 200 }],
+        },
+      },
+      targetDate: "2026-11-12",
+      primaryRiotId: "Peter#43636",
+      primaryOpenId: "ecl-searched-player",
+    });
+    assert.ok(result);
+    assert.equal(result.rosterShape, `${teamSize}v${teamSize}`);
+    assert.equal(result.rankedInhouseEligible, false);
+    assert.match(result.exclusionReason ?? "", /ranked ECL inhouses require a standard 5v5 roster/);
+  }
 });
 
 test("admin finder stays on the read-only authenticated broker flow", async () => {

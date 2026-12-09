@@ -1,5 +1,7 @@
 "use strict";
 
+const { classifyLzyumiDetailRoster } = require("./lzyumi-detail-roster.cjs");
+
 const INVISIBLE_CONTROL_PATTERN = /[\p{Cc}\p{Cf}]/gu;
 const RIOT_KEY_SPACING_PATTERN = /[\s\p{Zs}\u1160\uFFA0]+/gu;
 const LZYUMI_INHOUSE_LABEL = "\u65b0\u6a21\u5f0f";
@@ -239,6 +241,7 @@ function classifyCandidate({
   const gameTime = parseLzyumiGameTime(game, since);
   const roster = matchKnownPlayers(knownPlayers, detail);
   const evidence = customGameEvidence(game, detail);
+  const rosterShape = classifyLzyumiDetailRoster(detail);
   const inDateRange = Boolean(gameTime && gameTime >= since && gameTime <= until);
   const explicitlyKnown = knownGameIds.has(gameId);
   const excludedGame = findExcludedGame(game, gameTime, excludedGames);
@@ -249,11 +252,19 @@ function classifyCandidate({
   if (gameTime && !inDateRange) reasons.push("outside requested date range");
   if (!evidence.isCustomCandidate) reasons.push("custom-game marker not exposed by provider");
   if (roster.count < 8) reasons.push(`only ${roster.count}/10 participants are on the supplied ECL list`);
+  if (rosterShape.kind === "complete-non-5v5") {
+    reasons.push(`complete ${rosterShape.rosterShape} custom game; ranked ECL inhouses require 5v5`);
+  } else if (rosterShape.kind === "incomplete") {
+    reasons.push(`provider detail is incomplete or inconsistent (${rosterShape.reason})`);
+  }
 
   if (excludedGame) {
     reviewStatus = "EXCLUDE_TOURNAMENT";
     reasons.push(excludedGame.reason || `${excludedGame.competition || "Tournament"} match`);
-  } else if (inDateRange && roster.count >= 10 && evidence.isCustomCandidate) {
+  } else if (rosterShape.kind === "complete-non-5v5") {
+    reviewStatus = "EXCLUDE_NON_5V5";
+  } else if (inDateRange && roster.count >= 10 && evidence.isCustomCandidate
+      && rosterShape.kind === "standard-5v5") {
     reviewStatus = "HIGH_CONFIDENCE";
   } else if (inDateRange && (roster.count >= 8 || explicitlyKnown)) {
     reviewStatus = "REVIEW";
@@ -270,6 +281,7 @@ function classifyCandidate({
     reviewStatus,
     reasons,
     rosterMatchCount: roster.count,
+    rosterShape: rosterShape.rosterShape,
     matchedPlayers: roster.matched,
     participants: roster.participants,
     ...evidence,
@@ -284,7 +296,7 @@ function csvCell(value) {
 
 function candidatesCsv(candidates) {
   const headings = [
-    "gameId", "gameTime", "reviewStatus", "knownGameId", "rosterMatchCount",
+    "gameId", "gameTime", "reviewStatus", "knownGameId", "rosterMatchCount", "rosterShape",
     "gameType", "gameMode", "mapId", "endOfGameResult", "title", "participants", "reasons",
   ];
   const rows = candidates.map((candidate) => headings.map((heading) => csvCell(candidate[heading])).join(","));

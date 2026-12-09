@@ -64,6 +64,90 @@ function integer(value: unknown, fallback = 0) {
   return Number.isInteger(number) ? number : fallback;
 }
 
+function record(value: unknown): JsonObject | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as JsonObject
+    : null;
+}
+
+function normalizedResult(value: unknown) {
+  const result = optionalText(value).normalize("NFKC").toLowerCase();
+  if (["win", "victory", "1", "true", "胜"].includes(result)) return "win";
+  if (["fail", "loss", "defeat", "0", "false", "负"].includes(result)) return "loss";
+  return null;
+}
+
+function finiteNumber(value: unknown) {
+  if (value === undefined || value === null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function score(value: unknown) {
+  const match = optionalText(value).match(/^(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)$/);
+  return match
+    ? { kills: Number(match[1]), deaths: Number(match[2]), assists: Number(match[3]) }
+    : null;
+}
+
+function completeNon5v5RosterShape(detail: unknown): "3v3" | "4v4" | null {
+  const data = record(record(detail)?.data);
+  const players = data?.wgBattleDetailInfo;
+  const teams = data?.teamDetails;
+  if (optionalText(data?.gameType).toUpperCase() !== "CUSTOM_GAME"
+      || !Array.isArray(players)
+      || ![6, 8].includes(players.length)
+      || !Array.isArray(teams)
+      || teams.length !== 2) return null;
+
+  const participantRows = players.map(record);
+  const teamRows = teams.map(record);
+  if (participantRows.some((row) => !row) || teamRows.some((row) => !row)) return null;
+  const participants = participantRows as JsonObject[];
+  const summaries = teamRows as JsonObject[];
+  const teamIds = summaries.map((team) => optionalText(team.teamId));
+  if (teamIds.some((teamId) => !teamId) || new Set(teamIds).size !== 2) return null;
+
+  const teamSize = players.length / 2;
+  const grouped = teamIds.map((teamId) => participants.filter((player) => optionalText(player.teamId) === teamId));
+  if (grouped.some((rows) => rows.length !== teamSize)) return null;
+
+  const openIds = participants.map((player) => optionalText(player.openIdNow ?? player.openId));
+  const riotIds = participants.map((player) => optionalText(player.nickNameStr ?? player.nickName).normalize("NFKC").toLowerCase());
+  if (openIds.some((value) => !value)
+      || riotIds.some((value) => !value.includes("#"))
+      || new Set(openIds).size !== players.length
+      || new Set(riotIds).size !== players.length) return null;
+
+  const results = summaries.map((team) => normalizedResult(team.win));
+  if (!results[0] || !results[1] || results[0] === results[1]) return null;
+
+  for (let index = 0; index < summaries.length; index += 1) {
+    if (grouped[index].some((player) => normalizedResult(player.win) !== results[index])) return null;
+    const rows = grouped[index].map((player) => ({
+      score: score(player.scoreInfo),
+      gold: finiteNumber(record(player.echartsMap)?.goldEarned ?? player.goldEarned),
+    }));
+    if (rows.some((row) => !row.score || row.gold === null)) return null;
+    const expected = {
+      totalKills: rows.reduce((sum, row) => sum + row.score!.kills, 0),
+      totalDeaths: rows.reduce((sum, row) => sum + row.score!.deaths, 0),
+      totalAssists: rows.reduce((sum, row) => sum + row.score!.assists, 0),
+      totalGoldEarned: rows.reduce((sum, row) => sum + row.gold!, 0),
+    };
+    if (Object.entries(expected).some(([field, value]) => finiteNumber(summaries[index][field]) !== value)) return null;
+  }
+
+  return `${teamSize}v${teamSize}` as "3v3" | "4v4";
+}
+
+function assertNotCompleteNon5v5(detail: unknown, label: string) {
+  const shape = completeNon5v5RosterShape(detail);
+  if (shape) {
+    throw new Error(`${label} is a complete ${shape} custom game; ranked ECL inhouses require a standard 5v5 roster.`);
+  }
+}
+
 function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -167,6 +251,9 @@ export function buildManualInhouseImportManifest(
     if (candidate.reviewStatus === "EXCLUDE_TOURNAMENT" || candidate.excludedCompetition) {
       throw new Error(`Selected game ${index + 1} is marked as a tournament game.`);
     }
+    if (candidate.reviewStatus === "EXCLUDE_NON_5V5") {
+      throw new Error(`Selected game ${index + 1} is marked as a complete non-5v5 custom game.`);
+    }
     const raw = object(candidate.raw, `selected game ${index + 1}.raw`);
     const game = object(raw.game, `selected game ${index + 1}.raw.game`);
     if (requiredText(game.gameId, `selected game ${index + 1}.raw.game.gameId`) !== selection.providerGameId) {
@@ -179,6 +266,7 @@ export function buildManualInhouseImportManifest(
       throw new Error(`Selected game ${index + 1} is outside the reviewed China-date window.`);
     }
     const detail = object(raw.detail, `selected game ${index + 1}.raw.detail`);
+    assertNotCompleteNon5v5(detail, `Selected game ${index + 1}`);
     const players = detailPlayers(detail);
     const missingSlots = 10 - players.length;
     if (missingSlots !== selection.ownerAuthorizedUnregisteredFillerSlots) {
@@ -256,6 +344,13 @@ export function manualInhouseImportDefinition(value: unknown): RankedInhouseImpo
     throw new Error(`Manifest game count must be 1-${MAX_IMPORT_GAMES}.`);
   }
   if (!/^[a-f0-9]{64}$/.test(providerSetHash)) throw new Error("Manifest provider-set hash is invalid.");
+  if (!Array.isArray(manifest.games)) throw new Error("Manifest games are invalid.");
+  manifest.games.forEach((game, index) => {
+    if (game.discoveryStatus === "EXCLUDE_NON_5V5") {
+      throw new Error(`Manifest game ${index + 1} is marked as a complete non-5v5 custom game.`);
+    }
+    assertNotCompleteNon5v5(game.detail, `Manifest game ${index + 1}`);
+  });
   const scope: RecoveryScope = { sinceChinaDay, untilChinaDay, expectedGameCount, providerSetHash };
   return { ...MANUAL_INHOUSE_IMPORT_DEFINITION_BASE, scope };
 }

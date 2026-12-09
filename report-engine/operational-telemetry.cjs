@@ -3,6 +3,7 @@
 const TERMINALS = new Set([
   "match",
   "provider-incomplete",
+  "non-5v5",
   "roster-miss",
   "out-of-window",
   "no-match",

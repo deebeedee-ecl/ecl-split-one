@@ -69,6 +69,18 @@ test("terminal logger emits one parseable JSON event without an error message", 
   assert.equal(lines[0].includes("message"), false);
 });
 
+test("complete non-5v5 discovery is a sanitized non-retryable terminal", () => {
+  const event = buildLzyumiDiscoveryEvent({
+    terminal: "non-5v5",
+    retryable: false,
+    durationMs: 12,
+    attempt: 1,
+    budget: { history: { used: 1, limit: 8 }, detail: { used: 1, limit: 4 } },
+  });
+  assert.equal(event.terminal, "non-5v5");
+  assert.equal(event.retryable, false);
+});
+
 test("provider pressure and request budget errors use bounded classifications", () => {
   assert.equal(
     discoveryErrorTerminal({ name: "LzyumiDiscoveryCooldownError" }),

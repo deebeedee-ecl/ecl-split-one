@@ -1,5 +1,7 @@
 "use strict";
 
+const { classifyLzyumiDetailRoster } = require("./lzyumi-detail-roster.cjs");
+
 const OBSERVED_CUSTOM_BATTLE_TYPES = new Set(["0", "7", "10"]);
 const OBSERVED_MATCHED_BATTLE_TYPES = new Set(["1", "5", "6", "9", "11"]);
 
@@ -95,6 +97,10 @@ function nonNegativeInteger(value) {
 function classifyLzyumiDiscoveryResult(result) {
   if (result?.match) return { kind: "match", match: result.match };
 
+  if (result?.excludedNon5v5?.length) {
+    return { kind: "non-5v5", excluded: result.excludedNon5v5[0] };
+  }
+
   const historyFailures = nonNegativeInteger(result?.historyFailures);
   const detailFailures = nonNegativeInteger(result?.detailFailures);
   if (historyFailures > 0 || detailFailures > 0) {
@@ -123,6 +129,12 @@ function formatIncompleteLzyumiDiscovery(outcome) {
   return `Lzyumi could not complete the inhouse lookup because ${failedRequests} failed. ` +
     "This is a provider failure, not evidence that the game is missing. " +
     "Wait a few minutes and type !report again if the inhouse is still active.";
+}
+
+function formatNon5v5LzyumiDiscovery(outcome) {
+  const shape = outcome?.excluded?.rosterShape?.rosterShape || "non-5v5";
+  return `The custom game detail is complete, but its roster is ${shape}. ` +
+    "Ranked ECL inhouses require a standard 5v5 roster, so this game is excluded and no LP or result was applied.";
 }
 
 function sourceMatchesExpectedIdentity({
@@ -192,6 +204,7 @@ async function findBoundedLzyumiMatch({
   let detailFailures = 0;
   let sourcesChecked = 0;
   let candidatesConsidered = 0;
+  const excludedNon5v5 = [];
 
   const result = (match = null) => ({
     match,
@@ -201,6 +214,7 @@ async function findBoundedLzyumiMatch({
     detailFailures,
     sourcesChecked,
     candidatesConsidered,
+    excludedNon5v5,
     budget: budget.snapshot(),
   });
 
@@ -232,6 +246,24 @@ async function findBoundedLzyumiMatch({
       }
 
       if (!detailConfirmsCustomGame(detail)) continue;
+      const rosterShape = classifyLzyumiDetailRoster(detail);
+      if (rosterShape.kind === "incomplete") {
+        detailFailures += 1;
+        await onLookupError({
+          stage: "detail",
+          error: Object.assign(new Error("Provider detail was incomplete."), {
+            name: "LzyumiResponseError",
+            reason: `incomplete-detail-${rosterShape.reason}`,
+          }),
+          playerIndex: candidate.playerIndex,
+          filter: candidate.filter,
+        });
+        continue;
+      }
+      if (rosterShape.kind === "complete-non-5v5") {
+        excludedNon5v5.push({ ...candidate, rosterShape });
+        continue;
+      }
       const rosterMatch = matchRoster(detail);
       const checked = { ...candidate, detail, rosterMatch };
       if (!best || rosterMatch.matched.length > best.rosterMatch.matched.length) best = checked;
@@ -338,6 +370,7 @@ module.exports = {
   detailParticipantMatchesExpectedIdentity,
   findBoundedLzyumiMatch,
   formatIncompleteLzyumiDiscovery,
+  formatNon5v5LzyumiDiscovery,
   historyCandidatePriority,
   providerPressureCode,
   sourceMatchesExpectedIdentity,

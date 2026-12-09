@@ -645,9 +645,12 @@ reviewed and an authorized result workflow has been selected.
    failure, not evidence of empty history. The browser calls the ECL API, which
    uses the authenticated `report-engine` broker; it does not call a signed
    provider URL directly.
-3. Accept only a candidate marked as structured `CUSTOM_GAME` whose highlighted
-   searched player has the expected full Riot identity. Review both five-player
-   teams and all optional clue badges.
+3. Accept for ranked-result review only a candidate marked as structured
+   `CUSTOM_GAME`, `5v5`, and `Standard 5v5`, whose highlighted searched player
+   has the expected full Riot identity. The finder may also display a complete
+   `3v3` or `4v4` with an explicit exclusion banner so the operator can explain
+   the evidence; those candidates are review-only and cannot be imported as a
+   ranked result. Partial or asymmetric details are not displayed as complete.
 4. Copy the opaque provider game ID only into ignored/private operational
    evidence. It is not a numeric League Game ID.
 5. Stop after discovery unless the user separately authorizes the applicable
@@ -665,7 +668,7 @@ Recovery must preserve history. Freeze further ranked writes, inspect only sessi
 Use this workflow when custom games were played outside the KOOK lifecycle and the owner asks Codex to add only the missing ranked results. This is a permanent reviewed boundary, not permission to write arbitrary match or LP rows.
 
 1. Run the local read-only discovery from `report-engine/BACKFILL_DISCOVERY.md` using exact full Riot IDs and a bounded China-date window. Discovery must not receive database credentials.
-2. Review the private CSV/JSON evidence. Reject tournament games and provider failures. A structured `CUSTOM_GAME` detail is mandatory.
+2. Review the private CSV/JSON evidence. Reject tournament games and provider failures. A structured, complete 5v5 `CUSTOM_GAME` detail is mandatory. `EXCLUDE_NON_5V5` is terminal: a complete 3v3 or 4v4 is not partial evidence and must never be converted into filler slots.
 3. Copy `report-engine/manual-inhouse-import-review.example.json` to an ignored `report-engine/inhouse-discovery-*.json` review file. Select exact provider IDs, use a unique `manual-inhouse-*` batch ID, and explicitly record any unknown filler slots or provider `KIWI` override.
 4. Set `approvedUnregisteredParticipants` only after the owner authorizes excluding non-ECL fillers. Excluded participants never receive an account, `Player`, stat row, or LP.
 5. Prepare the immutable private manifest with `npm run inhouse:import:prepare -- --discovery=... --review=... --output=...`. The command refuses to replace an existing output.
@@ -675,7 +678,7 @@ Use this workflow when custom games were played outside the KOOK lifecycle and t
 9. Run a new preflight after apply. It must report every selected game as existing, zero games/stat rows to insert, zero existing-stat changes, and zero LP delta. Verify the production archive and ladder separately.
 10. Recovery data is stored on the first inserted session with the batch ID, fingerprint, prior player states, and prior ranked stats. A rollback is a separately reviewed reverse/replay transaction scoped to that batch; never delete or hand-edit rows ad hoc.
 
-The endpoint accepts only the dedicated report-engine/job secret, a fixed operation header, JSON, a bounded manifest (1-50 games and at most 31 China days), and a fingerprint from the immediately preceding database state. Repeating an applied batch is idempotent and produces no new rows.
+The endpoint accepts only the dedicated report-engine/job secret, a fixed operation header, JSON, a bounded manifest (1-50 games and at most 31 China days), and a fingerprint from the immediately preceding database state. Manifest preparation and server-side definition parsing both re-detect and reject complete non-5v5 detail, even if a forged review attempts to label missing 5v5 slots as owner-approved fillers. Repeating an applied batch is idempotent and produces no new rows.
 
 ### Report-engine deployment configuration
 

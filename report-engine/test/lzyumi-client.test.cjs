@@ -18,6 +18,30 @@ const {
 
 const CAPTURE_TIME = new Date("2026-11-04T00:42:31.000Z");
 
+function completeDetail(teamSize = 5) {
+  return {
+    code: "1",
+    data: {
+      gameType: "CUSTOM_GAME",
+      wgBattleDetailInfo: Array.from({ length: teamSize * 2 }, (_, index) => {
+        const won = index < teamSize;
+        return {
+          nickNameStr: `Player${index + 1}#ECL`,
+          openIdNow: `open-${index}`,
+          teamId: won ? "100" : "200",
+          win: won ? "1" : "0",
+          scoreInfo: won ? "5/1/8" : "1/5/2",
+          goldEarned: won ? 10_000 : 8_000,
+        };
+      }),
+      teamDetails: [
+        { teamId: "100", win: "1", totalKills: 5 * teamSize, totalDeaths: teamSize, totalAssists: 8 * teamSize, totalGoldEarned: 10_000 * teamSize },
+        { teamId: "200", win: "0", totalKills: teamSize, totalDeaths: 5 * teamSize, totalAssists: 2 * teamSize, totalGoldEarned: 8_000 * teamSize },
+      ],
+    },
+  };
+}
+
 test("replacement signing uses fixed China time and the observed source formula", () => {
   assert.deepEqual(createLzyumiSignature(CAPTURE_TIME), {
     lzyumiSign: "affde3b4ad9f3fdda94f86d6a4b85338",
@@ -97,14 +121,7 @@ test("recent-stat URL contains the authorized session", () => {
 
 test("response validation accepts complete payloads and rejects provider failures", () => {
   const history = { code: 1, battleInfo: { openId: "open-id" }, data: [] };
-  const detail = {
-    code: "1",
-    data: {
-      wgBattleDetailInfo: Array.from({ length: 10 }, (_, index) => ({
-        nickNameStr: `Player ${index + 1}`,
-      })),
-    },
-  };
+  const detail = completeDetail();
 
   assert.equal(assertLzyumiHistoryResponse(history), history);
   assert.equal(assertLzyumiDetailResponse(detail), detail);
@@ -135,8 +152,11 @@ test("response validation accepts complete payloads and rejects provider failure
   );
   assert.throws(
     () => assertLzyumiDetailResponse({ code: 1, data: { wgBattleDetailInfo: Array(9).fill({}) } }),
-    /9\/10 players/,
+    (error) => error instanceof LzyumiResponseError
+      && error.reason === "incomplete-detail-unsupported-participant-count"
+      && /incomplete or internally inconsistent/.test(error.message),
   );
+  assert.equal(assertLzyumiDetailResponse(completeDetail(3)).data.wgBattleDetailInfo.length, 6);
   assert.throws(() => assertLzyumiRecentResponse({ code: 1, data: null }), /missing its summary/);
 });
 
