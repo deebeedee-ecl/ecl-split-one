@@ -8,9 +8,9 @@ import {
   Search,
   ShieldCheck,
   Swords,
-  Trophy,
 } from "lucide-react";
 import AggressiveHubPreview from "@/components/AggressiveHubPreview";
+import { featuredEvent } from "@/lib/event-lifecycle";
 
 const howItWorks = [
   "Link your player profile",
@@ -23,10 +23,10 @@ const howItWorks = [
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#050505] text-white">
-      <Link href="/split-ii" className="flex min-h-12 flex-wrap items-center justify-center gap-x-5 gap-y-1 bg-[#0035f8] px-4 py-3 text-xs font-bold text-white transition hover:bg-[#002bd0]">
+      <Link href={featuredEvent.publicHref} className="flex min-h-12 flex-wrap items-center justify-center gap-x-5 gap-y-1 bg-[#0035f8] px-4 py-3 text-xs font-bold text-white transition hover:bg-[#002bd0]">
         <span>EXPAT CHINA LEAGUE / 2026</span>
-        <span className="inline-flex items-center gap-2">ECL SPLIT II <ArrowRight size={15} /></span>
-        <span className="text-[10px] font-normal text-white/75">BallBreakers are Split II champions / Final 3–1 vs Zero</span>
+        <span className="inline-flex items-center gap-2">{featuredEvent.name.toUpperCase()} <ArrowRight size={15} /></span>
+        <span className="text-[10px] font-normal text-white/75">{featuredEvent.summary}</span>
       </Link>
       <section className="relative isolate overflow-hidden border-b border-[#1f1f1f] bg-[#050505]">
         <div className="absolute inset-0 bg-[linear-gradient(115deg,rgba(177,18,38,0.18),transparent_34%),radial-gradient(circle_at_72%_18%,rgba(209,26,42,0.2),transparent_26%)]" />

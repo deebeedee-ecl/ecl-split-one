@@ -7,6 +7,8 @@ import { ArrowRight, ClipboardList, ShieldCheck, UserPlus, Users } from "lucide-
 import { useHubBootstrap } from "../../_components/HubBootstrapProvider";
 import { HubShell } from "../../_components/HubShell";
 import { WorldCupNav } from "../WorldCupNav";
+import { WorldCupArchiveNotice } from "../WorldCupArchiveNotice";
+import { worldCupEvent } from "@/lib/event-lifecycle";
 
 type MyWorldCupTeam =
   | {
@@ -82,7 +84,7 @@ export default function MyWorldCupTeamPage() {
       active="world-cup"
       eyebrow="World Cup"
       title="My World Cup Team"
-      description="Your personal World Cup roster, application, or captain dashboard."
+      description="Your archived World Cup roster or application record."
       theme="blue"
       hideHeader
     >
@@ -94,11 +96,12 @@ export default function MyWorldCupTeamPage() {
           My Team
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C9DFEB]">
-          This page follows your logged-in Hub profile and opens the right World Cup view for you.
+          This read-only page links your Hub profile to its preserved World Cup record.
         </p>
       </header>
 
       <WorldCupNav active="teams" />
+      <WorldCupArchiveNotice />
 
       {!data && !error && (
         <StateCard icon={<ClipboardList size={22} />} title="Checking Your Roster" text="Finding your World Cup team..." />
@@ -116,7 +119,7 @@ export default function MyWorldCupTeamPage() {
           title={`Captain: ${data.team.name}`}
           text={`Roster ${Math.min(data.team.rosterCount, 6)}/6. Team status: ${data.team.status}.`}
         >
-          <LinkButton href={`/hub/world-cup/team/${data.team.id}`} label="Open Captain Dashboard" />
+          <LinkButton href={`/hub/world-cup/team/${data.team.id}`} label="View Archived Team" />
         </StateCard>
       )}
 
@@ -133,8 +136,8 @@ export default function MyWorldCupTeamPage() {
       {data?.status === "applied" && (
         <StateCard
           icon={<UserPlus size={22} />}
-          title="Application Sent"
-          text={`Requested team: ${data.application.requestedTeam || "Free agency"}. Captain decision: ${data.application.captainDecision || "Pending"}.`}
+          title="Archived Application"
+          text={`Requested team: ${data.application.requestedTeam || "Free agency"}. Recorded captain decision: ${data.application.captainDecision || "Pending"}.`}
         >
           <LinkButton href="/hub/world-cup/find-team" label="Team Board" />
         </StateCard>
@@ -143,18 +146,15 @@ export default function MyWorldCupTeamPage() {
       {data?.status === "none" && (
         <StateCard
           icon={<Users size={22} />}
-          title="No World Cup Team Yet"
-          text="You are not currently linked to a World Cup roster or application."
+          title="No World Cup Record"
+          text="This profile is not linked to a preserved World Cup roster or application. The event is closed."
         >
-          <div className="flex flex-wrap gap-3">
-            <LinkButton href="/hub/world-cup/apply" label="Apply For Team" />
-            <LinkButton href="/hub/world-cup/create-team" label="Create Team" secondary />
-          </div>
+          <LinkButton href={worldCupEvent.publicHref} label="Archive Overview" />
         </StateCard>
       )}
 
       {data?.status === "no-profile" && (
-        <StateCard icon={<Users size={22} />} title="Hub Profile Needed" text="Create your Hub profile before joining the World Cup flow.">
+        <StateCard icon={<Users size={22} />} title="Hub Profile Needed" text="Create your Hub profile to use current Hub features. World Cup registration remains closed.">
           <LinkButton href="/hub/settings" label="Open Profile" />
         </StateCard>
       )}

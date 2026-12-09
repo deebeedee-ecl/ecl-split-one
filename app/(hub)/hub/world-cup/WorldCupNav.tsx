@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import { BarChart3, CalendarDays, Globe2, Table2, Users } from "lucide-react";
+import { worldCupEvent } from "@/lib/event-lifecycle";
 
 type WorldCupNavItem = {
   label: string;
@@ -11,8 +12,8 @@ type WorldCupNavItem = {
 };
 
 const items: WorldCupNavItem[] = [
-  { label: "Archive", href: "/tournaments/world-cup", icon: Globe2 },
-  { label: "Teams", href: "/hub/world-cup/find-team", icon: Users },
+  { label: "Overview", href: worldCupEvent.publicHref, icon: Globe2 },
+  { label: "Rosters", href: worldCupEvent.hubHref, icon: Users },
   { label: "Players", href: "/hub/world-cup/players", icon: BarChart3 },
   { label: "Standings", href: "/hub/world-cup/standings", icon: Table2 },
   { label: "Fixtures", href: "/hub/world-cup/fixtures", icon: CalendarDays },
@@ -21,15 +22,15 @@ const items: WorldCupNavItem[] = [
 export function WorldCupNav({
   active,
 }: {
-  active: "teams" | "apply" | "create" | "standings" | "fixtures" | "dashboard" | "players";
+  active: "teams" | "standings" | "fixtures" | "dashboard" | "players";
 }) {
   return (
     <nav className="mb-5 grid gap-2 border border-[#0797F2]/30 bg-[#061C4A]/92 p-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
       {items.map((item) => {
         const Icon = item.icon;
         const isActive =
-          (active === "teams" && item.label === "Teams") ||
-          (active === "dashboard" && item.label === "Archive") ||
+          (active === "teams" && item.label === "Rosters") ||
+          (active === "dashboard" && item.label === "Overview") ||
           (active === "players" && item.label === "Players") ||
           (active === "standings" && item.label === "Standings") ||
           (active === "fixtures" && item.label === "Fixtures");

@@ -96,6 +96,36 @@ For schema changes and durable workflow changes, prefer an expand/deploy/migrate
 
 Do not combine irreversible cleanup with the first production deployment. High-risk behavior should use a feature flag or another reversible activation path when practical.
 
+### Switch the featured community event
+
+The event switch is a code release, not a database operation. The catalog in
+`lib/event-lifecycle.ts` owns the featured event, lifecycle labels, shared
+dates, and navigation targets. Its supported states are `active`,
+`registration-closed`, `completed`, and `archived`; only `active` accepts a new
+event application.
+
+1. Verify the outgoing event's actual completion state and preserve its durable
+   tournament records. Changing catalog state never rewrites registrations,
+   teams, fixtures, reports, standings, or notifications.
+2. Add or update the incoming event entry and set `featuredEvent` only after
+   its public landing and Hub destination exist. Do not reuse a historical
+   event's write APIs for a new event without a separate domain/data review.
+3. Update event-specific UI and server write guards together. Completed or
+   archived routes must expose only explicitly retained read models; obsolete
+   mutation URLs should redirect, and their event-shaped API requests must fail
+   closed.
+4. Run `npm test`, TypeScript, lint, and the production build. In preview, check
+   desktop and mobile navigation, the home banner, Hub dashboard description,
+   incoming event destination, outgoing archive routes, and `409` responses for
+   archived event writes. Use fixtures or no-secret invalid requests; do not
+   mutate shared preview/production tournament data.
+5. Record the outgoing/incoming states, affected routes, preview evidence,
+   rollback commit, and production smoke list. Merge/deploy only with normal
+   production authorization, then repeat the read-only navigation/archive
+   smoke. Roll back the code release if current navigation or write closure is
+   inconsistent; no data rollback should be necessary for a catalog-only
+   switch.
+
 #### China Stats ladder collector rollout
 
 The durable ladder is an additive, disabled-by-default write path. Do not apply

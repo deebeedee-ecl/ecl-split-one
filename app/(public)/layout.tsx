@@ -2,9 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import MobileNav from "@/components/MobileNav";
+import { featuredEvent } from "@/lib/event-lifecycle";
 
 const competitiveLinks = [
-  { href: "/split-ii", label: "Split II: Champions" },
+  { href: featuredEvent.publicHref, label: featuredEvent.navigationLabel },
   { href: "/tournaments", label: "Past Tournaments" },
 ];
 

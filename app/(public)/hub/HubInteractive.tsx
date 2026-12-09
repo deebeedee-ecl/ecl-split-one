@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { featuredEvent } from "@/lib/event-lifecycle";
 
 export default function HubInteractive() {
   return (
@@ -42,10 +43,10 @@ export default function HubInteractive() {
                 <ArrowRight size={20} />
               </Link>
               <Link
-                href="/hub/split-ii"
+                href={featuredEvent.hubHref}
                 className="inline-flex items-center justify-center gap-3 rounded-md border border-[#506cff] bg-[#0035f8] px-8 py-4 text-base font-black text-white transition hover:bg-[#0028c2]"
               >
-                Split II: Champions
+                {featuredEvent.navigationLabel}
                 <ArrowRight size={20} />
               </Link>
             </div>

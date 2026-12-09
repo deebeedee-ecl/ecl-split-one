@@ -8,6 +8,7 @@ import { publicRiotId } from "@/lib/account-profile-dto";
 import { HubShell } from "../../_components/HubShell";
 import { PlayersDirectoryClient, type PlayerDirectoryRow } from "../../players/PlayersDirectoryClient";
 import { WorldCupNav } from "../WorldCupNav";
+import { WorldCupArchiveNotice } from "../WorldCupArchiveNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -64,30 +65,32 @@ export default async function WorldCupPlayersPage() {
     },
   });
 
-  const players: PlayerDirectoryRow[] = profiles.map((profile) => {
-    const riotKey = riotIdKey(profile.riotName, profile.riotTag) ?? "";
-    const teamName = rosterTeamByRiotKey.get(riotKey) ?? null;
+  const players: PlayerDirectoryRow[] = profiles
+    .map((profile) => {
+      const riotKey = riotIdKey(profile.riotName, profile.riotTag) ?? "";
+      const teamName = rosterTeamByRiotKey.get(riotKey) ?? null;
 
-    return {
-      id: profile.id,
-      name: profile.displayName,
-      riotId: publicRiotId(profile),
-      roles: [normalizeHubRole(profile.primaryRole), normalizeHubRole(profile.secondaryRole)].filter(
-        Boolean,
-      ) as HubRole[],
-      primaryRole: normalizeHubRole(profile.primaryRole),
-      secondaryRole: normalizeHubRole(profile.secondaryRole),
-      worldCupStatus: teamName ? "ROSTERED" : "LFT",
-      worldCupTeamName: teamName,
-    };
-  });
+      return {
+        id: profile.id,
+        name: profile.displayName,
+        riotId: publicRiotId(profile),
+        roles: [normalizeHubRole(profile.primaryRole), normalizeHubRole(profile.secondaryRole)].filter(
+          Boolean,
+        ) as HubRole[],
+        primaryRole: normalizeHubRole(profile.primaryRole),
+        secondaryRole: normalizeHubRole(profile.secondaryRole),
+        worldCupStatus: "ROSTERED" as const,
+        worldCupTeamName: teamName,
+      };
+    })
+    .filter((player) => Boolean(player.worldCupTeamName));
 
   return (
     <HubShell
       active="world-cup"
       eyebrow="World Cup"
       title="Players"
-      description="Verified Hub profiles for World Cup rosters and free-agent scouting."
+      description="Verified Hub profiles linked to archived World Cup rosters."
       theme="blue"
       hideHeader
     >
@@ -99,15 +102,16 @@ export default async function WorldCupPlayersPage() {
           Players
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C9DFEB]">
-          Scout verified players, rostered profiles, and available free agents.
+          Browse verified profiles linked to the recorded World Cup rosters.
         </p>
       </header>
 
       <WorldCupNav active="players" />
+      <WorldCupArchiveNotice />
 
       {players.length === 0 ? (
         <section className="border border-[#0797F2]/30 bg-[#061C4A]/92 p-8 text-sm font-bold text-[#C9DFEB]">
-          World Cup players will appear here once Hub profiles are verified.
+          No verified profiles are linked to the archived World Cup rosters.
         </section>
       ) : (
         <PlayersDirectoryClient players={players} />

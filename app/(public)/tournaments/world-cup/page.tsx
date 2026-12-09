@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Globe2, ShieldCheck, Trophy, Users } from "lucide-react";
+import { eventLifecycleLabel, worldCupEvent } from "@/lib/event-lifecycle";
 
 const pillars = [
   {
@@ -21,8 +22,8 @@ const pillars = [
 ];
 
 const dates = [
-  { label: "Status", value: "Completed" },
-  { label: "Tournament Began", value: "Sep 18th" },
+  { label: "Status", value: eventLifecycleLabel(worldCupEvent) },
+  { label: "Tournament Began", value: worldCupEvent.dates.begins },
   { label: "Format", value: "Double Elimination" },
 ];
 
@@ -128,7 +129,7 @@ export default function WorldCupInfoPage() {
 
           <div className="grid gap-4">
             <InfoRow icon={<Globe2 size={18} />} title="Roster Identity" text="Countrymen and countrywomen first, with limited import flexibility for final squads." />
-            <InfoRow icon={<CalendarDays size={18} />} title="Former Submission Window" text="The team submission deadline was Sep 13th. The tournament has now ended." />
+            <InfoRow icon={<CalendarDays size={18} />} title="Former Submission Window" text={`The team submission deadline was ${worldCupEvent.dates.registrationDeadline}. The tournament has now ended.`} />
             <InfoRow icon={<Trophy size={18} />} title="Tournament Records" text="Existing fixtures, standings, and team records remain available in the Hub." />
           </div>
         </div>

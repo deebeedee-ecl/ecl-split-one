@@ -9,9 +9,8 @@ import { formatLzyumiRank, getLzyumiRankRows } from "@/lib/hub-profile";
 import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot";
 import { riotIdKey } from "@/lib/riot-id";
 import { countryNameLabel } from "@/lib/world-cup-countries";
-import { parseWorldCupApplication } from "@/lib/world-cup-applications";
 import { WorldCupFlag } from "../../WorldCupFlag";
-import { CaptainApplicationsPanel } from "./CaptainApplicationsPanel";
+import { WorldCupArchiveNotice } from "../../WorldCupArchiveNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -293,23 +292,9 @@ export default async function WorldCupTeamDashboardPage({
   }
 
   const roster = Array.isArray(team.players) ? (team.players as TeamPlayer[]).filter(isRealPlayer) : [];
-  const applications = await prisma.freeAgentRegistration.findMany({
-    where: {
-      notes: {
-        contains: "World Cup Team Application",
-      },
-    },
-    orderBy: { submittedAt: "desc" },
-  });
-  const teamApplications = applications.filter((application) => {
-    const meta = parseWorldCupApplication(application.notes);
-    return meta.requestedTeamId === team.id || meta.requestedTeam === team.teamName;
-  });
-
-  const riotKeys = [
-    ...roster.map((player) => riotIdKey(player.riotName, player.riotTag)),
-    ...teamApplications.map((application) => riotIdKey(application.riotName, application.riotTag)),
-  ].filter((key): key is string => Boolean(key));
+  const riotKeys = roster
+    .map((player) => riotIdKey(player.riotName, player.riotTag))
+    .filter((key): key is string => Boolean(key));
 
   const [profiles, championNames, officialTeam] = await Promise.all([
     prisma.accountProfile.findMany({
@@ -410,7 +395,7 @@ export default async function WorldCupTeamDashboardPage({
   ];
 
   return (
-    <HubShell active="world-cup" eyebrow="World Cup" title="Team Dashboard" description="" theme="blue" hideHeader>
+    <HubShell active="world-cup" eyebrow="World Cup" title="Team Archive" description="" theme="blue" hideHeader>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/hub/world-cup/find-team"
@@ -427,18 +412,19 @@ export default async function WorldCupTeamDashboardPage({
           View All Teams
         </Link>
       </div>
+      <WorldCupArchiveNotice />
 
       <header className="mb-5 border border-[#0797F2]/30 bg-[#061C4A]/92 p-6 shadow-[0_18px_54px_rgba(0,0,0,0.28)]">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-[#36D7FF]">
-              Team Dashboard
+              Archived Team
             </p>
             <h1 className="mt-2 break-words text-4xl font-black uppercase leading-none tracking-normal text-white md:text-5xl">
               {team.teamName}
             </h1>
             <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C9DFEB]">
-              Review tournament performance, player stats, champion coverage, and applicants before admin final approval.
+              Review the roster and tournament performance retained from the completed event.
             </p>
           </div>
           <div className="flex min-w-36 justify-center border border-[#36D7FF]/18 bg-[#020817]/42 p-4">
@@ -522,11 +508,11 @@ export default async function WorldCupTeamDashboardPage({
                     <PlayerRow
                       key={`empty-${index}`}
                       slot={`Slot ${index + 1}`}
-                      name="Open roster slot"
-                      riotId="Waiting for accepted applicant"
-                      role="Role pending"
-                      nationality="Nationality pending"
-                      rank="Hub pending"
+                      name="Unfilled archive slot"
+                      riotId="No recorded player"
+                      role="No recorded role"
+                      nationality="No recorded nationality"
+                      rank="No profile"
                       champions={[]}
                     />
                   );
@@ -551,19 +537,18 @@ export default async function WorldCupTeamDashboardPage({
               })}
             </div>
           </Panel>
-          <CaptainApplicationsPanel teamId={team.id} />
         </div>
 
         <aside className="space-y-4">
           <section className="border border-[#2d6bff]/30 bg-[#081431]/92 p-5">
             <p className="text-xs font-black uppercase tracking-[0.14em] text-[#8dbbff]">
-              Captain Flow
+              Archive State
             </p>
             <h2 className="mt-3 text-2xl font-black uppercase leading-tight text-white">
-              Accept first. Admins finalize.
+              Roster changes are closed.
             </h2>
             <p className="mt-3 text-sm font-semibold leading-6 text-[#aebfe4]">
-              Accepted applicants stay visible in admin review so ECL staff can lock the official roster.
+              This page is a read-only historical record. Team creation, applications, and captain decisions are disabled.
             </p>
           </section>
           <section className="border border-[#2d6bff]/30 bg-[#020817]/55 p-5">

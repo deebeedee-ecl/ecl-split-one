@@ -3,6 +3,8 @@ import { CalendarDays, Swords } from "lucide-react";
 import { HubShell } from "../../_components/HubShell";
 import { prisma } from "@/lib/prisma";
 import { WorldCupNav } from "../WorldCupNav";
+import { WorldCupArchiveNotice } from "../WorldCupArchiveNotice";
+import { worldCupEvent } from "@/lib/event-lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +28,11 @@ export default async function WorldCupFixturesPage() {
           Fixtures
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C9DFEB]">
-          Matches will appear here once admins seed and publish the World Cup bracket.
+          Historical fixture records retained for the completed World Cup.
         </p>
       </header>
       <WorldCupNav active="fixtures" />
+      <WorldCupArchiveNotice />
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="overflow-hidden border border-[#0797F2]/30 bg-[#061C4A]/92">
@@ -39,7 +42,7 @@ export default async function WorldCupFixturesPage() {
             <span>Status</span>
           </div>
           <div className="p-8 text-sm font-semibold text-[#C9DFEB]">
-            Fixtures are not published yet. The bracket opens Sep 18th.
+            No fixture bracket was published on this archived surface.
           </div>
         </div>
 
@@ -48,12 +51,12 @@ export default async function WorldCupFixturesPage() {
             <div className="flex items-center gap-3 text-[#77CFFF]">
               <CalendarDays size={18} />
               <h2 className="text-sm font-black uppercase tracking-[0.14em] text-white">
-                Key Dates
+                Historical Dates
               </h2>
             </div>
             <div className="mt-4 space-y-3 text-sm font-bold text-[#C9DFEB]">
-              <p>Team submission deadline: Sep 13th</p>
-              <p>World Cup begins: Sep 18th</p>
+              <p>Team submission deadline: {worldCupEvent.dates.registrationDeadline}</p>
+              <p>World Cup began: {worldCupEvent.dates.begins}</p>
             </div>
           </section>
           <section className="border border-[#0797F2]/30 bg-[#020817]/55 p-5">
@@ -75,7 +78,7 @@ export default async function WorldCupFixturesPage() {
               ))}
               {teams.length === 0 && (
                 <p className="text-sm font-semibold text-[#C9DFEB]">
-                  No approved teams yet.
+                  No archived teams are available.
                 </p>
               )}
             </div>

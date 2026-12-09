@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, Search, ShieldCheck } from "lucide-react";
 import { HubShell } from "../../_components/HubShell";
 import { prisma } from "@/lib/prisma";
 import { riotIdKey } from "@/lib/riot-id";
-import { countryNameLabel, formatCountryLabel } from "@/lib/world-cup-countries";
+import { countryNameLabel } from "@/lib/world-cup-countries";
 import { WorldCupNav } from "../WorldCupNav";
 import { WorldCupFlag } from "../WorldCupFlag";
+import { WorldCupArchiveNotice } from "../WorldCupArchiveNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -36,32 +37,6 @@ function playerRiotId(player: TeamPlayer) {
   const name = cleanText(player.riotName);
   const tag = cleanText(player.riotTag);
   return name && tag ? `${name}#${tag}` : "Riot ID pending";
-}
-
-function playerCountry(player: TeamPlayer) {
-  return formatCountryLabel({
-    flag: player.countryFlag || player.teamCountryFlag,
-    countryName: player.nationality || player.teamCountry,
-    countryCode: player.countryCode || player.teamCountryCode,
-  });
-}
-
-function teamCountry(players: TeamPlayer[]) {
-  const first = players.find(
-    (player) =>
-      cleanText(player.teamCountry) ||
-      cleanText(player.teamCountryCode) ||
-      cleanText(player.teamCountryFlag) ||
-      cleanText(player.nationality) ||
-      cleanText(player.countryCode) ||
-      cleanText(player.countryFlag),
-  );
-
-  return formatCountryLabel({
-    flag: first?.teamCountryFlag || first?.countryFlag,
-    countryName: first?.teamCountry || first?.nationality,
-    countryCode: first?.teamCountryCode || first?.countryCode,
-  });
 }
 
 function teamCountryName(players: TeamPlayer[]) {
@@ -107,7 +82,7 @@ function realPlayers(players: TeamPlayer[]) {
 }
 
 export default async function WorldCupFindTeamPage() {
-  const [teams, profiles, freeAgents] = await Promise.all([
+  const [teams, profiles] = await Promise.all([
     prisma.teamRegistration.findMany({
       orderBy: { submittedAt: "desc" },
     }),
@@ -122,11 +97,6 @@ export default async function WorldCupFindTeamPage() {
         riotTag: true,
       },
     }),
-    prisma.freeAgentRegistration.findMany({
-      where: { status: "approved" },
-      orderBy: { submittedAt: "desc" },
-      take: 8,
-    }),
   ]);
 
   const profileByRiotId = new Map(
@@ -139,8 +109,8 @@ export default async function WorldCupFindTeamPage() {
     <HubShell
       active="world-cup"
       eyebrow="World Cup"
-      title="Find Team"
-      description="Browse approved national rosters and send applications to admins."
+      title="Team Archive"
+      description="Browse the national rosters preserved from the completed World Cup."
       theme="blue"
       hideHeader
     >
@@ -149,13 +119,14 @@ export default async function WorldCupFindTeamPage() {
           World Cup
         </p>
         <h1 className="mt-2 text-4xl font-black uppercase leading-none tracking-normal text-white md:text-5xl">
-          Team Board
+          Team Archive
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#aebfe4]">
-          Browse approved national rosters, inspect players, and apply for a place.
+          Browse the national rosters and recorded players from the completed event.
         </p>
       </header>
       <WorldCupNav active="teams" />
+      <WorldCupArchiveNotice />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/tournaments/world-cup"
@@ -164,22 +135,6 @@ export default async function WorldCupFindTeamPage() {
           <ArrowLeft size={15} />
           Back To World Cup
         </Link>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            href="/hub/world-cup/apply"
-            className="inline-flex min-h-10 items-center gap-2 bg-[#1456ff] px-4 text-xs font-black uppercase tracking-[0.12em] text-white transition hover:bg-[#2d6bff]"
-          >
-            Apply For Team
-            <UserPlus size={15} />
-          </Link>
-          <Link
-            href="/hub/world-cup/create-team"
-            className="inline-flex min-h-10 items-center gap-2 border border-[#69a7ff]/24 px-4 text-xs font-black uppercase tracking-[0.12em] text-[#d7e6ff] transition hover:border-white/45 hover:text-white"
-          >
-            Create Team
-            <ArrowRight size={15} />
-          </Link>
-        </div>
       </div>
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -193,23 +148,8 @@ export default async function WorldCupFindTeamPage() {
                 No Approved Teams Yet
               </h2>
               <p className="mx-auto mt-3 max-w-xl text-sm font-semibold leading-6 text-[#aebfe4]">
-                Teams will appear here once captains submit World Cup rosters.
-                Players can still create a team or apply as available.
+                No World Cup roster records are available on this archived surface.
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <Link
-                  href="/hub/world-cup/create-team"
-                  className="inline-flex min-h-11 items-center gap-2 bg-[#1456ff] px-5 text-xs font-black uppercase tracking-[0.12em] text-white transition hover:bg-[#2d6bff]"
-                >
-                  Create Team
-                </Link>
-                <Link
-                  href="/hub/world-cup/apply"
-                  className="inline-flex min-h-11 items-center gap-2 border border-[#69a7ff]/24 px-5 text-xs font-black uppercase tracking-[0.12em] text-[#d7e6ff] transition hover:border-white/45 hover:text-white"
-                >
-                  Apply For Team
-                </Link>
-              </div>
             </section>
           ) : (
             teams.map((team, index) => {
@@ -217,8 +157,6 @@ export default async function WorldCupFindTeamPage() {
               const sourcePlayers = Array.isArray(team.players) ? (team.players as TeamPlayer[]) : [];
               const countryCode = teamCountryCode(sourcePlayers);
               const countryLabel = teamCountryName(sourcePlayers);
-              const openSlots = Math.max(0, 6 - players.length);
-
               return (
                 <article
                   key={team.id}
@@ -241,17 +179,9 @@ export default async function WorldCupFindTeamPage() {
                       <p className="mt-3 inline-flex border border-[#36D7FF]/18 bg-[#0755C9]/16 px-3 py-1 text-[0.68rem] font-black uppercase tracking-[0.12em] text-[#77CFFF]">
                         {team.status}
                       </p>
-                      <div className="mt-5 grid grid-cols-2 gap-2 text-center">
-                        <Stat label="Filled" value={`${Math.min(players.length, 6)}/6`} />
-                        <Stat label="Open" value={String(openSlots)} />
+                      <div className="mt-5 text-center">
+                        <Stat label="Recorded roster" value={`${Math.min(players.length, 6)}/6`} />
                       </div>
-                      <Link
-                        href={`/hub/world-cup/apply?teamId=${team.id}`}
-                        className="mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 bg-[#1456ff] px-4 text-xs font-black uppercase tracking-[0.12em] text-white transition hover:bg-[#2d6bff]"
-                      >
-                        Apply
-                        <UserPlus size={15} />
-                      </Link>
                       <Link
                         href={`/hub/world-cup/team/${team.id}`}
                         className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 border border-[#69a7ff]/24 px-4 text-xs font-black uppercase tracking-[0.12em] text-[#d7e6ff] transition hover:border-white/45 hover:text-white"
@@ -263,7 +193,7 @@ export default async function WorldCupFindTeamPage() {
                     <div className="divide-y divide-[#69a7ff]/12">
                       {players.length === 0 ? (
                         <p className="p-5 text-sm font-semibold text-[#aebfe4]">
-                          Roster slots are open. Apply to put yourself in front of the captain and admins.
+                          No players were recorded for this archived roster.
                         </p>
                       ) : (
                         players.map((player, playerIndex) => {
@@ -324,63 +254,14 @@ export default async function WorldCupFindTeamPage() {
         <aside className="space-y-4">
           <section className="border border-[#2d6bff]/30 bg-[#081431]/92 p-5">
             <div className="flex items-center gap-3 text-[#8dbbff]">
-              <Users size={18} />
-              <h2 className="text-sm font-black uppercase tracking-[0.14em] text-white">
-                Need A Roster?
-              </h2>
-            </div>
-            <p className="mt-3 text-sm font-semibold leading-6 text-[#aebfe4]">
-              Apply to a specific approved team or mark yourself available for any national roster.
-            </p>
-            <Link
-              href="/hub/world-cup/apply"
-              className="mt-4 inline-flex min-h-10 items-center gap-2 border border-[#69a7ff]/24 px-4 text-xs font-black uppercase tracking-[0.12em] text-[#d7e6ff] transition hover:border-white/45 hover:text-white"
-            >
-              Apply For Team
-              <ArrowRight size={15} />
-            </Link>
-          </section>
-
-          <section className="border border-[#2d6bff]/30 bg-[#081431]/92 p-5">
-            <div className="flex items-center gap-3 text-[#8dbbff]">
               <ShieldCheck size={18} />
               <h2 className="text-sm font-black uppercase tracking-[0.14em] text-white">
-                Admin Approved
+                Preserved Record
               </h2>
             </div>
             <p className="mt-3 text-sm font-semibold leading-6 text-[#aebfe4]">
-              Teams only appear after approval. Applications land in the admin dashboard before roster moves are final.
+              These rosters remain available as historical event records. The archive does not accept roster changes.
             </p>
-          </section>
-
-          <section className="border border-[#2d6bff]/30 bg-[#020817]/55 p-5">
-            <p className="text-xs font-black uppercase tracking-[0.14em] text-[#8dbbff]">
-              Approved Available Players
-            </p>
-            <p className="mt-2 text-3xl font-black text-white">
-              {freeAgents.length}
-            </p>
-            <div className="mt-4 space-y-2">
-              {freeAgents.slice(0, 5).map((agent) => (
-                <div
-                  key={agent.id}
-                  className="border border-[#69a7ff]/14 bg-[#081431]/70 px-3 py-2"
-                >
-                  <p className="truncate text-sm font-black text-white">
-                    {agent.playerName}
-                  </p>
-                  <p className="mt-1 text-xs font-bold text-[#8094c2]">
-                    {agent.primaryRole}
-                    {agent.secondaryRole ? ` / ${agent.secondaryRole}` : ""}
-                  </p>
-                </div>
-              ))}
-              {freeAgents.length === 0 && (
-                <p className="text-sm font-semibold leading-6 text-[#aebfe4]">
-                  No approved available players yet.
-                </p>
-              )}
-            </div>
           </section>
         </aside>
       </section>
