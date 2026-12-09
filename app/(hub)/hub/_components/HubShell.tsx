@@ -1,19 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import {
-  Award,
-  DoorOpen,
-  Gauge,
-  Settings,
-  Swords,
-  Trophy,
-  UserCircle,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { DoorOpen } from "lucide-react";
 import { HubLogoutButton } from "./HubLogoutButton";
 import { HubAccessGate } from "./HubAccessGate";
+import {
+  HubNavigationLink,
+  type HubNavigationIcon,
+} from "./HubNavigationLink";
 import { featuredEvent } from "@/lib/event-lifecycle";
 
 type HubSection =
@@ -31,20 +25,20 @@ type HubMenuItem = {
   label: string;
   description: string;
   href: string;
-  icon: LucideIcon;
+  icon: HubNavigationIcon;
 };
 
 const primaryItems: HubMenuItem[] = [
-  { id: "dashboard", label: "Dashboard", description: featuredEvent.hubDescription, href: featuredEvent.hubHref, icon: Gauge },
-  { id: "profile", label: "My Profile", description: "Your ELO, identity, champions, and awards.", href: "/hub/me", icon: UserCircle },
-  { id: "ladder", label: "Ranked Ladder", description: "Top players, form trends, and live ladder events.", href: "/hub/leaderboard", icon: Trophy },
-  { id: "players", label: "Players", description: "Browse every registered ECL player profile.", href: "/hub/players", icon: Users },
-  { id: "champions", label: "Champions", description: "Champion pools, win rates, and meta stats.", href: "/hub/champions", icon: Award },
-  { id: "inhouses", label: "Inhouses", description: "Match history, drafts, stats, and reports.", href: "/hub/inhouses", icon: Swords },
+  { id: "dashboard", label: "Dashboard", description: featuredEvent.hubDescription, href: featuredEvent.hubHref, icon: "dashboard" },
+  { id: "profile", label: "My Profile", description: "Your ELO, identity, champions, and awards.", href: "/hub/me", icon: "profile" },
+  { id: "ladder", label: "Ranked Ladder", description: "Top players, form trends, and live ladder events.", href: "/hub/leaderboard", icon: "ladder" },
+  { id: "players", label: "Players", description: "Browse every registered ECL player profile.", href: "/hub/players", icon: "players" },
+  { id: "champions", label: "Champions", description: "Champion pools, win rates, and meta stats.", href: "/hub/champions", icon: "champions" },
+  { id: "inhouses", label: "Inhouses", description: "Match history, drafts, stats, and reports.", href: "/hub/inhouses", icon: "inhouses" },
 ];
 
 const secondaryItems: HubMenuItem[] = [
-  { id: "settings", label: "Account Settings", description: "Edit account, Riot ID, KOOK, and preferences.", href: "/hub/settings", icon: Settings },
+  { id: "settings", label: "Account Settings", description: "Edit account, Riot ID, KOOK, and preferences.", href: "/hub/settings", icon: "settings" },
 ];
 
 export function HubShell({
@@ -127,13 +121,13 @@ function HubSidebar({ active }: { active: HubSection }) {
       >
         <div className="flex items-center gap-1 lg:flex-col lg:gap-9">
           {primaryItems.map((item) => (
-            <SidebarItem key={item.id} item={item} active={active === item.id} />
+            <HubNavigationLink key={item.id} item={item} active={active === item.id} />
           ))}
         </div>
 
         <div className="flex items-center gap-1 lg:mt-auto lg:flex-col lg:gap-9 lg:pb-3">
           {secondaryItems.map((item) => (
-            <SidebarItem key={item.id} item={item} active={active === item.id} />
+            <HubNavigationLink key={item.id} item={item} active={active === item.id} />
           ))}
           <Link
             href="/"
@@ -155,43 +149,6 @@ function HubSidebar({ active }: { active: HubSection }) {
         </div>
       </nav>
     </aside>
-  );
-}
-
-function SidebarItem({
-  item,
-  active,
-}: {
-  item: HubMenuItem;
-  active: boolean;
-}) {
-  const Icon = item.icon;
-  const activeClass =
-    "bg-[#0755C9] text-white shadow-[0_18px_48px_rgba(7,151,242,0.34)]";
-  const idleClass =
-    "text-[#8f96a3] hover:bg-[#0797F2]/16 hover:text-[#f2f2f2]";
-
-  return (
-    <Link
-      href={item.href}
-      aria-label={item.label}
-      title={item.label}
-      className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF] ${
-        active ? activeClass : idleClass
-      }`}
-    >
-      <Icon
-        size={active ? 22 : 23}
-        strokeWidth={active ? 2.8 : 2.15}
-        className="transition"
-      />
-      <span className="pointer-events-none absolute left-[3.85rem] z-[999] hidden w-64 border border-white/[0.12] bg-[#15161a] px-4 py-3 text-left opacity-0 shadow-[0_18px_44px_rgba(0,0,0,0.45)] transition group-hover:translate-x-1 group-hover:opacity-100 lg:block">
-        <span className="block text-sm font-black text-[#f2f2f2]">{item.label}</span>
-        <span className="mt-1 block text-xs font-semibold leading-5 text-[#a9adb4]">
-          {item.description}
-        </span>
-      </span>
-    </Link>
   );
 }
 
