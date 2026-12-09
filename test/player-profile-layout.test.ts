@@ -24,15 +24,36 @@ test("profile routes hide the duplicated shell header only while V2 is active", 
   }
 });
 
-test("V2 separates inhouse and Riot-ranked data without replacing the legacy layout", async () => {
+test("V2 switches the complete profile data context without replacing the legacy layout", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 
   assert.match(profile, /if \(layoutV2Enabled\)/);
-  assert.match(profile, /title="ECL Inhouse"/);
-  assert.match(profile, /title="Riot Ranked"/);
+  assert.match(profile, /type ProfileDataContext = "inhouse" \| RankedQueue/);
+  assert.match(profile, /useState<ProfileDataContext>\("inhouse"\)/);
+  assert.match(profile, /aria-label="Player statistics"/);
+  assert.match(profile, /\["inhouse", "ECL Inhouse"\]/);
+  assert.match(profile, /\["solo", "Solo\/Duo"\]/);
+  assert.match(profile, /\["flex", "Flex"\]/);
+  assert.match(profile, /profileDataContext === "inhouse" \? \(/);
+  assert.doesNotMatch(profile, /onQueueChange/);
   assert.match(profile, /<InhouseMatchHistory/);
   assert.match(profile, /slice\(0, 6\)/);
   assert.match(profile, /View all inhouse matches/);
   assert.match(profile, /function ProfileMatchHistoryPreview\(/);
   assert.match(profile, /<ChampionsPanel/);
+});
+
+test("V2 keeps the identity hero compact while data summaries live in the active tab", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(profile, /max-w-2xl items-start/);
+  assert.match(profile, /id="profile-data-panel"/);
+  assert.doesNotMatch(
+    profile,
+    /lg:grid-cols-\[minmax\(18rem,0\.9fr\)_minmax\(0,1\.6fr\)\]/,
+  );
+  assert.doesNotMatch(
+    profile,
+    /min-\[1120px\]:grid-cols-\[minmax\(20rem,24rem\)_minmax\(0,1fr\)\]/,
+  );
 });

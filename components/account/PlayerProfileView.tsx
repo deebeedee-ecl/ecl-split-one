@@ -174,6 +174,7 @@ function getCombinedRankedGames(rankedGamesRaw: unknown): LzyumiRecentGame[] {
 }
 
 type RankedQueue = "solo" | "flex";
+type ProfileDataContext = "inhouse" | RankedQueue;
 
 function getRankedQueueGames(
   rankedGamesRaw: unknown,
@@ -417,7 +418,7 @@ export default function PlayerProfileView({
   const [verificationMessage, setVerificationMessage] = useState("");
   const [verificationError, setVerificationError] = useState("");
   const [now, setNow] = useState(() => Date.now());
-  const [rankedQueue, setRankedQueue] = useState<RankedQueue>("solo");
+  const [profileDataContext, setProfileDataContext] = useState<ProfileDataContext>("inhouse");
   const [shouldAutoReport] = useState(() =>
     typeof window !== "undefined" && window.location.search.includes("autoreport=1"),
   );
@@ -827,6 +828,7 @@ export default function PlayerProfileView({
   const soloRank = formatSharedLzyumiRank(ranks.solo);
   const flexRank = formatSharedLzyumiRank(ranks.flex);
   const inhouse = inhouseData?.summary ?? null;
+  const rankedQueue: RankedQueue = profileDataContext === "flex" ? "flex" : "solo";
   const selectedRankedGames = hasValidatedRankedSnapshot
     ? getRankedQueueGames(profile.lzyumiRankedGames, rankedQueue)
     : [];
@@ -960,8 +962,8 @@ export default function PlayerProfileView({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#191a1f] to-transparent" />
           </div>
 
-          <div className="grid gap-7 px-5 pb-6 sm:px-7 sm:pb-7 lg:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.6fr)] lg:items-start">
-            <div className="-mt-10 flex min-w-0 items-start gap-4 sm:-mt-12 sm:gap-5">
+          <div className="px-5 pb-6 sm:px-7 sm:pb-7">
+            <div className="-mt-10 flex min-w-0 max-w-2xl items-start gap-4 sm:-mt-12 sm:gap-5">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.45rem] bg-[#24262d] text-3xl font-black text-white ring-4 ring-[#191a1f] sm:h-28 sm:w-28">
                 {safeAvatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -1012,60 +1014,93 @@ export default function PlayerProfileView({
                 </div>
               </div>
             </div>
+          </div>
+        </section>
 
-            <div className="grid gap-5 pt-1 md:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.08fr)]">
-              <div className="min-w-0">
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#aeb5da]">ECL</p>
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <ProfileSummaryMetric label="ELO" value={inhouseLoading ? "..." : String(inhouse?.elo ?? 800)} accent="text-[#ffd84d]" />
-                  <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} accent="text-[#ff1728]" />
-                  <ProfileSummaryMetric label="W / L" value={inhouseLoading ? "..." : `${inhouse?.wins ?? 0}-${inhouse?.losses ?? 0}`} />
-                  <ProfileSummaryMetric label="Avg KDA" value={inhouseLoading ? "..." : (inhouse?.averageKda ?? 0).toFixed(2)} />
-                </div>
+        <div
+          className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/[0.08] bg-[#191a1f] p-1.5"
+          role="tablist"
+          aria-label="Player statistics"
+        >
+          {([
+            ["inhouse", "ECL Inhouse"],
+            ["solo", "Solo/Duo"],
+            ["flex", "Flex"],
+          ] as const).map(([context, label]) => {
+            const selected = profileDataContext === context;
+            const selectedClass = context === "inhouse"
+              ? "bg-[linear-gradient(90deg,rgba(91,37,115,0.9),rgba(79,24,51,0.82))] text-white ring-1 ring-[#ce54ff]/65"
+              : "bg-[linear-gradient(90deg,rgba(0,112,145,0.88),rgba(0,55,92,0.82))] text-white ring-1 ring-[#36D7FF]/65";
+            return (
+              <button
+                key={context}
+                id={`profile-data-${context}-tab`}
+                type="button"
+                role="tab"
+                aria-controls="profile-data-panel"
+                aria-selected={selected}
+                onClick={() => setProfileDataContext(context)}
+                className={`min-h-11 rounded-xl px-2 py-2.5 text-[11px] font-black uppercase tracking-[0.04em] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF] sm:px-4 sm:text-sm ${selected ? selectedClass : "text-[#8f97b5] hover:bg-white/[0.04] hover:text-white"}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <section
+          id="profile-data-panel"
+          role="tabpanel"
+          aria-labelledby={`profile-data-${profileDataContext}-tab`}
+          className="space-y-5"
+        >
+          <div className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-5 shadow-[0_18px_54px_rgba(0,0,0,0.34)] sm:p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#8f97b5]">
+                  {profileDataContext === "inhouse" ? "Community matches · ECL rating" : `Riot ranked · ${profileDataContext === "solo" ? "Solo/Duo" : "Flex"}`}
+                </p>
+                <h2 className="mt-1 text-xl font-black text-white sm:text-2xl">
+                  {profileDataContext === "inhouse" ? "Inhouse performance" : `${profileDataContext === "solo" ? "Solo/Duo" : "Flex"} performance`}
+                </h2>
               </div>
+              <p className={`text-xs font-black ${profileDataContext === "inhouse" ? "text-[#c9c2ff]" : "text-[#48f0df]"}`}>
+                {profileDataContext === "inhouse"
+                  ? inhouseLoading ? "Loading recorded games..." : `${inhouse?.games ?? 0} recorded games`
+                  : viewerRefreshActive || refreshingStats
+                    ? "Refreshing ranked snapshot..."
+                    : viewerCooldownActive || manualCooldownActive
+                      ? "Refresh on cooldown"
+                      : viewerRefreshResult?.status === "unavailable"
+                        ? "Refresh unavailable"
+                        : viewerRefreshResult?.status === "failure" || statRefreshError
+                          ? "Update failed"
+                          : viewerRefreshResult?.status === "success" || statRefreshSucceeded
+                            ? "Ranked snapshot updated"
+                            : `Updated ${lastUpdatedLabel}`}
+              </p>
+            </div>
 
-              <div className="hidden bg-white/[0.1] md:block" />
-
-              <div className="min-w-0">
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#aeb5da]">Riot</p>
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <ProfileRankSummary
-                    label="Solo/Duo"
-                    rank={soloRank}
-                    color={getSharedLzyumiTierColor(ranks.solo?.tier)}
-                  />
-                  <ProfileRankSummary
-                    label="Flex"
-                    rank={flexRank}
-                    color={getSharedLzyumiTierColor(ranks.flex?.tier)}
-                  />
+            {profileDataContext === "inhouse" ? (
+              <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <ProfileSummaryMetric label="ELO" value={inhouseLoading ? "..." : String(inhouse?.elo ?? 800)} accent="text-[#ffd84d]" />
+                <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} accent="text-[#ff1728]" />
+                <ProfileSummaryMetric label="W / L" value={inhouseLoading ? "..." : `${inhouse?.wins ?? 0}-${inhouse?.losses ?? 0}`} />
+                <ProfileSummaryMetric label="Avg KDA" value={inhouseLoading ? "..." : (inhouse?.averageKda ?? 0).toFixed(2)} />
+              </div>
+            ) : (
+              <>
+                <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  <ProfileSummaryMetric label="Tier" value={selectedRank.label} accent={getSharedLzyumiTierColor(selectedRankRow?.tier)} />
+                  <ProfileSummaryMetric label="LP" value={selectedRank.lp === null ? "-" : String(selectedRank.lp)} accent="text-[#ffd84d]" />
+                  <ProfileSummaryMetric label="Win rate" value={selectedSeasonStats ? `${selectedSeasonStats.rate.toFixed(1)}%` : "-"} accent="text-[#48f0df]" />
+                  <ProfileSummaryMetric label="Games" value={selectedSeasonStats ? String(selectedSeasonStats.total) : "-"} />
                 </div>
 
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className={`text-xs font-black ${
-                      viewerRefreshActive || refreshingStats
-                        ? "animate-pulse text-[#ffd84d]"
-                        : viewerRefreshResult?.status === "unavailable" || viewerRefreshResult?.status === "failure" || statRefreshError
-                          ? "text-[#ff6b6b]"
-                          : viewerCooldownActive || manualCooldownActive
-                            ? "text-[#ffd84d]"
-                            : "text-[#48f0df]"
-                    }`}>
-                      {viewerRefreshActive || refreshingStats
-                        ? "Refreshing ranked snapshot..."
-                        : viewerCooldownActive || manualCooldownActive
-                          ? "Refresh on cooldown"
-                          : viewerRefreshResult?.status === "unavailable"
-                            ? "Refresh unavailable"
-                            : viewerRefreshResult?.status === "failure" || statRefreshError
-                              ? "Update failed"
-                              : viewerRefreshResult?.status === "success" || statRefreshSucceeded
-                                ? "Ranked snapshot updated"
-                                : `Updated ${lastUpdatedLabel}`}
-                    </p>
                     {snapshotStatusMessage && (
-                      <p className="mt-1 text-[11px] font-semibold leading-4 text-[#6b7280]">
+                      <p className="text-[11px] font-semibold leading-4 text-[#8f97b5]">
                         {snapshotStatusMessage}
                       </p>
                     )}
@@ -1113,47 +1148,31 @@ export default function PlayerProfileView({
                     </button>
                   )}
                 </div>
-              </div>
-            </div>
+              </>
+            )}
           </div>
-        </section>
 
-        <section aria-labelledby="ecl-inhouse-heading" className="space-y-5">
-          <ProfileSectionHeading
-            id="ecl-inhouse-heading"
-            title="ECL Inhouse"
-            description="Community matches · ECL rating"
-            tone="inhouse"
-          />
-          <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)_22rem]">
-            <DeferredPerformanceRadar data={inhouse?.performance ?? []} loading={inhouseLoading} />
-            <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
-            <HighlightsPanel summary={inhouse} loading={inhouseLoading} />
-          </div>
-          {showPersonalMatchPreview && (
-            <InhouseMatchHistory
-              data={inhouseData}
-              loading={inhouseLoading}
+          {profileDataContext === "inhouse" ? (
+            <>
+              <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)_22rem]">
+                <DeferredPerformanceRadar data={inhouse?.performance ?? []} loading={inhouseLoading} />
+                <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
+                <HighlightsPanel summary={inhouse} loading={inhouseLoading} />
+              </div>
+              {showPersonalMatchPreview && (
+                <InhouseMatchHistory
+                  data={inhouseData}
+                  loading={inhouseLoading}
+                />
+              )}
+            </>
+          ) : (
+            <RankedQueuePanel
+              queue={rankedQueue}
+              champions={selectedRankedChampions}
+              games={selectedRankedGames}
             />
           )}
-        </section>
-
-        <section aria-labelledby="riot-ranked-heading" className="space-y-5">
-          <ProfileSectionHeading
-            id="riot-ranked-heading"
-            title="Riot Ranked"
-            description="Official ranked queues"
-            tone="ranked"
-          />
-          <RankedQueuePanel
-            queue={rankedQueue}
-            onQueueChange={setRankedQueue}
-            rank={selectedRank}
-            rankColor={getSharedLzyumiTierColor(selectedRankRow?.tier)}
-            stats={selectedSeasonStats}
-            champions={selectedRankedChampions}
-            games={selectedRankedGames}
-          />
         </section>
       </div>
     );
@@ -1426,49 +1445,6 @@ function ProfileSummaryMetric({
   );
 }
 
-function ProfileRankSummary({
-  label,
-  rank,
-  color,
-}: {
-  label: string;
-  rank: { label: string; lp: number | null };
-  color: string;
-}) {
-  return (
-    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2.5 ring-1 ring-white/[0.06]">
-      <p className="text-[9px] font-black uppercase tracking-[0.13em] text-[#aeb5da]">{label}</p>
-      <p className={`mt-1 truncate text-base font-black leading-tight ${color}`}>{rank.label}</p>
-      {rank.lp !== null && <p className="mt-0.5 text-[10px] font-bold text-[#6b7280]">{rank.lp} LP</p>}
-    </div>
-  );
-}
-
-function ProfileSectionHeading({
-  id,
-  title,
-  description,
-  tone,
-}: {
-  id: string;
-  title: string;
-  description: string;
-  tone: "inhouse" | "ranked";
-}) {
-  const classes = tone === "inhouse"
-    ? "border-[#ce54ff]/70 bg-[linear-gradient(90deg,rgba(91,37,115,0.72),rgba(79,24,51,0.62))]"
-    : "border-[#36D7FF]/70 bg-[linear-gradient(90deg,rgba(0,112,145,0.66),rgba(0,55,92,0.62))]";
-  return (
-    <div className={`flex flex-col gap-2 rounded-2xl border px-5 py-4 sm:flex-row sm:items-center sm:gap-5 ${classes}`}>
-      <h2 id={id} className="text-xl font-black uppercase tracking-[0.02em] text-white sm:text-2xl">
-        {title}
-      </h2>
-      <span className="hidden h-7 w-px bg-white/35 sm:block" />
-      <p className="text-sm font-semibold text-white/80">{description}</p>
-    </div>
-  );
-}
-
 function HighlightsPanel({
   summary,
   loading,
@@ -1634,56 +1610,17 @@ function InhouseMatchHistory({
 
 function RankedQueuePanel({
   queue,
-  onQueueChange,
-  rank,
-  rankColor,
-  stats,
   champions,
   games,
 }: {
   queue: RankedQueue;
-  onQueueChange: (queue: RankedQueue) => void;
-  rank: { label: string; lp: number | null };
-  rankColor: string;
-  stats: { rate: number; total: number } | null;
   champions: Array<{ id: string; plays: number; wins: number }>;
   games: LzyumiRecentGame[];
 }) {
   const queueLabel = queue === "solo" ? "Solo/Duo" : "Flex";
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex w-full max-w-sm rounded-xl bg-[#191a1f] p-1 ring-1 ring-white/[0.1]" role="tablist" aria-label="Ranked queue">
-          {(["solo", "flex"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="tab"
-              id={`ranked-queue-${option}-tab`}
-              aria-controls="ranked-queue-panel"
-              aria-selected={queue === option}
-              onClick={() => onQueueChange(option)}
-              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-black transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF] ${queue === option ? "bg-[#0f66d8] text-white" : "text-[#aeb5da] hover:text-white"}`}
-            >
-              {option === "solo" ? "Solo/Duo" : "Flex"}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#191a1f] px-4 py-3 ring-1 ring-white/[0.08]">
-          <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">{queueLabel}</span>
-          <strong className={rankColor}>{rank.label}{rank.lp !== null ? ` · ${rank.lp} LP` : ""}</strong>
-          {stats && <span className="text-xs font-bold text-[#aeb5da]">{stats.rate.toFixed(1)}% WR · {stats.total} games</span>}
-        </div>
-      </div>
-
-      <div
-        id="ranked-queue-panel"
-        role="tabpanel"
-        aria-labelledby={`ranked-queue-${queue}-tab`}
-        className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"
-      >
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
           <div className="flex items-center gap-3">
             <Sparkles className="text-[#36D7FF]" size={20} />
@@ -1744,7 +1681,6 @@ function RankedQueuePanel({
             </div>
           )}
         </section>
-      </div>
     </div>
   );
 }
