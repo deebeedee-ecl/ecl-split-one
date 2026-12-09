@@ -5,16 +5,22 @@ import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 type ChinaStatsSnapshotEnvironment = Readonly<Record<string, string | undefined>>;
 
 export function isChinaStatsSnapshotReadEnabled(
-  environment: ChinaStatsSnapshotEnvironment = process.env,
+  environment?: ChinaStatsSnapshotEnvironment,
 ) {
-  return resolveBooleanFeatureFlag("china-stats.snapshot-read", { environment, runtime: "web" });
+  return resolveBooleanFeatureFlag("china-stats.snapshot-read", {
+    ...(environment ? { environment } : {}),
+    runtime: "web",
+  });
 }
 
 export function isChinaStatsSnapshotRefreshEnabled(
-  environment: ChinaStatsSnapshotEnvironment = process.env,
+  environment?: ChinaStatsSnapshotEnvironment,
 ) {
   return isChinaStatsSnapshotReadEnabled(environment)
-    && resolveBooleanFeatureFlag("china-stats.snapshot-refresh", { environment, runtime: "web" });
+    && resolveBooleanFeatureFlag("china-stats.snapshot-refresh", {
+      ...(environment ? { environment } : {}),
+      runtime: "web",
+    });
 }
 
 export function chinaStatsSnapshotSecret(

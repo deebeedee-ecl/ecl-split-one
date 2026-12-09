@@ -61,10 +61,17 @@ function writeJson(response, status, body, retryAfterSeconds = 0, metrics = []) 
   response.end(payload);
 }
 
-function createChinaStatsBrokerRequestHandler(options) {
+function createChinaStatsBrokerRequestHandler({ isEnabled = () => true, ...options }) {
   const broker = createChinaStatsBroker(options);
   return async function chinaStatsBrokerRequestHandler(request, response) {
     try {
+      if (!isEnabled()) {
+        writeJson(response, 503, {
+          code: "broker_disabled",
+          message: "The China Stats broker is disabled.",
+        });
+        return;
+      }
       if (request.method !== "POST") {
         writeJson(response, 405, { code: "method_not_allowed", message: "Method not allowed." });
         return;

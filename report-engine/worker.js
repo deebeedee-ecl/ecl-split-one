@@ -37,7 +37,10 @@ const {
   sourceMatchesExpectedIdentity,
 } = require("./lzyumi-discovery.cjs");
 const { findFirstRecentGameSource } = require("./report-sources.cjs");
-const { resolveBooleanFeatureFlag } = require("../feature-flags/runtime.cjs");
+const {
+  initializeFeatureFlagProvider,
+  resolveBooleanFeatureFlag,
+} = require("./feature-flags.cjs");
 const {
   classifyLzyumiLookupFailure,
   discoveryErrorTerminal,
@@ -65,10 +68,6 @@ const REPORT_ENGINE_SECRET = process.env.ECL_REPORT_ENGINE_SECRET || process.env
 const KOOK_BOT_TOKEN = process.env.KOOK_BOT_TOKEN;
 const WORKER_ID = process.env.REPORT_ENGINE_WORKER_ID || "ecl-report-engine";
 const POLL_MS = Number(process.env.REPORT_ENGINE_POLL_MS || 5000);
-const LZYUMI_VIEWER_REFRESH_ENABLED = resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {
-  environment: process.env,
-  runtime: "report-engine",
-});
 const LZYUMI_TIMEOUT_MS = Number(process.env.REPORT_ENGINE_LZYUMI_TIMEOUT_MS || 15000);
 const FETCH_MODE = clean(process.env.REPORT_ENGINE_FETCH_MODE || "browser").toLowerCase();
 const LZYUMI_MANUAL_LOGIN = process.argv.includes("--lzyumi-login-manual");
@@ -122,19 +121,11 @@ const LZYUMI_DISCOVERY_MODE = clean(process.env.REPORT_ENGINE_LZYUMI_DISCOVERY_M
 const LZYUMI_HISTORY_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_HISTORY_REQUEST_LIMIT || 8);
 const LZYUMI_DETAIL_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_DETAIL_REQUEST_LIMIT || 4);
 const LZYUMI_PRESSURE_COOLDOWN_MS = Number(process.env.REPORT_ENGINE_LZYUMI_PRESSURE_COOLDOWN_MS || 60_000);
-const CHINA_STATS_BROKER_ENABLED = resolveBooleanFeatureFlag("china-stats.broker", {
-  environment: process.env,
-  runtime: "report-engine",
-});
 const CHINA_STATS_BROKER_SECRET = clean(process.env.CHINA_STATS_BROKER_SECRET);
 const CHINA_STATS_BROKER_PORT = Number(process.env.PORT || process.env.CHINA_STATS_BROKER_PORT || 3000);
 const CHINA_STATS_BROKER_TTL_MS = Number(process.env.CHINA_STATS_BROKER_TTL_MS || 5 * 60_000);
 const CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT || 6);
 const CHINA_STATS_BROKER_DETAIL_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_DETAIL_RATE_LIMIT || 20);
-const CHINA_STATS_SNAPSHOT_REFRESH_ENABLED = resolveBooleanFeatureFlag(
-  "china-stats.snapshot-refresh",
-  { environment: process.env, runtime: "report-engine" },
-);
 const REPORT_CANDIDATE_LIMIT = Number(process.env.REPORT_ENGINE_CANDIDATE_LIMIT || 24);
 const REQUIRED_MATCHES = Number(process.env.REPORT_ENGINE_REQUIRED_MATCHES || 8);
 const REPORT_GAME_EARLY_GRACE_MS = Number(process.env.REPORT_ENGINE_EARLY_GRACE_MINUTES || 10) * 60 * 1000;
@@ -174,11 +165,24 @@ const lzyumiDiscoveryCooldown = createProviderPressureCooldown({
 let championNamesPromise = null;
 let wegameTicketState = null;
 let wegameTicketPromise = null;
+let chinaStatsBrokerServer = null;
 const INVISIBLE_CONTROL_PATTERN = /[\p{Cc}\p{Cf}]/gu;
 const RIOT_KEY_SPACING_PATTERN = /[\s\p{Zs}\u1160\uFFA0]+/gu;
 
 function clean(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function lzyumiViewerRefreshEnabled() {
+  return resolveBooleanFeatureFlag("lzyumi.viewer-refresh");
+}
+
+function chinaStatsBrokerEnabled() {
+  return resolveBooleanFeatureFlag("china-stats.broker");
+}
+
+function chinaStatsSnapshotRefreshEnabled() {
+  return resolveBooleanFeatureFlag("china-stats.snapshot-refresh");
 }
 
 function normalize(value) {
@@ -1910,16 +1914,18 @@ async function chinaStatsBrokerFindCustomGames({ riotId: requestedRiotId, areaId
 }
 
 function startChinaStatsBrokerIfEnabled() {
-  if (!CHINA_STATS_BROKER_ENABLED) return null;
+  if (!chinaStatsBrokerEnabled()) return null;
+  if (chinaStatsBrokerServer) return chinaStatsBrokerServer;
   if (!CHINA_STATS_BROKER_SECRET) {
     throw new Error("CHINA_STATS_BROKER_SECRET is required when the China Stats broker is enabled.");
   }
   if (!Number.isInteger(CHINA_STATS_BROKER_PORT) || CHINA_STATS_BROKER_PORT < 1 || CHINA_STATS_BROKER_PORT > 65_535) {
     throw new Error("China Stats broker port is invalid.");
   }
-  return startChinaStatsBrokerServer({
+  chinaStatsBrokerServer = startChinaStatsBrokerServer({
     port: CHINA_STATS_BROKER_PORT,
     secret: CHINA_STATS_BROKER_SECRET,
+    isEnabled: chinaStatsBrokerEnabled,
     lookupPlayer: chinaStatsBrokerLookupProvider,
     lookupProfile: chinaStatsBrokerLookupProfile,
     loadHistory: chinaStatsBrokerLoadHistory,
@@ -1930,10 +1936,11 @@ function startChinaStatsBrokerIfEnabled() {
     lookupRateLimit: CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT,
     detailRateLimit: CHINA_STATS_BROKER_DETAIL_RATE_LIMIT,
   });
+  return chinaStatsBrokerServer;
 }
 
 function serveChinaStatsBrokerOnly() {
-  if (!CHINA_STATS_BROKER_ENABLED) {
+  if (!chinaStatsBrokerEnabled()) {
     throw new Error("CHINA_STATS_BROKER_ENABLED must be true in broker-only mode.");
   }
   startChinaStatsBrokerIfEnabled();
@@ -2735,7 +2742,7 @@ async function processNextJob() {
 }
 
 async function processNextViewerRefreshJob() {
-  if (!LZYUMI_VIEWER_REFRESH_ENABLED) return false;
+  if (!lzyumiViewerRefreshEnabled()) return false;
   const { job } = await siteGet("/api/jobs/lzyumi-viewer-refresh");
   if (!job) return false;
 
@@ -2772,7 +2779,7 @@ function chinaStatsRefreshFailureCode(error) {
 }
 
 async function processNextChinaStatsRefreshJob() {
-  if (!CHINA_STATS_SNAPSHOT_REFRESH_ENABLED) return;
+  if (!chinaStatsSnapshotRefreshEnabled()) return;
   const { job } = await siteGet("/api/jobs/china-stats-refresh");
   if (!job) return;
 
@@ -2886,6 +2893,7 @@ async function main() {
   );
   for (;;) {
     try {
+      startChinaStatsBrokerIfEnabled();
       const processedInhouseReport = await processNextJob();
       if (!processedInhouseReport) {
         const processedViewerRefresh = await processNextViewerRefreshJob();
@@ -2900,63 +2908,37 @@ async function main() {
   }
 }
 
-if (process.argv.includes("--probe-network")) {
-  debugProbeNetwork().catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--lzyumi-token-status")) {
-  debugConfiguredLzyumiTokenStatus().catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--page-check-player")) {
-  debugPageCheckPlayer().finally(
-    () => resetBrowserSession("page-check-complete"),
-  ).catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--lzyumi-login-manual")) {
-  lzyumiManualLogin().finally(
-    () => resetBrowserSession("manual-login-exit"),
-  ).catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--lzyumi-login")) {
-  lzyumiLogin().catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--check-china-stats-broker")) {
-  debugCheckChinaStatsBroker().finally(
-    () => resetBrowserSession("china-stats-broker-check-complete"),
-  ).catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--serve-china-stats-broker")) {
-  Promise.resolve().then(serveChinaStatsBrokerOnly).catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (
-  process.argv.includes("--check-reporter-first") ||
-  process.argv.includes("--check-player") ||
-  process.argv.includes("--wegame-check-player")
-) {
-  debugCheckPlayer().finally(
-    () => resetBrowserSession("check-player-complete"),
-  ).catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else if (process.argv.includes("--discover-inhouse")) {
-  debugDiscoverInhouse().catch((error) => {
-    console.error(error.message || error);
-    process.exitCode = 1;
-  });
-} else {
-  main();
+async function dispatch() {
+  await initializeFeatureFlagProvider();
+  if (process.argv.includes("--probe-network")) return debugProbeNetwork();
+  if (process.argv.includes("--lzyumi-token-status")) return debugConfiguredLzyumiTokenStatus();
+  if (process.argv.includes("--page-check-player")) {
+    return debugPageCheckPlayer().finally(() => resetBrowserSession("page-check-complete"));
+  }
+  if (process.argv.includes("--lzyumi-login-manual")) {
+    return lzyumiManualLogin().finally(() => resetBrowserSession("manual-login-exit"));
+  }
+  if (process.argv.includes("--lzyumi-login")) return lzyumiLogin();
+  if (process.argv.includes("--check-china-stats-broker")) {
+    return debugCheckChinaStatsBroker().finally(
+      () => resetBrowserSession("china-stats-broker-check-complete"),
+    );
+  }
+  if (process.argv.includes("--serve-china-stats-broker")) {
+    return serveChinaStatsBrokerOnly();
+  }
+  if (
+    process.argv.includes("--check-reporter-first") ||
+    process.argv.includes("--check-player") ||
+    process.argv.includes("--wegame-check-player")
+  ) {
+    return debugCheckPlayer().finally(() => resetBrowserSession("check-player-complete"));
+  }
+  if (process.argv.includes("--discover-inhouse")) return debugDiscoverInhouse();
+  return main();
 }
+
+dispatch().catch((error) => {
+  console.error(error?.message || error);
+  process.exitCode = 1;
+});

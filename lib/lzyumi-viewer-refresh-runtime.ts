@@ -12,10 +12,10 @@ import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 type ViewerRefreshEnvironment = Readonly<Record<string, string | undefined>>;
 
 export function isLzyumiViewerRefreshEnabled(
-  environment: ViewerRefreshEnvironment = process.env,
+  environment?: ViewerRefreshEnvironment,
 ) {
   return resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {
-    environment,
+    ...(environment ? { environment } : {}),
     runtime: "web",
   });
 }
@@ -39,39 +39,41 @@ function positiveInteger(environment: ViewerRefreshEnvironment, name: string) {
 }
 
 export function readLzyumiViewerRefreshPolicy(
-  environment: ViewerRefreshEnvironment = process.env,
+  environment?: ViewerRefreshEnvironment,
 ): LzyumiViewerRefreshPolicy {
   if (!isLzyumiViewerRefreshEnabled(environment)) {
     throw new LzyumiViewerRefreshConfigurationError("Viewer refresh is not enabled.");
   }
 
+  const resolvedEnvironment = environment ?? process.env;
+
   const policy = {
     targetCooldownMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_TARGET_COOLDOWN_MS",
     ),
     targetWindowMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_TARGET_WINDOW_MS",
     ),
     targetMaxAttemptsPerWindow: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_TARGET_MAX_ATTEMPTS",
     ),
     requesterCooldownMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_REQUESTER_COOLDOWN_MS",
     ),
     requesterWindowMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_REQUESTER_WINDOW_MS",
     ),
     requesterMaxAttemptsPerWindow: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_REQUESTER_MAX_ATTEMPTS",
     ),
     maxPendingJobs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_VIEWER_REFRESH_MAX_PENDING_JOBS",
     ),
   } satisfies LzyumiViewerRefreshPolicy;

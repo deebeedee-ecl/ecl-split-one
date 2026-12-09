@@ -54,6 +54,16 @@ also contains `ecl-kook-bot`, but that service is owned by the adjacent
 repository. Railway project, environment, and service IDs are operator-local
 release inputs rather than source-controlled architecture; see `RUNBOOK.md`.
 
+Runtime feature flags use the repository registry and legacy environment values
+by default. An optional Railway project-flag provider is present but inert until
+`ECL_FEATURE_FLAG_PROVIDER=railway` and a project-scoped `RAILWAY_TOKEN` are
+configured separately in a reviewed environment. Next.js initializes that
+provider before accepting requests and the report engine initializes it before
+dispatch. Missing, stale, unavailable, or type-mismatched remote values retain
+the exact local fallback. Production and preview use distinct Railway project
+tokens/scopes, and no user attributes are sent for flag evaluation. See
+`FEATURE_FLAGS.md` for the scope and migration contract.
+
 ## Web layout boundaries
 
 The App Router root layout owns only the global document, metadata, fonts, and body styling. The `(public)` route group owns the public header, mobile navigation, and footer, including the public `/hub` introduction. Hub application routes under `/hub/*` use the separate `(hub)` route-group layout, so the public chrome is absent from their rendered tree instead of being covered by the fixed Hub surface.

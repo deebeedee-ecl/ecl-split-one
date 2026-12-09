@@ -91,17 +91,20 @@ function secureEqual(left: string, right: string) {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 }
 
-export function chinaStatsCollectorConfigured(environment: Record<string, string | undefined> = process.env) {
-  return resolveBooleanFeatureFlag("china-stats.ladder-ingest", { environment, runtime: "web" })
-    && clean(environment.CHINA_STATS_COLLECTOR_SECRET).length >= 32;
+export function chinaStatsCollectorConfigured(environment?: Record<string, string | undefined>) {
+  const resolvedEnvironment = environment ?? process.env;
+  return resolveBooleanFeatureFlag("china-stats.ladder-ingest", {
+    ...(environment ? { environment } : {}),
+    runtime: "web",
+  }) && clean(resolvedEnvironment.CHINA_STATS_COLLECTOR_SECRET).length >= 32;
 }
 
 export function chinaStatsCollectorAuthorized(
   request: Request,
-  environment: Record<string, string | undefined> = process.env,
+  environment?: Record<string, string | undefined>,
 ) {
   if (!chinaStatsCollectorConfigured(environment)) return false;
-  const expected = clean(environment.CHINA_STATS_COLLECTOR_SECRET);
+  const expected = clean((environment ?? process.env).CHINA_STATS_COLLECTOR_SECRET);
   const supplied = clean(request.headers.get("x-ecl-china-stats-secret"));
   return Boolean(supplied) && secureEqual(supplied, expected);
 }

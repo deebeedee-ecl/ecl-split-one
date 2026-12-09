@@ -349,6 +349,33 @@ test("private detail-reference input stays bounded to an exact verified identity
   }), /private match reference/);
 });
 
+test("HTTP broker fails closed when its runtime feature flag is disabled", async (t) => {
+  const handler = createChinaStatsBrokerRequestHandler({
+    secret: SECRET,
+    isEnabled: () => false,
+    lookupPlayer: async () => providerLookup(),
+    fetchDetail: async () => providerDetail(),
+  });
+  const server = http.createServer(handler);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const port = server.address().port;
+  const response = await fetch(`http://127.0.0.1:${port}/china-stats/lookup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ riotId: "Synthetic Player#LAB", areaId: 1 }),
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    code: "broker_disabled",
+    message: "The China Stats broker is disabled.",
+  });
+});
+
 test("progressive HTTP routes keep authorization, projection, and sanitized timing boundaries", async (t) => {
   const handler = createChinaStatsBrokerRequestHandler({
     secret: SECRET,

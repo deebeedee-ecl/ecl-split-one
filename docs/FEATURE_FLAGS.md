@@ -1,12 +1,25 @@
 # Feature flag registry
 
-This document is the canonical inventory and operating contract for ECL runtime feature flags. The machine-readable registry lives in `feature-flags/registry.json` and is consumed by both the web application and report engine.
+This document is the canonical inventory and operating contract for ECL runtime feature flags. The machine-readable registry lives in `report-engine/feature-flags/registry.json` and is consumed by both the web application and report engine. It lives inside the independently deployed report-engine package so the Railway container remains self-contained; the web app imports that same registry and runtime rather than keeping a second copy.
 
-## Current provider
+## Provider boundary
 
-Environment variables remain the only runtime provider. The registry centralizes names, types, parsing policy, ownership, safe fallbacks, affected runtimes, and cleanup conditions without changing deployed values or activation behavior.
+Environment variables remain the default runtime provider. Set the static deployment configuration `ECL_FEATURE_FLAG_PROVIDER=railway` only after a reviewed environment-specific rollout. Railway mode requires a project-scoped `RAILWAY_TOKEN`; the ECL admin session, Railway account tokens, and `RAILWAY_API_TOKEN` are not used by this boundary.
 
-Railway Feature Flags are a planned optional provider, not a current dependency. Adding that provider, creating remote flags, changing a production value, or migrating a consumer requires a separate reviewed release. Railway flags are project-scoped, so production and preview scope separation must be decided before any remote flag is created.
+The web runtime initializes the optional provider through the Next.js server startup hook. The report engine initializes it before dispatching any worker or diagnostic mode. Reads stay synchronous from the SDK's in-memory registry. Initialization failure, an unavailable or stale registry, a missing flag, or a type mismatch keeps the exact legacy environment result. The SDK receives an empty evaluation context: ECL sends no user identifier, account attribute, secret, or personal data for targeting.
+
+Provider initialization uses a two-second default timeout, bounded to 250–10,000 ms through `ECL_FEATURE_FLAG_INIT_TIMEOUT_MS`. Failures do not block ordinary requests or worker polling; the provider retries after a bounded delay and emits sanitized source/reason diagnostics without token values or upstream response text.
+
+No Railway flag has been created or activated by this implementation. Changing the provider selector, configuring a token, creating a remote flag, changing a remote value, or migrating a production consumer remains a separate approval.
+
+## Scope contract
+
+Railway flags are project-scoped rather than environment-scoped. ECL uses two logical scopes and must never reuse one project token across them:
+
+- `ecl-production`: the existing production Railway project scope. Production Vercel and the production report engine must receive the same project token only when a production migration is approved.
+- `ecl-preview`: a separate non-production Railway project scope. Vercel preview and any preview worker must use only this token and must not receive production write credentials.
+
+The concrete project IDs and tokens remain operator-local configuration and are never committed. The separate preview scope must exist and be verified before the first remote pilot flag is created.
 
 ## Active inventory
 
@@ -33,6 +46,6 @@ The desktop reporting and retention switches mentioned in historical desktop doc
 - Preserve the exact legacy parser until a separately reviewed behavior change. The current registry intentionally records differences such as exact `true`, normalized truthy values, and privacy's explicit-`false` opt-out.
 - Production creation, value changes, rollout rules, deployment, and migration remain separate approvals.
 
-## Planned centralized view
+## Centralized view
 
-After a later Railway provider migration, operators will see migrated keys, types, defaults, and targeting rules in Railway **Project Settings → Feature Flags**. The repository registry remains the code-level contract and safe-fallback source; the Railway dashboard becomes the operational control plane.
+After an explicitly approved flag creation and migration, operators will see that migrated key, type, default, and targeting rules in Railway **Project Settings → Feature Flags**. The repository registry remains the code-level contract and safe-fallback source; the Railway dashboard becomes the operational control plane. The ECL admin account is intentionally not a second flag-management control plane.

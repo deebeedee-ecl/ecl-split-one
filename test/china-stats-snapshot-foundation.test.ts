@@ -121,7 +121,7 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
   assert.doesNotMatch(existingEclBoundaries, /china-stats-snapshot|china-stats-preview-access/i);
   assert.match(worker, /REPORT_ENGINE_FETCH_MODE/);
   assert.match(worker, /await processNextJob\(\);[\s\S]*await processNextViewerRefreshJob\(\);[\s\S]*await processNextChinaStatsRefreshJob\(\);/);
-  assert.match(worker, /CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
+  assert.match(worker, /resolveBooleanFeatureFlag\("china-stats\.snapshot-refresh"\)/);
 });
 
 test("snapshot recovery rehearsal stays local, disposable, and plan-neutral", async () => {

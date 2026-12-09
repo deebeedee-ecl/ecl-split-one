@@ -32,7 +32,7 @@ test("China Stats lookup, history, and detail routes are authenticated read-only
 test("web broker client keeps its shared secret server-only and returns normalized DTOs", async () => {
   const [source, registry] = await Promise.all([
     readFile("lib/china-stats-broker.ts", "utf8"),
-    readFile("feature-flags/registry.json", "utf8"),
+    readFile("report-engine/feature-flags/registry.json", "utf8"),
   ]);
   assert.match(source, /import "server-only"/);
   assert.match(source, /china-stats\.broker/);
@@ -71,7 +71,7 @@ test("broker runtime remains opt-in and documents only variable names", async ()
     readFile("report-engine/worker.js", "utf8"),
     readFile(".env.example", "utf8"),
   ]);
-  assert.match(worker, /CHINA_STATS_BROKER_ENABLED/);
+  assert.match(worker, /resolveBooleanFeatureFlag\("china-stats\.broker"\)/);
   assert.match(worker, /CHINA_STATS_BROKER_SECRET/);
   assert.match(worker, /maxUniqueDetails: 5/);
   assert.match(worker, /startChinaStatsBrokerIfEnabled/);
