@@ -54,8 +54,9 @@ test("profile and settings cards allow narrow content to shrink and wrap", async
   assert.match(profile, /break-words text-3xl/);
   assert.match(profile, /flex flex-col items-start gap-3 sm:flex-row/);
   assert.match(profile, /ECL Inhouse/);
-  assert.match(profile, /Riot Ranked/);
+  assert.match(profile, /Solo\/Duo/);
+  assert.match(profile, /\["flex", "Flex"\]/);
   assert.match(profile, /Inhouse Match History/);
   assert.match(profile, /View all inhouse matches/);
-  assert.match(profile, /role="tablist" aria-label="Ranked queue"/);
+  assert.match(profile, /aria-label="Player statistics"/);
 });
