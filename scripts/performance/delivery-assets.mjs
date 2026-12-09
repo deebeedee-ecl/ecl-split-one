@@ -80,6 +80,14 @@ export async function auditDeliveryAssets(root = process.cwd()) {
 
   const profile = await source(root, "components/account/PlayerProfileView.tsx");
   checks.push(booleanCheck("Profile radar waits for viewport proximity", profile.includes("new IntersectionObserver") && profile.includes('import("./ProfilePerformanceRadar")')));
+  checks.push(booleanCheck(
+    "Profile refresh workflows load only when needed",
+    profile.includes('import("./player-profile-live-refresh")') &&
+      profile.includes('import("./manual-lzyumi-refresh")') &&
+      profile.includes('import("./viewer-lzyumi-refresh")') &&
+      !profile.includes('from "@/lib/lzyumi-browser-contract"') &&
+      !profile.includes('from "@/lib/lzyumi-browser-identity"'),
+  ));
 
   return {
     ok: checks.every((check) => check.status === "pass"),
