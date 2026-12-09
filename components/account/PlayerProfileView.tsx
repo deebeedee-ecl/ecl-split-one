@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { BarChart3, CheckCircle2, Crown, RefreshCw, Sparkles, UserCircle } from "lucide-react";
+import { ArrowLeft, BarChart3, CheckCircle2, Crown, Gamepad2, RefreshCw, Sparkles, UserCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useHubBootstrap } from "@/app/(hub)/hub/_components/HubBootstrapProvider";
 import {
@@ -171,6 +171,35 @@ function getCombinedRankedGames(rankedGamesRaw: unknown): LzyumiRecentGame[] {
     return tb.localeCompare(ta);
   });
   return all.slice(0, 10);
+}
+
+type RankedQueue = "solo" | "flex";
+
+function getRankedQueueGames(
+  rankedGamesRaw: unknown,
+  queue: RankedQueue,
+): LzyumiRecentGame[] {
+  const games = getRankedGames(rankedGamesRaw);
+  return (queue === "solo" ? games.soloGames : games.flexGames)
+    .filter((game) => !isAram(game))
+    .sort((a, b) => String(b.titleTime ?? "").localeCompare(String(a.titleTime ?? "")))
+    .slice(0, 10);
+}
+
+function getRankedQueueChampionStats(games: LzyumiRecentGame[]) {
+  const champions = new Map<string, { plays: number; wins: number }>();
+  for (const game of games) {
+    const championId = String(game.championId ?? "").trim();
+    if (!championId || championId === "0") continue;
+    const current = champions.get(championId) ?? { plays: 0, wins: 0 };
+    current.plays += 1;
+    current.wins += game.isWin === 1 ? 1 : 0;
+    champions.set(championId, current);
+  }
+  return [...champions.entries()]
+    .map(([id, values]) => ({ id, ...values }))
+    .sort((a, b) => b.plays - a.plays || b.wins - a.wins)
+    .slice(0, 6);
 }
 
 function parseRecentGameRole(titleTime: string | undefined): string | null {
@@ -357,12 +386,14 @@ function shouldRefreshStats(profile: AccountProfile) {
 
 export default function PlayerProfileView({
   initialProfile,
+  layoutV2Enabled = false,
   manualRefreshPermitsEnabled = false,
   riotIdPrivacyEnabled = true,
   viewerRefreshEnabled = false,
   showPersonalMatchPreview = true,
 }: {
   initialProfile?: AccountProfile;
+  layoutV2Enabled?: boolean;
   manualRefreshPermitsEnabled?: boolean;
   riotIdPrivacyEnabled?: boolean;
   viewerRefreshEnabled?: boolean;
@@ -386,6 +417,7 @@ export default function PlayerProfileView({
   const [verificationMessage, setVerificationMessage] = useState("");
   const [verificationError, setVerificationError] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const [rankedQueue, setRankedQueue] = useState<RankedQueue>("solo");
   const [shouldAutoReport] = useState(() =>
     typeof window !== "undefined" && window.location.search.includes("autoreport=1"),
   );
@@ -795,6 +827,13 @@ export default function PlayerProfileView({
   const soloRank = formatSharedLzyumiRank(ranks.solo);
   const flexRank = formatSharedLzyumiRank(ranks.flex);
   const inhouse = inhouseData?.summary ?? null;
+  const selectedRankedGames = hasValidatedRankedSnapshot
+    ? getRankedQueueGames(profile.lzyumiRankedGames, rankedQueue)
+    : [];
+  const selectedRankedChampions = getRankedQueueChampionStats(selectedRankedGames);
+  const selectedRank = rankedQueue === "solo" ? soloRank : flexRank;
+  const selectedRankRow = rankedQueue === "solo" ? ranks.solo : ranks.flex;
+  const selectedSeasonStats = rankedQueue === "solo" ? seasonStats.solo : seasonStats.flex;
 
   async function requestFreshKookCode() {
     setCodeRequesting(true);
@@ -878,6 +917,246 @@ export default function PlayerProfileView({
     } finally {
       setViewerRefreshStarting(false);
     }
+  }
+
+  if (layoutV2Enabled) {
+    const backHref = isOwnerProfileRoute ? "/hub/dashboard" : "/hub/players";
+    const backLabel = isOwnerProfileRoute ? "Dashboard" : "Players";
+
+    return (
+      <div className="space-y-6">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-2 text-sm font-bold text-[#aeb5da] transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#36D7FF]"
+        >
+          <ArrowLeft aria-hidden="true" size={17} />
+          {backLabel}
+        </Link>
+
+        {!isKookVerified && (
+          <KookVerificationNotice
+            code={verification?.code ?? null}
+            expiresAt={verification?.expiresAt ?? null}
+            requesting={codeRequesting}
+            message={verificationMessage}
+            error={verificationError}
+            onRequestCode={requestFreshKookCode}
+          />
+        )}
+
+        <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_24px_70px_rgba(0,0,0,0.42)]">
+          <div className="relative h-40 sm:h-48 lg:h-52">
+            {safeBannerUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={safeBannerUrl}
+                alt=""
+                className="h-full w-full object-cover"
+                style={{ objectPosition: `50% ${bannerPositionY}%` }}
+              />
+            ) : (
+              <div className="h-full bg-[radial-gradient(circle_at_80%_15%,rgba(72,240,223,0.32),transparent_28%),linear-gradient(135deg,#252b64,#10131f_58%,#07090f)]" />
+            )}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#191a1f] to-transparent" />
+          </div>
+
+          <div className="grid gap-7 px-5 pb-6 sm:px-7 sm:pb-7 lg:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.6fr)] lg:items-start">
+            <div className="-mt-10 flex min-w-0 items-start gap-4 sm:-mt-12 sm:gap-5">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.45rem] bg-[#24262d] text-3xl font-black text-white ring-4 ring-[#191a1f] sm:h-28 sm:w-28">
+                {safeAvatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={safeAvatarUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  initials
+                )}
+              </div>
+
+              <div className="min-w-0 pt-11 sm:pt-12">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
+                    {profile.displayName}
+                  </h1>
+                  {isKookVerified && (
+                    <span
+                      title="KOOK verified"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#19d27f]/12 text-[#19d27f] ring-1 ring-[#19d27f]/35"
+                    >
+                      <CheckCircle2 size={17} strokeWidth={3} />
+                    </span>
+                  )}
+                  {nationality?.code && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`https://flagcdn.com/w40/${nationality.code.toLowerCase()}.png`}
+                      alt={nationality.name}
+                      title={nationality.name}
+                      width={24}
+                      height={17}
+                      className="rounded-sm object-cover shadow-md"
+                    />
+                  )}
+                </div>
+                {showRiotId && (
+                  <p className="mt-1.5 break-words text-sm font-bold text-[#aeb5da]">
+                    {profile.riotName}#{profile.riotTag}
+                    {chinaServerName ? ` · ${chinaServerName}` : ""}
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-4">
+                  {profile.primaryRole && (
+                    <RoleBadge role={profile.primaryRole} label="Primary" />
+                  )}
+                  {profile.secondaryRole && (
+                    <RoleBadge role={profile.secondaryRole} label="Secondary" />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-5 pt-1 md:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.08fr)]">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#aeb5da]">ECL</p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <ProfileSummaryMetric label="ELO" value={inhouseLoading ? "..." : String(inhouse?.elo ?? 800)} accent="text-[#ffd84d]" />
+                  <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} accent="text-[#ff1728]" />
+                  <ProfileSummaryMetric label="W / L" value={inhouseLoading ? "..." : `${inhouse?.wins ?? 0}-${inhouse?.losses ?? 0}`} />
+                  <ProfileSummaryMetric label="Avg KDA" value={inhouseLoading ? "..." : (inhouse?.averageKda ?? 0).toFixed(2)} />
+                </div>
+              </div>
+
+              <div className="hidden bg-white/[0.1] md:block" />
+
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#aeb5da]">Riot</p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <ProfileRankSummary
+                    label="Solo/Duo"
+                    rank={soloRank}
+                    color={getSharedLzyumiTierColor(ranks.solo?.tier)}
+                  />
+                  <ProfileRankSummary
+                    label="Flex"
+                    rank={flexRank}
+                    color={getSharedLzyumiTierColor(ranks.flex?.tier)}
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className={`text-xs font-black ${
+                      viewerRefreshActive || refreshingStats
+                        ? "animate-pulse text-[#ffd84d]"
+                        : viewerRefreshResult?.status === "unavailable" || viewerRefreshResult?.status === "failure" || statRefreshError
+                          ? "text-[#ff6b6b]"
+                          : viewerCooldownActive || manualCooldownActive
+                            ? "text-[#ffd84d]"
+                            : "text-[#48f0df]"
+                    }`}>
+                      {viewerRefreshActive || refreshingStats
+                        ? "Refreshing ranked snapshot..."
+                        : viewerCooldownActive || manualCooldownActive
+                          ? "Refresh on cooldown"
+                          : viewerRefreshResult?.status === "unavailable"
+                            ? "Refresh unavailable"
+                            : viewerRefreshResult?.status === "failure" || statRefreshError
+                              ? "Update failed"
+                              : viewerRefreshResult?.status === "success" || statRefreshSucceeded
+                                ? "Ranked snapshot updated"
+                                : `Updated ${lastUpdatedLabel}`}
+                    </p>
+                    {snapshotStatusMessage && (
+                      <p className="mt-1 text-[11px] font-semibold leading-4 text-[#6b7280]">
+                        {snapshotStatusMessage}
+                      </p>
+                    )}
+                  </div>
+
+                  {isOwnerProfileRoute && (
+                    <button
+                      type="button"
+                      onClick={manuallyRefreshLeagueData}
+                      disabled={refreshingStats || !manualRefreshNeeded || manualCooldownActive}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
+                    >
+                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${refreshingStats ? "animate-spin" : ""}`} />
+                      {refreshingStats
+                        ? "Refreshing..."
+                        : manualCooldownActive
+                          ? "Cooldown"
+                          : manualRefreshNeeded
+                            ? "Refresh ranked"
+                            : "Up to date"}
+                    </button>
+                  )}
+                  {!isOwnerProfileRoute && viewerRefreshResult && (
+                    <button
+                      type="button"
+                      onClick={refreshViewedLeagueData}
+                      disabled={
+                        viewerRefreshActive ||
+                        viewerCooldownActive ||
+                        viewerRefreshResult.status === "unavailable" ||
+                        viewerRefreshResult.status === "success"
+                      }
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
+                    >
+                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${viewerRefreshActive ? "animate-spin" : ""}`} />
+                      {viewerRefreshActive
+                        ? "Refreshing..."
+                        : viewerCooldownActive
+                          ? "Cooldown"
+                          : viewerRefreshResult.status === "success"
+                            ? "Updated"
+                            : viewerRefreshResult.status === "unavailable"
+                              ? "Unavailable"
+                              : "Refresh ranked"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="ecl-inhouse-heading" className="space-y-5">
+          <ProfileSectionHeading
+            id="ecl-inhouse-heading"
+            title="ECL Inhouse"
+            description="Community matches · ECL rating"
+            tone="inhouse"
+          />
+          <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)_22rem]">
+            <DeferredPerformanceRadar data={inhouse?.performance ?? []} loading={inhouseLoading} />
+            <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
+            <HighlightsPanel summary={inhouse} loading={inhouseLoading} />
+          </div>
+          {showPersonalMatchPreview && (
+            <InhouseMatchHistory
+              data={inhouseData}
+              loading={inhouseLoading}
+            />
+          )}
+        </section>
+
+        <section aria-labelledby="riot-ranked-heading" className="space-y-5">
+          <ProfileSectionHeading
+            id="riot-ranked-heading"
+            title="Riot Ranked"
+            description="Official ranked queues"
+            tone="ranked"
+          />
+          <RankedQueuePanel
+            queue={rankedQueue}
+            onQueueChange={setRankedQueue}
+            rank={selectedRank}
+            rankColor={getSharedLzyumiTierColor(selectedRankRow?.tier)}
+            stats={selectedSeasonStats}
+            champions={selectedRankedChampions}
+            games={selectedRankedGames}
+          />
+        </section>
+      </div>
+    );
   }
 
   return (
@@ -1126,6 +1405,346 @@ export default function PlayerProfileView({
           loading={inhouseLoading}
         />
       )}
+    </div>
+  );
+}
+
+function ProfileSummaryMetric({
+  label,
+  value,
+  accent = "text-white",
+}: {
+  label: string;
+  value: string;
+  accent?: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2.5 ring-1 ring-white/[0.06]">
+      <p className="text-[9px] font-black uppercase tracking-[0.13em] text-[#aeb5da]">{label}</p>
+      <p className={`mt-1 truncate text-xl font-black leading-none ${accent}`}>{value}</p>
+    </div>
+  );
+}
+
+function ProfileRankSummary({
+  label,
+  rank,
+  color,
+}: {
+  label: string;
+  rank: { label: string; lp: number | null };
+  color: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2.5 ring-1 ring-white/[0.06]">
+      <p className="text-[9px] font-black uppercase tracking-[0.13em] text-[#aeb5da]">{label}</p>
+      <p className={`mt-1 truncate text-base font-black leading-tight ${color}`}>{rank.label}</p>
+      {rank.lp !== null && <p className="mt-0.5 text-[10px] font-bold text-[#6b7280]">{rank.lp} LP</p>}
+    </div>
+  );
+}
+
+function ProfileSectionHeading({
+  id,
+  title,
+  description,
+  tone,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  tone: "inhouse" | "ranked";
+}) {
+  const classes = tone === "inhouse"
+    ? "border-[#ce54ff]/70 bg-[linear-gradient(90deg,rgba(91,37,115,0.72),rgba(79,24,51,0.62))]"
+    : "border-[#36D7FF]/70 bg-[linear-gradient(90deg,rgba(0,112,145,0.66),rgba(0,55,92,0.62))]";
+  return (
+    <div className={`flex flex-col gap-2 rounded-2xl border px-5 py-4 sm:flex-row sm:items-center sm:gap-5 ${classes}`}>
+      <h2 id={id} className="text-xl font-black uppercase tracking-[0.02em] text-white sm:text-2xl">
+        {title}
+      </h2>
+      <span className="hidden h-7 w-px bg-white/35 sm:block" />
+      <p className="text-sm font-semibold text-white/80">{description}</p>
+    </div>
+  );
+}
+
+function HighlightsPanel({
+  summary,
+  loading,
+}: {
+  summary: InhouseProfileData["summary"];
+  loading: boolean;
+}) {
+  const value = (number: number | undefined) => (loading ? "..." : String(number ?? 0));
+  const highlights = [
+    { label: "MVP", value: value(summary?.mvps), color: "text-[#ffd84d]", bg: "bg-[#ffd84d]/10" },
+    { label: "SVP", value: value(summary?.svps), color: "text-[#c0c0c0]", bg: "bg-white/[0.06]" },
+    { label: "Games", value: value(summary?.games), color: "text-[#48f0df]", bg: "bg-[#48f0df]/10" },
+    { label: "Current streak", value: loading ? "..." : summary?.streakLabel ?? "-", color: "text-[#ff6b6b]", bg: "bg-[#ff6b6b]/10" },
+  ];
+
+  return (
+    <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+      <div className="flex items-center gap-3">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#8b7cff]/14 text-[#c9c2ff]">
+          <Crown size={24} />
+        </span>
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Inhouse only</p>
+          <h3 className="text-xl font-black text-white">Highlights</h3>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        {highlights.map((highlight) => (
+          <div key={highlight.label} className={`rounded-2xl p-4 ${highlight.bg}`}>
+            <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#aeb5da]">{highlight.label}</p>
+            <p className={`mt-1 text-2xl font-black ${highlight.color}`}>{highlight.value}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function InhouseMatchHistory({
+  data,
+  loading,
+}: {
+  data: InhouseProfileData | null;
+  loading: boolean;
+}) {
+  const [showAllMatches, setShowAllMatches] = useState(false);
+  const ledger = data?.lpLedger ?? null;
+  const gamesById = new Map((data?.games ?? []).map((game) => [game.id, game]));
+  const allEntries = (ledger?.entries ?? []).map((entry) => ({
+    ...entry,
+    role: gamesById.get(entry.id)?.role ?? null,
+    championId: gamesById.get(entry.id)?.championId ?? null,
+  }));
+  const visibleEntries = showAllMatches ? allEntries : allEntries.slice(0, 6);
+
+  const dateLabel = (iso: string) => new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+
+  return (
+    <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+      <div className="flex flex-col gap-4 border-b border-white/[0.08] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#8b7cff]/14 text-[#c9c2ff]">
+            <Gamepad2 size={22} />
+          </span>
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Active ranked-inhouse season</p>
+            <h3 className="text-xl font-black text-white">Inhouse Match History</h3>
+          </div>
+        </div>
+        {!loading && ledger && (
+          <div className="rounded-xl bg-black/20 px-4 py-2.5 ring-1 ring-white/[0.08]">
+            <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#8f97b5]">LP trend</p>
+            <p className="mt-0.5 text-sm font-black text-white">
+              {ledger.startingElo} <span className="text-[#6b7280]">→</span> <span className="text-[#ffd84d]">{ledger.displayedElo}</span>
+              <span className="ml-2 text-xs text-[#19d27f]">{ledger.gameLp >= 0 ? "+" : ""}{ledger.gameLp} games</span>
+              {ledger.inactivityDecay > 0 && <span className="ml-2 text-xs text-[#ff6b6b]">−{ledger.inactivityDecay} inactivity</span>}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="px-6 py-10 text-center text-sm font-semibold text-[#ffd84d]">
+          <span className="animate-pulse">Loading inhouse history…</span>
+        </div>
+      ) : !ledger ? (
+        <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No active season match history is available.</div>
+      ) : visibleEntries.length === 0 ? (
+        <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No inhouse matches recorded this season.</div>
+      ) : (
+        <>
+          <div
+            className="overflow-x-auto px-3 sm:px-5"
+            tabIndex={0}
+            aria-label="Recent inhouse matches and LP changes"
+          >
+            <table className="w-full min-w-[58rem] text-sm">
+              <thead>
+                <tr className="border-b border-white/[0.08]">
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Game</th>
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Date</th>
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Champion / role</th>
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Result</th>
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">KDA</th>
+                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">LP</th>
+                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Rating</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {visibleEntries.map((game) => (
+                  <tr key={game.id} className="transition hover:bg-white/[0.03]">
+                    <td className="px-3 py-3.5 font-black text-[#d7dcff]">
+                      <Link className="underline decoration-white/20 underline-offset-4 hover:text-white" href={inhouseMatchHref({ id: game.gameLabel, routeId: game.matchId })}>
+                        {game.gameLabel}
+                      </Link>
+                      {game.isMVP && <span className="ml-2 rounded-full bg-[#ffd84d] px-1.5 py-0.5 text-[9px] font-black text-black">MVP</span>}
+                      {game.isSVP && <span className="ml-2 rounded-full bg-[#aeb5da] px-1.5 py-0.5 text-[9px] font-black text-black">SVP</span>}
+                    </td>
+                    <td className="px-3 py-3.5 text-[#8f97b5]">{dateLabel(game.date)}</td>
+                    <td className="px-3 py-3.5">
+                      <div className="flex items-center gap-2">
+                        {game.championId ? <ChampionIcon id={game.championId} size={32} /> : <span className="h-8 w-8 rounded-full bg-white/[0.06]" />}
+                        {game.role ? <RoleIcon role={game.role} size={17} /> : <span className="text-xs text-[#6b7280]">—</span>}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${game.isWin ? "bg-[#48f0df]/10 text-[#48f0df]" : "bg-[#ff1728]/10 text-[#ff1728]"}`}>
+                        {game.isWin ? "WIN" : "LOSS"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3.5 font-bold text-[#c6ccd8]">{game.kills}/{game.deaths}/{game.assists}</td>
+                    <td className={`px-3 py-3.5 text-right font-black ${game.lpChange >= 0 ? "text-[#19d27f]" : "text-[#ff6b6b]"}`}>
+                      {game.lpChange >= 0 ? "+" : ""}{game.lpChange}
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-black text-[#ffd84d]">
+                      {typeof game.eloBefore === "number" && typeof game.eloAfter === "number" ? `${game.eloBefore} → ${game.eloAfter}` : "Unavailable"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {allEntries.length > 6 && (
+            <div className="border-t border-white/[0.08] p-4 sm:p-5">
+              <button
+                type="button"
+                aria-expanded={showAllMatches}
+                onClick={() => setShowAllMatches((current) => !current)}
+                className="flex w-full items-center justify-center rounded-xl bg-[#0f66d8] px-4 py-3 text-sm font-black text-white transition hover:bg-[#247cf0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
+              >
+                {showAllMatches ? "Show latest 6 matches" : `View all inhouse matches (${allEntries.length})`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function RankedQueuePanel({
+  queue,
+  onQueueChange,
+  rank,
+  rankColor,
+  stats,
+  champions,
+  games,
+}: {
+  queue: RankedQueue;
+  onQueueChange: (queue: RankedQueue) => void;
+  rank: { label: string; lp: number | null };
+  rankColor: string;
+  stats: { rate: number; total: number } | null;
+  champions: Array<{ id: string; plays: number; wins: number }>;
+  games: LzyumiRecentGame[];
+}) {
+  const queueLabel = queue === "solo" ? "Solo/Duo" : "Flex";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex w-full max-w-sm rounded-xl bg-[#191a1f] p-1 ring-1 ring-white/[0.1]" role="tablist" aria-label="Ranked queue">
+          {(["solo", "flex"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="tab"
+              id={`ranked-queue-${option}-tab`}
+              aria-controls="ranked-queue-panel"
+              aria-selected={queue === option}
+              onClick={() => onQueueChange(option)}
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-black transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF] ${queue === option ? "bg-[#0f66d8] text-white" : "text-[#aeb5da] hover:text-white"}`}
+            >
+              {option === "solo" ? "Solo/Duo" : "Flex"}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#191a1f] px-4 py-3 ring-1 ring-white/[0.08]">
+          <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#6b7280]">{queueLabel}</span>
+          <strong className={rankColor}>{rank.label}{rank.lp !== null ? ` · ${rank.lp} LP` : ""}</strong>
+          {stats && <span className="text-xs font-bold text-[#aeb5da]">{stats.rate.toFixed(1)}% WR · {stats.total} games</span>}
+        </div>
+      </div>
+
+      <div
+        id="ranked-queue-panel"
+        role="tabpanel"
+        aria-labelledby={`ranked-queue-${queue}-tab`}
+        className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"
+      >
+        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+          <div className="flex items-center gap-3">
+            <Sparkles className="text-[#36D7FF]" size={20} />
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
+              <h3 className="text-lg font-black text-white">Recent Champions</h3>
+            </div>
+          </div>
+          {champions.length === 0 ? (
+            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} champion data found.</p>
+          ) : (
+            <div className="mt-6 flex flex-wrap gap-4">
+              {champions.map((champion) => (
+                <div key={champion.id} className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 ring-1 ring-white/[0.06]">
+                  <ChampionIcon id={champion.id} size={42} />
+                  <div>
+                    <p className="text-sm font-black text-white">{champion.plays}G</p>
+                    <p className="text-[10px] font-bold text-[#8f97b5]">{champion.wins}W</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+          <div className="flex items-center gap-3">
+            <BarChart3 className="text-[#36D7FF]" size={20} />
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
+              <h3 className="text-lg font-black text-white">Ranked Games</h3>
+            </div>
+          </div>
+          {games.length === 0 ? (
+            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} games found.</p>
+          ) : (
+            <div className="mt-6 flex flex-wrap gap-3">
+              {games.map((game, index) => {
+                const championId = game.championId ?? "0";
+                const isWin = game.isWin === 1;
+                const role = parseRecentGameRole(game.titleTime) ?? parseRoleFromTitleTime(game.titleTime);
+                return (
+                  <div key={`${championId}-${game.titleTime ?? index}`} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2 ring-1 ring-white/[0.06]">
+                    <div className="relative">
+                      <ChampionIcon id={championId} size={38} />
+                      <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#191a1f] ${isWin ? "bg-[#48f0df]" : "bg-[#ff1728]"}`} />
+                    </div>
+                    <div>
+                      <p className={`text-[10px] font-black ${isWin ? "text-[#48f0df]" : "text-[#ff6b6b]"}`}>{isWin ? "WIN" : "LOSS"}</p>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        {role && <RoleIcon role={role} size={13} />}
+                        <span className="text-[9px] font-bold text-[#8f97b5]">{queueLabel}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

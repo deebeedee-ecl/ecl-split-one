@@ -5,6 +5,7 @@ import { HubShell } from "../../_components/HubShell";
 import { toPublicPlayerProfileDto } from "@/lib/account-profile-dto";
 import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
 import { isLzyumiViewerRefreshEnabled } from "@/lib/lzyumi-viewer-refresh-runtime";
+import { isPlayerProfileLayoutV2Enabled } from "@/lib/player-profile-layout-runtime";
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "icn1";
@@ -58,6 +59,7 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
 
   const riotIdPrivacyEnabled = isRiotIdPrivacyEnabled();
   const publicProfile = toPublicPlayerProfileDto(profile, riotIdPrivacyEnabled);
+  const playerProfileLayoutV2Enabled = isPlayerProfileLayoutV2Enabled();
 
   const subtitle = publicProfile.riotName && publicProfile.riotTag
     ? `${publicProfile.riotName}#${publicProfile.riotTag}${
@@ -71,9 +73,11 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
       eyebrow="Player Profile"
       title={profile.displayName}
       description={subtitle}
+      hideHeader={playerProfileLayoutV2Enabled}
     >
       <PlayerProfileView
         initialProfile={publicProfile}
+        layoutV2Enabled={playerProfileLayoutV2Enabled}
         riotIdPrivacyEnabled={riotIdPrivacyEnabled}
         viewerRefreshEnabled={isLzyumiViewerRefreshEnabled()}
       />

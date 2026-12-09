@@ -22,6 +22,7 @@ test("Hub shell reflows its navigation and page header before the desktop breakp
   assert.match(shell, /text-3xl[\s\S]*lg:text-5xl/);
   assert.match(shell, /hidden w-64[\s\S]*lg:block/);
   assert.match(shell, /focus-visible:outline-2/);
+  assert.doesNotMatch(shell, /bg-\[\#0755C9\][\s\S]*>\s*Hub\s*</);
   assert.match(logout, /hidden w-64[\s\S]*lg:block/);
   assert.match(logout, /focus-visible:outline-2/);
 });
@@ -52,4 +53,9 @@ test("profile and settings cards allow narrow content to shrink and wrap", async
   assert.match(settings, /min-w-0 w-full max-w-full text-xs/);
   assert.match(profile, /break-words text-3xl/);
   assert.match(profile, /flex flex-col items-start gap-3 sm:flex-row/);
+  assert.match(profile, /ECL Inhouse/);
+  assert.match(profile, /Riot Ranked/);
+  assert.match(profile, /Inhouse Match History/);
+  assert.match(profile, /View all inhouse matches/);
+  assert.match(profile, /role="tablist" aria-label="Ranked queue"/);
 });
