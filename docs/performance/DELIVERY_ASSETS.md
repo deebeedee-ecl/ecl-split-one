@@ -75,6 +75,20 @@ Two clean Node 22 production builds from the same commit base were served locall
 
 The before build requested the 14,261-byte chunk containing the signed-browser refresh contract during initial navigation. The after build did not request any chunk containing the owner, manual, or viewer refresh endpoints. Those workflows now load only for a stale owner refresh, an explicit manual refresh, or an enabled viewer-refresh eligibility/action path.
 
+### Issue #34 inhouse read boundaries
+
+The issue #34 inhouse slice aligned the component graph with the #23/#29 DTO split. The recent-five selector remains interactive and imports the pure match report, while the summary archive and standalone detail route now render outside a client boundary. The existing report presentation and DTO values are unchanged; an unreferenced `GoldDiffChart` prototype was removed instead of being preserved as dormant production code.
+
+The same clean Node 22 / Next 16.5 analyzer command was run immediately before and after the extraction:
+
+| Route | Before client reachability | After client reachability | Delta |
+| --- | ---: | ---: | ---: |
+| `/hub/inhouses` | 494,068 B | 493,540 B | -528 B (-0.1%) |
+| `/hub/inhouses/archive` | 494,068 B | 488,347 B | -5,721 B (-1.2%) |
+| `/hub/inhouses/[matchId]` | 495,617 B | 488,347 B | -7,270 B (-1.5%) |
+
+The archive and detail routes now have the same client reachability because neither owns route-specific client state. The recent-five route keeps its selector and report code by design; moving that visible interaction behind another request would not be a justified win.
+
 ## Enforced asset guardrails
 
 `npm run audit:delivery-assets` fails when:

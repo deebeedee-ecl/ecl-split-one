@@ -4,9 +4,10 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  InhouseArchiveClient,
-  InhouseMatchHistoryClient,
-} from "../app/(hub)/hub/inhouses/InhouseMatchHistoryClient";
+  InhouseArchiveView,
+  InhouseMatchDetailView,
+} from "../app/(hub)/hub/inhouses/InhouseMatchViews";
+import { InhouseMatchHistoryClient } from "../app/(hub)/hub/inhouses/InhouseMatchHistoryClient";
 import {
   decodeInhouseArchiveCursor,
   fetchInhouseArchivePage,
@@ -205,6 +206,44 @@ test("legacy provider evidence preserves the displayed match projection", async 
   });
 });
 
+test("detail presentation renders the bounded live-match DTO", async () => {
+  const db = {
+    match: {
+      findFirst: async () => detailFixture,
+      findMany: async () => { throw new Error("detail rendering must not load the archive"); },
+    },
+  };
+  const match = await fetchInhouseMatchDetail(detailFixture.id, db as never);
+
+  assert.ok(match);
+  const html = renderToStaticMarkup(createElement(InhouseMatchDetailView, { match }));
+  assert.match(html, /IH - 101/);
+  assert.match(html, /Blue Side/);
+  assert.match(html, /Red Side/);
+  assert.match(html, /30:45/);
+  assert.match(html, /ECL Ranked Inhouses/);
+});
+
+test("archive and standalone detail render outside the interactive client boundary", async () => {
+  const [recentClient, views, archivePage, detailPage] = await Promise.all([
+    readFile("app/(hub)/hub/inhouses/InhouseMatchHistoryClient.tsx", "utf8"),
+    readFile("app/(hub)/hub/inhouses/InhouseMatchViews.tsx", "utf8"),
+    readFile("app/(hub)/hub/inhouses/archive/page.tsx", "utf8"),
+    readFile("app/(hub)/hub/inhouses/[matchId]/page.tsx", "utf8"),
+  ]);
+
+  assert.match(recentClient, /^"use client";/);
+  assert.match(recentClient, /import \{ InhouseMatchReport \} from "\.\/InhouseMatchViews"/);
+  assert.doesNotMatch(recentClient, /InhouseArchiveView|InhouseMatchDetailView/);
+  assert.doesNotMatch(views, /^"use client";/);
+  assert.match(views, /export function InhouseArchiveView/);
+  assert.match(views, /export function InhouseMatchDetailView/);
+  assert.match(views, /export function InhouseMatchReport/);
+  assert.doesNotMatch(views, /GoldDiffChart|buildGoldDiffAreas/);
+  assert.match(archivePage, /from "\.\.\/InhouseMatchViews"/);
+  assert.match(detailPage, /from "\.\.\/InhouseMatchViews"/);
+});
+
 test("archive keyset pagination is bounded, deterministic, and has no duplicate or missing rows", async () => {
   const rows = Array.from({ length: 55 }, (_, index) => ({
     ...summaryFixture,
@@ -312,7 +351,7 @@ test("an empty successful read renders honest list and archive empty states", as
   const recentHtml = renderToStaticMarkup(createElement(InhouseMatchHistoryClient, {
     liveMatches: [],
   }));
-  const archiveHtml = renderToStaticMarkup(createElement(InhouseArchiveClient, {
+  const archiveHtml = renderToStaticMarkup(createElement(InhouseArchiveView, {
     liveMatches: [],
   }));
 
@@ -322,7 +361,7 @@ test("an empty successful read renders honest list and archive empty states", as
 });
 
 test("archive renders cursor navigation without exposing cursor contents as data", () => {
-  const html = renderToStaticMarkup(createElement(InhouseArchiveClient, {
+  const html = renderToStaticMarkup(createElement(InhouseArchiveView, {
     liveMatches: [{
       routeId: summaryFixture.id,
       id: summaryFixture.roundLabel,

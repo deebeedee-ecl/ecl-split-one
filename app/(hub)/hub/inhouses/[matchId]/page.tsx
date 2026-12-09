@@ -1,5 +1,5 @@
 import { HubShell } from "../../_components/HubShell";
-import { InhouseMatchDetailClient } from "../InhouseMatchHistoryClient";
+import { InhouseMatchDetailView } from "../InhouseMatchViews";
 import { fetchInhouseMatchDetail } from "@/lib/inhouse-matches";
 import { notFound } from "next/navigation";
 
@@ -22,7 +22,7 @@ export default async function InhouseMatchPage({
       description="Full match statistics, draft, damage, objectives, and standouts."
       hideHeader
     >
-      <InhouseMatchDetailClient match={match} />
+      <InhouseMatchDetailView match={match} />
     </HubShell>
   );
 }

@@ -27,8 +27,14 @@ test("Hub shell reflows its navigation and page header before the desktop breakp
 });
 
 test("confirmed wide Inhouses content is responsive or contained by a keyboard scroller", async () => {
-  const inhouses = await source("app/(hub)/hub/inhouses/InhouseMatchHistoryClient.tsx");
+  const [recentClient, serverViews] = await Promise.all([
+    source("app/(hub)/hub/inhouses/InhouseMatchHistoryClient.tsx"),
+    source("app/(hub)/hub/inhouses/InhouseMatchViews.tsx"),
+  ]);
+  const inhouses = `${recentClient}\n${serverViews}`;
 
+  assert.match(recentClient, /^"use client";/);
+  assert.doesNotMatch(serverViews, /^"use client";/);
   assert.match(inhouses, /aria-label="Full inhouse match archive"/);
   assert.match(inhouses, /tabIndex=\{0\}/);
   assert.match(inhouses, /overflow-x-auto[\s\S]*min-w-\[58rem\]/);

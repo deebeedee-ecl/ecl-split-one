@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { HubShell } from "../../_components/HubShell";
-import { InhouseArchiveClient } from "../InhouseMatchHistoryClient";
+import { InhouseArchiveView } from "../InhouseMatchViews";
 import { fetchInhouseArchivePageCached } from "@/lib/inhouse-read-cache";
 import { InvalidInhouseArchiveCursorError } from "@/lib/inhouse-matches";
 import {
@@ -42,7 +42,7 @@ export default async function InhouseArchivePage({
         description="The latest accepted inhouse games with quick access to full post-game reports."
         hideHeader
       >
-        <InhouseArchiveClient
+        <InhouseArchiveView
           liveMatches={archivePage.matches}
           nextCursor={archivePage.nextCursor}
           isFirstPage={!after}
