@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import { prisma } from "@/lib/prisma";
 import { notesWithCaptainDecision, parseWorldCupApplication } from "@/lib/world-cup-applications";
+import { acceptsEventApplications, worldCupEvent } from "@/lib/event-lifecycle";
 
 function clean(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -11,6 +12,13 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  if (!acceptsEventApplications(worldCupEvent)) {
+    return NextResponse.json(
+      { error: `${worldCupEvent.name} captain decisions are closed.` },
+      { status: 409, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
   try {
     const account = await getAccountFromRequest(req);
     if (!account) {

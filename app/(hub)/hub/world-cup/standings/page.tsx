@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { countryNameLabel } from "@/lib/world-cup-countries";
 import { WorldCupNav } from "../WorldCupNav";
 import { WorldCupFlag } from "../WorldCupFlag";
+import { WorldCupArchiveNotice } from "../WorldCupArchiveNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -65,10 +66,11 @@ export default async function WorldCupStandingsPage() {
           Standings
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-[#C9DFEB]">
-          Approved teams are staged here before the bracket begins on Sep 18th.
+          Historical team board retained from the completed World Cup.
         </p>
       </header>
       <WorldCupNav active="standings" />
+      <WorldCupArchiveNotice />
 
       <section className="overflow-hidden border border-[#0797F2]/30 bg-[#061C4A]/92">
         <div className="grid grid-cols-[4rem_minmax(0,1fr)_10rem_8rem_8rem] border-b border-[#36D7FF]/12 bg-[#020817]/42 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-[#77CFFF]">
@@ -97,20 +99,20 @@ export default async function WorldCupStandingsPage() {
               </span>
               <span>0-0</span>
               <span>0</span>
-              <span>Ready</span>
+              <span>Archived</span>
             </Link>
           ))}
           {teams.length === 0 && (
             <div className="p-8 text-sm font-semibold text-[#C9DFEB]">
-              Approved teams will appear here once admins lock them in.
+              No archived team records are available.
             </div>
           )}
         </div>
       </section>
 
       <section className="mt-5 grid gap-4 md:grid-cols-2">
-        <Info title="Format" text="Double elimination. Standings will reflect bracket progress once fixtures are live." icon={<Trophy size={18} />} />
-        <Info title="Admin Locked" text="Only approved teams appear here, keeping the public board clean while signups are pending." icon={<ShieldCheck size={18} />} />
+        <Info title="Format" text="The event used a double-elimination format. This board is retained as historical context." icon={<Trophy size={18} />} />
+        <Info title="Read only" text="Archived records remain visible, while registration and roster changes are closed." icon={<ShieldCheck size={18} />} />
       </section>
     </HubShell>
   );

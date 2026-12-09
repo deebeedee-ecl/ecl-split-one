@@ -1,6 +1,6 @@
 # ECL UI walkthrough
 
-Last reviewed: 2026-11-26
+Last reviewed: 2026-12-09
 
 ## Scope and evidence
 
@@ -25,6 +25,11 @@ The current public header presents:
 - Log in
 - Sign up
 
+The first tournament link is derived from the featured event in
+`lib/event-lifecycle.ts`; desktop and mobile navigation therefore switch
+together. Split II is currently featured as a completed tournament, while the
+World Cup lives under the past-event archive.
+
 The footer presents Terms & Conditions, Admin Login, and Contact Us.
 
 The public header, mobile navigation, and footer are owned by the `(public)` route-group layout. The public `/hub` introduction remains inside that shell, while `/hub/*` application routes use a separate `(hub)` layout boundary and do not render the public chrome behind the Hub surface.
@@ -39,11 +44,11 @@ The home page positions ECL around a five-step loop: link a player profile → j
 | `/hub` | Public Hub introduction; “Enter the Hub” leads to `/hub/dashboard` | Live public |
 | `/news` | News index | Current code; live fetch was unavailable |
 | `/how-to-play` | Ionia/WeGame/KOOK onboarding, launch/language troubleshooting, support form | Live public |
-| `/split-ii` | Split II event landing, dates/format, login CTA, rules CTA | Live public |
+| `/split-ii` | Completed Split II champion/archive landing, dates, Hub results CTA, and rules | Current code and production release |
 | `/tournaments` | Past-tournament archive | Current code; live fetch was unavailable |
 | `/tournaments/winter-cup` | Winter Cup archive | Current code |
 | `/tournaments/split-one` | Split One archive | Current code |
-| `/tournaments/world-cup` | World Cup event/archive landing and roster CTAs | Current code plus indexed public snapshot |
+| `/tournaments/world-cup` | Completed World Cup archive landing and read-only record links | Current code plus indexed public snapshot |
 | `/free-agents` | Approved/signed free-agent directory; displays player identity, roles, rank, and roster status but not submitted email or contact/application notes | Current code |
 | `/register/free-agent` | Public free-agent submission; email and notes are disclosed as admin-only before submission | Current code |
 | `/login` | Email/password login and password-reset link | Live public |
@@ -337,15 +342,22 @@ Riot IDs are result snapshots, not links to an ECL account.
 
 ### World Cup
 
-The repository also contains a full World Cup route family:
+The repository also contains a World Cup archive route family:
 
 - archive/event landing;
-- find team, create team, apply, and personal team status;
-- players, standings, fixtures, and team/captain dashboard.
+- read-only rosters, players, standings, fixtures, personal record, and team pages;
+- legacy apply and create-team URLs that redirect to the archive overview.
 
-World Cup pages define their own local navigation (Archive, Teams, Players, Standings, Fixtures), but the current global Hub sidebar has no World Cup item. These routes are therefore event/CTA/direct-link surfaces rather than primary Hub navigation in the current shell.
+World Cup pages define archive-local navigation (Overview, Rosters, Players,
+Standings, Fixtures), but the current global Hub sidebar has no World Cup item.
+These routes are direct historical surfaces rather than primary Hub navigation.
 
-The authenticated pass confirmed that direct World Cup routes remain deployed and populated. Their page copy still references a September team deadline/start while the primary site and dashboard are centered on Split II in October/November, so they currently read as a stale but reachable event surface.
+World Cup Hub routes are read-only archive surfaces. The September dates are
+labelled as historical and come from the shared event catalog. No archive page
+offers team creation, an application, an open roster slot, or a captain
+decision. The matching World Cup-shaped API writes fail with `409` before
+authentication or database access; generic non-World-Cup registration routes
+remain separate.
 
 ## Admin shell
 
@@ -385,8 +397,8 @@ This is a navigation inventory, not a security endorsement. Admin authentication
 
 ## Observed drift and follow-up checks
 
-- Split II completion changes the global tournament link, homepage banner, public Split II landing page, and Hub dashboard from draft/signup language to the championship result. Older indexed/crawled snapshots can retain earlier event copy, so recheck all public pages in a real browser after each event-nav switch.
-- The dashboard is hard-wired to the current event, while older event route families remain in the app. A future neutral dashboard/event switcher needs an explicit product decision rather than another one-off replacement.
+- The featured-event catalog changes the global tournament link, homepage banner, public event link, and Hub dashboard description together. Older indexed/crawled snapshots can retain earlier event copy, so recheck all public pages in a real browser after each event-nav switch.
+- The dashboard intentionally represents the featured event rather than being event-neutral. Older event families remain explicit read-only archives; a future neutral dashboard still needs a separate product decision.
 - Inhouse recent-five and first-archive-page projections use a bounded five-minute tagged cache; every supported accepted-result boundary expires that tag immediately after its atomic commit. Older cursor pages and detail reads remain live database reads, while versioned champion metadata is parsed once per server process and naturally refreshes on deploy/restart.
 - Historical evidence from the 2026-11-07 authenticated walkthrough showed React production hydration error `#418` on every audited Hub route. The shared Hub bootstrap introduced afterward now exposes the same deterministic `loading` snapshot to server rendering and the first client render, then resolves auth in an effect. A 2026-11-12 follow-up found no hydration error on cold desktop/mobile Hub loads or synthetic authenticated client navigation; retain the focused bootstrap snapshot test and browser-console assertion so browser storage cannot re-enter the initial render path.
 - Historical evidence from 2026-11-07 captured a Recharts width/height `-1` warning. The current chart supplies positive initial/minimum dimensions; retain a browser-console assertion in preview checks so a responsive-layout regression is not hidden.

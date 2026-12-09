@@ -1,6 +1,6 @@
 # ECL product context
 
-Last reviewed: 2026-11-07
+Last reviewed: 2026-12-09
 
 ## Purpose
 
@@ -89,7 +89,7 @@ Tournament registration and approved-result identities are immutable event evide
 
 ## Current navigation
 
-**Verified current from the 2026-11-07 code, supplied account screenshot, and an authenticated read-only Playwright walkthrough of the deployed Hub.**
+**Verified current from the code through 2026-12-09, supplied account screenshot, and authenticated read-only Playwright walkthroughs of the deployed Hub.**
 
 The detailed evidence-based route and page map is maintained in [`UI_WALKTHROUGH.md`](UI_WALKTHROUGH.md).
 
@@ -102,6 +102,12 @@ The detailed evidence-based route and page map is maintained in [`UI_WALKTHROUGH
 - Tournaments: completed Split II results/archive and past tournament archive
 - Log in / Sign up
 - Footer: Terms & Conditions, Admin Login, Contact Us
+
+The featured event is selected in `lib/event-lifecycle.ts`, which also owns the
+user-facing lifecycle state and event dates shared by navigation and event
+surfaces. Split II is the featured completed event. The older World Cup is an
+archive: its rosters and records remain readable, while team creation,
+applications, and captain decisions are closed.
 
 Additional public routes expose teams, schedules/results/standings, stats, tournament archives, downloads, and event-specific pages even when they are not top-level navigation items.
 

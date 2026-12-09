@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import BroadcastType from "./BroadcastType";
+import { splitTwoEvent } from "@/lib/event-lifecycle";
 
 export const metadata: Metadata = {
   title: "ECL SPLIT II | Expat China League",
@@ -28,9 +29,9 @@ export default function SplitTwoPage() {
         <Link href="/split-ii/rules" className="mt-5 block w-fit text-sm text-[#a9bbff] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8ca3ff]">Read the tournament rules and Terms of Service</Link>
         <dl className="mt-12 grid grid-cols-2 gap-x-6 gap-y-7 border-t border-[#2a303e] pt-7 sm:grid-cols-4">
           {[
-            ["Draft day", "23 October"],
-            ["Play begins", "24 October"],
-            ["Finals", "29 November"],
+            ["Draft day", splitTwoEvent.dates.draft],
+            ["Play begins", splitTwoEvent.dates.begins],
+            ["Finals", splitTwoEvent.dates.finals],
             ["Champion", "BallBreakers"],
           ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#929fb5]">{label}</dt><dd className="mt-2 text-base font-bold">{value}</dd></div>)}
         </dl>

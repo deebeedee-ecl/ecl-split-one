@@ -232,6 +232,17 @@ The website remains the final authority. It revalidates provider evidence, stabl
 
 Tournament routes and library modules own registrations, identity checks, rosters, fixtures, reports, notifications, and collection jobs. The tournament database models are separate from the older general `Team`/`Match` models, so code must be explicit about which competition model it is changing.
 
+`lib/event-lifecycle.ts` is the presentation/entry lifecycle source for the
+featured event and named historical events. Its states are `active`,
+`registration-closed`, `completed`, and `archived`; only `active` accepts an
+event application. It aligns desktop/mobile public navigation, the Hub
+dashboard description, event dates, archive labels, redirects, and
+event-specific mutation guards. It does not create, rewrite, or delete durable
+tournament records. Split II is currently the featured completed event, while
+the World Cup is archived. World Cup roster and result reads remain available,
+but World Cup-shaped team/application/captain writes fail closed before account
+or database work.
+
 Registration and approved-report Riot IDs remain immutable snapshots for validation, correction, and audit. Public tournament APIs project rather than rewrite those snapshots. A registered participant's full snapshot Riot ID is returned only when the linked `AccountProfile` currently permits `showRiotId`, with the same fail-closed matching-opt-out rule used by the live ladders. Admin tournament reads retain the full snapshot. Public approved reports redact every unregistered guest full Riot ID because no account privacy choice or explicit Split II publication consent exists; the guest's recorded display label, substitute marker, and statistics remain part of the historical competition record. Changing privacy therefore changes only the current public projection, never stored reports, identity keys, standings, awards, or recovery evidence.
 
 Approved last-minute guest substitutes are represented inside the tournament report payload with a deterministic tournament-only key derived from platform and normalized full Riot ID. They are never silently mapped to an `AccountProfile`. When a numeric League Game ID is unavailable, an opaque Lzyumi provider ID is retained only in private report evidence and used for locking, duplicate detection, and ranked/legacy collision checks.

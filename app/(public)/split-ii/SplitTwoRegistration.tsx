@@ -21,6 +21,7 @@ import TournamentRosters from "./TournamentRosters";
 import { useTournamentMatches } from './useTournamentMatches';
 import { LiveFixtures,TournamentResults,TournamentLeaders,TournamentStandings } from './TournamentMatches';
 import type { TournamentData } from '@/lib/tournaments/match-types';
+import { splitTwoEvent } from "@/lib/event-lifecycle";
 import styles from "./split-ii.module.css";
 
 function tournamentChampion(data: TournamentData | null) {
@@ -101,7 +102,7 @@ export default function SplitTwoRegistration({
   return (
     <main className={styles.page}>
       {!inDashboard && <div className={styles.previewNotice}>
-        <span>{isPreview ? <><FlaskConical size={13} />Design preview / Mock registrations</> : <>Registration opens 17 October, 12:00 noon China time</>}</span>
+        <span>{isPreview ? <><FlaskConical size={13} />Design preview / Mock registrations</> : <>{splitTwoEvent.lifecycle === "completed" ? "Split II is complete" : `Registration opens ${splitTwoEvent.dates.registrationOpens}`}</>}</span>
         <Link href="/hub" prefetch={false}>Back to the Hub <ArrowRight size={13} /></Link>
       </div>}
       <section className={styles.titleBand} aria-labelledby="split-title">
@@ -156,7 +157,7 @@ export default function SplitTwoRegistration({
           <TabsContent value="details" className={styles.seasonDetails}>
             <p>EXCLUSIVE TO THE ECL COMMUNITY</p><h3>{champion ? "Champions crowned." : "The next chapter."}</h3>
             <p>{champion ? `${champion} won ECL Split II. The complete playoff bracket, all approved games and final player statistics are available in the tabs above.` : "Split II brings the ECL community together for a fresh competitive season. Claim a place in the player pool before the draft."}</p>
-            <dl><div><dt>Main player pool</dt><dd>{capacity} places</dd></div><div><dt>1st prize</dt><dd className={styles.prize}>3000 RMB</dd></div><div><dt>Season</dt><dd>Split II / 2026</dd></div><div><dt>Draft date</dt><dd>23 October</dd></div><div><dt>Tournament begins</dt><dd>24 October</dd></div><div><dt>Finals</dt><dd>29 November</dd></div><div><dt>{champion ? "Champion" : "Team selection"}</dt><dd>{champion ?? "Draft complete"}</dd></div><div><dt>Match format</dt><dd>Bo1 league / Bo3 semifinals / Bo5 final</dd></div></dl>
+            <dl><div><dt>Main player pool</dt><dd>{capacity} places</dd></div><div><dt>1st prize</dt><dd className={styles.prize}>3000 RMB</dd></div><div><dt>Season</dt><dd>Split II / 2026</dd></div><div><dt>Draft date</dt><dd>{splitTwoEvent.dates.draft}</dd></div><div><dt>Tournament begins</dt><dd>{splitTwoEvent.dates.begins}</dd></div><div><dt>Finals</dt><dd>{splitTwoEvent.dates.finals}</dd></div><div><dt>{champion ? "Champion" : "Team selection"}</dt><dd>{champion ?? "Draft complete"}</dd></div><div><dt>Match format</dt><dd>Bo1 league / Bo3 semifinals / Bo5 final</dd></div></dl>
             <p>{champion ? <>The published results are the official Split II tournament record. <Link href="/split-ii/rules">Read the tournament rules and terms.</Link></> : <>Entry is for existing, active and verified ECL players. Your role comes from your ECL profile. <Link href="/split-ii/rules">Read the registration rules and terms.</Link></>}</p>
           </TabsContent>
           <TabsContent value="format"><TournamentFormat data={matches.data}/></TabsContent>

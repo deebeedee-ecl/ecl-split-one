@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import { hasAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
+import { acceptsEventApplications, worldCupEvent } from "@/lib/event-lifecycle";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
 
@@ -61,9 +62,18 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: Request) {
   try {
-    const account = await getAccountFromRequest(req);
     const rawBody: unknown = await req.json();
     const body = isRecord(rawBody) ? rawBody : {};
+    const isWorldCupRegistration =
+      textField(body, "eventId") === worldCupEvent.id ||
+      ["country", "countryCode", "countryFlag"].some((field) => textField(body, field));
+    if (isWorldCupRegistration && !acceptsEventApplications(worldCupEvent)) {
+      return NextResponse.json(
+        { error: `${worldCupEvent.name} team registration is closed.` },
+        { status: 409, headers: privateHeaders },
+      );
+    }
+    const account = await getAccountFromRequest(req);
     const captainProfile = account
       ? await prisma.accountProfile.findUnique({
           where: { userId: account.id },

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import { hasAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/prisma";
+import { acceptsEventApplications, worldCupEvent } from "@/lib/event-lifecycle";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
 
@@ -66,9 +67,15 @@ export async function GET(request: Request) {
 
 export async function POST(req: Request) {
   try {
-    const account = await getAccountFromRequest(req);
     const body = await req.json();
     const isWorldCupApplication = String(body.notes || "").includes("World Cup Team Application");
+    if (isWorldCupApplication && !acceptsEventApplications(worldCupEvent)) {
+      return NextResponse.json(
+        { error: `${worldCupEvent.name} applications are closed.` },
+        { status: 409, headers: privateHeaders },
+      );
+    }
+    const account = await getAccountFromRequest(req);
     const profile =
       account && isWorldCupApplication
         ? await prisma.accountProfile.findUnique({
