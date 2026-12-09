@@ -171,6 +171,15 @@ function authenticatedRequest(
   });
 }
 
+function tamperSessionSignature(token: string) {
+  const parts = token.split(".");
+  const signatureIndex = parts.length - 1;
+  const signature = parts[signatureIndex] ?? "";
+  assert.ok(signature.length > 1);
+  parts[signatureIndex] = `${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+  return parts.join(".");
+}
+
 test("admin authentication fails closed before parsing or persistence", async () => {
   const previous = saveAdminEnvironment();
   const store = new MemoryAdminAuthStore();
@@ -254,7 +263,7 @@ test("signed database sessions expire, revoke, rotate, and bind CSRF to the sess
     const tampered = authenticatedRequest(
       "/api/admin/overview",
       "GET",
-      `${sessionToken.slice(0, -1)}${sessionToken.endsWith("A") ? "B" : "A"}`,
+      tamperSessionSignature(sessionToken),
       csrfToken,
     );
     assert.equal(await hasAdminSession(tampered, store, now), false);

@@ -59,3 +59,82 @@ jobs:
           path: .tmp/ci/performance-tests.xml
           if-no-files-found: warn
           retention-days: 14
+
+  report-engine:
+    name: Report engine offline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: report-engine
+    env:
+      CI: "true"
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: report-engine/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run offline worker tests
+        run: |
+          mkdir -p .tmp/ci
+          set -o pipefail
+          npm test 2>&1 | tee .tmp/ci/report-engine-tests.log
+
+      - name: Upload failed worker test log
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-engine-test-failure
+          path: report-engine/.tmp/ci/report-engine-tests.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  companion:
+    name: Companion clean-install tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: companion
+    env:
+      CI: "true"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run companion tests
+        run: |
+          mkdir -p .tmp/ci
+          set -o pipefail
+          npm test 2>&1 | tee .tmp/ci/companion-tests.log
+
+      - name: Upload failed companion test log
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: companion-test-failure
+          path: companion/.tmp/ci/companion-tests.log
+          if-no-files-found: warn
+          retention-days: 7

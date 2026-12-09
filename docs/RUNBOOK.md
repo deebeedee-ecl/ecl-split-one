@@ -53,7 +53,7 @@ details, or raw provider/database errors. A failed database probe must be
 resolved before building a direct-DB apply path; otherwise choose a reviewed
 server-side operation from the start.
 
-### Web CI baseline
+### CI baseline
 
 Pull requests and pushes to `main` run the locked root install, `npm test`,
 `npm run test:focused`, `npx tsc --noEmit --incremental false`, `npm run build`,
@@ -62,6 +62,15 @@ command writes a sanitized JUnit report under ignored `.tmp/ci/` for artifact
 upload, with local paths and variable timing/request values normalized; it does
 not contact a deployed site or use credentials. Full lint is not blocking while
 the known repository-wide baseline remains unresolved.
+
+The same workflow runs two independent visible status checks for the other
+runtimes. `report-engine/` installs its committed lockfile with `npm ci`, skips
+browser downloads, and runs its deterministic Node suite without provider or
+database credentials. `companion/` performs a clean `npm ci` from its own
+lockfile and runs its Node suite without real account or Supabase credentials.
+Both jobs preserve pipeline failure through `tee` and upload the bounded test
+log only on failure. Reproduce them with `npm ci && npm test` from the respective
+runtime directory.
 
 ## Preview-first release workflow
 
