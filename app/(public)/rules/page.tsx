@@ -60,6 +60,7 @@ const sections = [
     title: "Privacy & Contact",
     body: [
       "ECL uses submitted information to operate accounts, verify players, coordinate matches, handle support requests, and maintain community safety.",
+      "A connected Riot ID may be displayed on public ECL profiles, leaderboards, tournament rosters, and competitive records. Email, WeChat, and private account evidence remain subject to their separate access and privacy controls.",
       "Do not submit private information about another person unless it is necessary for a legitimate admin report. Contact admins if you need a profile or message reviewed.",
     ],
   },

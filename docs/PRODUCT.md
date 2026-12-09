@@ -73,7 +73,7 @@ ECL must reconcile several identities without treating mutable names as keys:
 | ECL account | `AccountProfile.id`; player competition records resolve to a stable `Player.id` |
 | Riot | Full Riot ID (name and tag), China server, and verified Lzyumi `openId` |
 | KOOK | Stable KOOK user ID; username is display metadata only |
-| Public profile | Display name and fields allowed by that profile's privacy choices |
+| Public profile | Display name, connected Riot ID under the active publication policy, and fields allowed by that profile's contact/privacy choices |
 
 ELO/LP and match history belong to the stable ECL player identity, not an email, Riot spelling, or KOOK username that can change.
 
@@ -81,11 +81,11 @@ ELO/LP and match history belong to the stable ECL player identity, not an email,
 
 **Product requirement.** ECL profiles are scouting surfaces. An authenticated ECL member with an active, KOOK-verified profile should be able to request refresh of another active verified player's stale public League snapshot without waiting for that target owner to visit `/hub/me`. The repository includes the separately reviewed broker-backed viewer flow and public-profile control from ADR 0006, but the current production UI remains owner-only while its dedicated feature flag is disabled; activation is a separate release decision.
 
-Viewer refresh never accepts provider data from the viewer's browser. ECL's report-engine broker verifies the stored target's full Riot ID, China server, and `openId`, and a dedicated durable requester/target job applies strict cross-instance cooldowns, rolling budgets, deduplication, lease ownership, and atomic snapshot replacement. The target does not opt in separately; `showRiotId` continues to control identity disclosure, while every refreshed public response still passes the existing privacy projection. The owner path remains independent and higher priority.
+Viewer refresh never accepts provider data from the viewer's browser. ECL's report-engine broker verifies the stored target's full Riot ID, China server, and `openId`, and a dedicated durable requester/target job applies strict cross-instance cooldowns, rolling budgets, deduplication, lease ownership, and atomic snapshot replacement. The target does not opt in separately; every refreshed public response passes the same feature-flagged Riot ID publication policy as the rest of the Hub. The owner path remains independent and higher priority.
 
 China Stats continues to provide a separate read-only analytics journey. Its in-memory capability is not durable profile-write authorization and cannot bypass the viewer-refresh job boundary.
 
-Tournament registration and approved-result identities are immutable event evidence; a later Hub rename never rewrites them. Immutability does not make the stored full Riot ID permanently public. Split II's accepted terms authorize ECL to store identity, results, and statistics but do not grant a separate perpetual-publication exception. Public registration, roster, and result projections therefore show a registered participant's snapshot Riot ID only while the linked profile currently allows `showRiotId`; a matching opt-out on a duplicate account wins. Admin/review flows retain the exact stored snapshot. An unregistered guest has no ECL privacy choice or explicit publication consent, so the guest's full Riot ID remains private evidence while the approved display label, substitute status, and competitive result remain public.
+Tournament registration and approved-result identities are immutable event evidence; a later Hub rename never rewrites them. Public registration, roster, and result projections use the same feature-flagged Riot ID publication policy as profiles and leaderboards. `RIOT_ID_PRIVACY_ENABLED=true` preserves stored `showRiotId` choices and the matching-duplicate fail-closed rule. An explicitly reviewed `false` value publishes registered participants' immutable snapshot Riot IDs while retaining their stored choices for rollback. Admin/review flows always retain the exact stored snapshot. An unregistered guest has no ECL profile or publication choice, so the guest's full Riot ID remains private evidence while the approved display label, substitute status, and competitive result remain public.
 
 ## Current navigation
 
@@ -122,7 +122,7 @@ Additional public routes expose teams, schedules/results/standings, stats, tourn
 - Account Settings
 - Return to website / Sign out
 
-Account Settings currently groups account status, Riot identity and China server, KOOK linkage, player roles, nationality/timezone, profile media/bio, and privacy controls.
+Account Settings currently groups account status, Riot identity and China server, KOOK linkage, player roles, nationality/timezone, profile media/bio, and privacy controls. The Riot ID visibility toggle is shown only while `RIOT_ID_PRIVACY_ENABLED=true`; disabling the policy hides that control without deleting the stored preference.
 
 ### Admin surface
 

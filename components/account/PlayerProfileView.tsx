@@ -358,11 +358,13 @@ function shouldRefreshStats(profile: AccountProfile) {
 export default function PlayerProfileView({
   initialProfile,
   manualRefreshPermitsEnabled = false,
+  riotIdPrivacyEnabled = true,
   viewerRefreshEnabled = false,
   showPersonalMatchPreview = true,
 }: {
   initialProfile?: AccountProfile;
   manualRefreshPermitsEnabled?: boolean;
+  riotIdPrivacyEnabled?: boolean;
   viewerRefreshEnabled?: boolean;
   showPersonalMatchPreview?: boolean;
 } = {}) {
@@ -723,7 +725,8 @@ export default function PlayerProfileView({
   const initials = (profile.displayName || profile.riotName || "ECL")
     .slice(0, 2)
     .toUpperCase();
-  const showRiotId = profile.privacySettings?.showRiotId ?? true;
+  const showRiotId = !riotIdPrivacyEnabled
+    || (profile.privacySettings?.showRiotId ?? true);
   const hasValidatedProfileSnapshot = isValidatedLzyumiSnapshot(profile.lzyumiRawProfile);
   const hasValidatedRankedSnapshot = isValidatedLzyumiSnapshot(profile.lzyumiRankedGames);
   const hasValidatedRecentStat = isValidatedLzyumiSnapshot(profile.lzyumiRecentStat);

@@ -57,7 +57,11 @@ const emptyProfile: SignupProfilePayload = {
   },
 };
 
-export default function AccountDashboard() {
+export default function AccountDashboard({
+  riotIdPrivacyEnabled = true,
+}: {
+  riotIdPrivacyEnabled?: boolean;
+}) {
   const { status, session, accessToken, markProfileAvailable } = useHubBootstrap();
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [form, setForm] = useState<SignupProfilePayload>(emptyProfile);
@@ -446,7 +450,9 @@ export default function AccountDashboard() {
           </Panel>
 
           <Panel title="Privacy">
-            <Toggle label="Show Riot ID publicly" checked={form.privacySettings.showRiotId} onChange={(checked) => update("privacySettings", { ...form.privacySettings, showRiotId: checked })} />
+            {riotIdPrivacyEnabled && (
+              <Toggle label="Show Riot ID publicly" checked={form.privacySettings.showRiotId} onChange={(checked) => update("privacySettings", { ...form.privacySettings, showRiotId: checked })} />
+            )}
             <Toggle label="Show email publicly" checked={form.privacySettings.showEmail} onChange={(checked) => update("privacySettings", { ...form.privacySettings, showEmail: checked })} />
             <Toggle label="Show WeChat publicly" checked={form.privacySettings.showWechat} onChange={(checked) => update("privacySettings", { ...form.privacySettings, showWechat: checked })} />
           </Panel>

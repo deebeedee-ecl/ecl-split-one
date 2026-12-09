@@ -37,8 +37,10 @@ when implementing later phases; do not create another scoring engine.
   backend role's CREATE/RLS bypass and profile ID type have been verified read-only.
 - Public registration responses contain roster registration IDs, display names,
   roles, and only those immutable snapshot Riot IDs currently allowed by the
-  linked profile's `showRiotId` choice. Matching duplicate-account opt-outs fail
-  closed. Public match views also use stable profile IDs to join roster and
+  shared `RIOT_ID_PRIVACY_ENABLED` policy. Enabled mode honors the linked
+  profile's `showRiotId` choice. Matching duplicate-account opt-outs fail
+  closed; explicitly disabled mode publishes registered snapshot Riot IDs.
+  Public match views also use stable profile IDs to join roster and
   report statistics; they do not expose emails, consent records, provider
   evidence, or guest full Riot IDs. Admin review retains the stored snapshots.
 - Terms are frozen in lib/tournaments/ecl-terms-2026-10-16.ts. Published registration

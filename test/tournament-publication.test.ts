@@ -11,7 +11,7 @@ const visibleOwner = {
 };
 
 test("registered tournament snapshots follow current owner and duplicate-account privacy", () => {
-  const visible = createTournamentPublicationPolicy([visibleOwner]);
+  const visible = createTournamentPublicationPolicy([visibleOwner], true);
   assert.equal(visible.registeredRiotId({
     profileId: visibleOwner.id,
     riotName: "Registered Name",
@@ -20,7 +20,7 @@ test("registered tournament snapshots follow current owner and duplicate-account
 
   const hiddenOwner = createTournamentPublicationPolicy([
     { ...visibleOwner, privacySettings: { showRiotId: false } },
-  ]);
+  ], true);
   assert.equal(hiddenOwner.registeredRiotId({
     profileId: visibleOwner.id,
     riotName: "Registered Name",
@@ -35,7 +35,7 @@ test("registered tournament snapshots follow current owner and duplicate-account
       riotTag: "ECL",
       privacySettings: { showRiotId: false },
     },
-  ]);
+  ], true);
   assert.equal(duplicateOptOut.registeredRiotId({
     profileId: visibleOwner.id,
     riotName: "Registered Name",
@@ -58,7 +58,7 @@ test("public reports redact hidden registered IDs and every guest full Riot ID",
       riotTag: "PRIVATE",
       privacySettings: { showRiotId: false },
     },
-  ]);
+  ], true);
   const payload: MatchPayload = {
     winnerTeamId: "team-a",
     durationSeconds: 1800,
@@ -78,4 +78,30 @@ test("public reports redact hidden registered IDs and every guest full Riot ID",
   assert.equal(projected.players[2].riotId, "");
   assert.equal(projected.players[2].name, "Emergency Sub");
   assert.equal(payload.players[2].riotId, "Guest#PRIVATE", "public projection must not mutate stored evidence");
+});
+
+test("disabled Riot ID privacy publishes registered snapshots but still redacts guests", () => {
+  const policy = createTournamentPublicationPolicy([
+    { ...visibleOwner, privacySettings: { showRiotId: false } },
+  ], false);
+  const payload: MatchPayload = {
+    winnerTeamId: "team-a",
+    durationSeconds: 1800,
+    playedAt: "2026-12-09T12:00:00.000Z",
+    note: "Approved result",
+    statsComplete: true,
+    players: [
+      { profileId: visibleOwner.id, teamId: "team-a", name: "Registered", riotId: "Registered Name#ECL", substitute: false, mvp: true, svp: false },
+      { profileId: "guest:synthetic", teamId: "team-b", name: "Emergency Sub", riotId: "Guest#PRIVATE", substitute: true, guestSubstitute: true, mvp: false, svp: false },
+    ],
+  };
+
+  assert.equal(policy.registeredRiotId({
+    profileId: visibleOwner.id,
+    riotName: "Registered Name",
+    riotTag: "ECL",
+  }), "Registered Name#ECL");
+  const projected = policy.publicReportPayload(payload);
+  assert.equal(projected.players[0].riotId, "Registered Name#ECL");
+  assert.equal(projected.players[1].riotId, "");
 });

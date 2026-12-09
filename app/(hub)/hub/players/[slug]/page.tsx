@@ -3,6 +3,7 @@ import PlayerProfileView from "@/components/account/PlayerProfileView";
 import { prisma } from "@/lib/prisma";
 import { HubShell } from "../../_components/HubShell";
 import { toPublicPlayerProfileDto } from "@/lib/account-profile-dto";
+import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "icn1";
@@ -54,9 +55,10 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
     notFound();
   }
 
-  const publicProfile = toPublicPlayerProfileDto(profile);
+  const riotIdPrivacyEnabled = isRiotIdPrivacyEnabled();
+  const publicProfile = toPublicPlayerProfileDto(profile, riotIdPrivacyEnabled);
 
-  const subtitle = publicProfile.privacySettings.showRiotId
+  const subtitle = publicProfile.riotName && publicProfile.riotTag
     ? `${publicProfile.riotName}#${publicProfile.riotTag}${
         publicProfile.chinaServerName ? ` / ${publicProfile.chinaServerName}` : ""
       }`
@@ -71,6 +73,7 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
     >
       <PlayerProfileView
         initialProfile={publicProfile}
+        riotIdPrivacyEnabled={riotIdPrivacyEnabled}
         viewerRefreshEnabled={process.env.LZYUMI_VIEWER_REFRESH_ENABLED === "true"}
       />
     </HubShell>
