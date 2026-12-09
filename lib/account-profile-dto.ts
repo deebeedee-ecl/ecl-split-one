@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot";
 import { formatRiotId, riotIdKey } from "@/lib/riot-id";
+import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
 
 export type AccountProfileView = "profile" | "settings" | "application" | "reporter";
 
@@ -267,8 +268,8 @@ export function publicRiotId(profile: {
   riotName: string | null | undefined;
   riotTag: string | null | undefined;
   privacySettings: unknown;
-}) {
-  return normalizePrivacySettings(profile.privacySettings).showRiotId
+}, privacyEnabled = isRiotIdPrivacyEnabled()) {
+  return !privacyEnabled || normalizePrivacySettings(profile.privacySettings).showRiotId
     ? formatRiotId(profile.riotName, profile.riotTag)
     : null;
 }
@@ -279,14 +280,18 @@ type RiotIdPrivacySource = {
   privacySettings: unknown;
 };
 
-export function createPublicRiotIdResolver(profiles: readonly RiotIdPrivacySource[]) {
+export function createPublicRiotIdResolver(
+  profiles: readonly RiotIdPrivacySource[],
+  privacyEnabled = isRiotIdPrivacyEnabled(),
+) {
   const visibilityByRiotId = new Map<string, boolean>();
 
   for (const profile of profiles) {
     const key = riotIdKey(profile.riotName, profile.riotTag);
     if (!key) continue;
 
-    const visible = normalizePrivacySettings(profile.privacySettings).showRiotId;
+    const visible = !privacyEnabled
+      || normalizePrivacySettings(profile.privacySettings).showRiotId;
     visibilityByRiotId.set(key, (visibilityByRiotId.get(key) ?? true) && visible);
   }
 
@@ -445,10 +450,13 @@ export function toPlayerProfileDto(profile: PlayerProfileSource): PlayerProfileD
   };
 }
 
-export function toPublicPlayerProfileDto(profile: PlayerProfileSource): PlayerProfileDto {
+export function toPublicPlayerProfileDto(
+  profile: PlayerProfileSource,
+  privacyEnabled = isRiotIdPrivacyEnabled(),
+): PlayerProfileDto {
   const dto = toPlayerProfileDto(profile);
 
-  if (dto.privacySettings.showRiotId) return dto;
+  if (!privacyEnabled || dto.privacySettings.showRiotId) return dto;
 
   return {
     ...dto,

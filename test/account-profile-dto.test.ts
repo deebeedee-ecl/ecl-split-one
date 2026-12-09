@@ -148,18 +148,20 @@ test("public profile projection removes a hidden Riot ID before client serializa
     lzyumiRankedGames: null,
   };
 
-  const dto = toPublicPlayerProfileDto(source);
+  const dto = toPublicPlayerProfileDto(source, true);
 
   assert.equal(dto.riotName, "");
   assert.equal(dto.riotTag, "");
   assert.equal(dto.privacySettings.showRiotId, false);
   assert.doesNotMatch(JSON.stringify(dto), /Must Not Leak|PRIVATE/);
-  assert.equal(publicRiotId(source), null);
-  assert.equal(publicRiotId({ ...source, privacySettings: { showRiotId: true } }), "Must Not Leak#PRIVATE");
+  assert.equal(publicRiotId(source, true), null);
+  assert.equal(publicRiotId(source, false), "Must Not Leak#PRIVATE");
+  assert.equal(publicRiotId({ ...source, privacySettings: { showRiotId: true } }, true), "Must Not Leak#PRIVATE");
+  assert.equal(toPublicPlayerProfileDto(source, false).riotName, "Must Not Leak");
 });
 
 test("public ladder Riot IDs honor every matching profile privacy choice", () => {
-  const resolvePublicRiotId = createPublicRiotIdResolver([
+  const profiles = [
     {
       riotName: "Visible Player",
       riotTag: "ECL",
@@ -175,12 +177,15 @@ test("public ladder Riot IDs honor every matching profile privacy choice", () =>
       riotTag: "#ecl",
       privacySettings: { showRiotId: false },
     },
-  ]);
+  ];
+  const resolvePublicRiotId = createPublicRiotIdResolver(profiles, true);
+  const resolveWithoutPrivacy = createPublicRiotIdResolver(profiles, false);
 
   assert.equal(resolvePublicRiotId({ riotName: "Visible Player", riotTag: "ECL" }), "Visible Player#ECL");
   assert.equal(resolvePublicRiotId({ riotName: "DUPLICATE PLAYER", riotTag: "ecl" }), null);
   assert.equal(resolvePublicRiotId({ riotName: "Legacy Player", riotTag: "CN1" }), "Legacy Player#CN1");
   assert.equal(resolvePublicRiotId({ riotName: "", riotTag: "CN1" }), null);
+  assert.equal(resolveWithoutPrivacy({ riotName: "DUPLICATE PLAYER", riotTag: "ecl" }), "DUPLICATE PLAYER#ecl");
 });
 
 test("profile radar starts ResponsiveContainer with valid dimensions", async () => {

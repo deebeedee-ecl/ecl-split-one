@@ -37,9 +37,11 @@ consumed or blocked by viewer scouting traffic.
 - A request is eligible only when the coherent snapshot is missing/incomplete
   or at least 12 hours old. A fresh profile returns its existing successful
   refresh time without provider work.
-- `showRiotId` continues to control public identity disclosure. It does not
+- `showRiotId` controls public identity disclosure while
+  `RIOT_ID_PRIVACY_ENABLED=true`. Explicitly disabling that publication policy
+  exposes registered Riot IDs without mutating the stored choice. It does not
   grant or revoke refresh eligibility, and the refreshed public response must
-  still pass the existing privacy projection.
+  still pass the active Riot ID publication policy.
 - The target owner continues to use the existing owner-only permit flow. Owner
   refresh has priority and is never blocked by viewer budgets or cooldowns.
 

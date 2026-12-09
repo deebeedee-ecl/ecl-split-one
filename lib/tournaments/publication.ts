@@ -3,6 +3,7 @@ import {
   normalizePrivacySettings,
 } from "@/lib/account-profile-dto";
 import { splitRiotId } from "@/lib/riot-id";
+import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
 import type { MatchPayload } from "./match-policy";
 
 export type TournamentPrivacyProfile = {
@@ -24,13 +25,15 @@ type TournamentIdentitySnapshot = {
  */
 export function createTournamentPublicationPolicy(
   profiles: readonly TournamentPrivacyProfile[],
+  privacyEnabled = isRiotIdPrivacyEnabled(),
 ) {
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const resolvePublicRiotId = createPublicRiotIdResolver(profiles);
+  const resolvePublicRiotId = createPublicRiotIdResolver(profiles, privacyEnabled);
 
   function registeredRiotId(snapshot: TournamentIdentitySnapshot) {
     const owner = profileById.get(snapshot.profileId);
-    if (!owner || !normalizePrivacySettings(owner.privacySettings).showRiotId) {
+    if (!owner || (privacyEnabled
+      && !normalizePrivacySettings(owner.privacySettings).showRiotId)) {
       return null;
     }
 
