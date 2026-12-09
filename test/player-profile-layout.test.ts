@@ -46,7 +46,7 @@ test("V2 switches the complete profile data context without replacing the legacy
 test("V2 keeps the identity hero compact while data summaries live in the active tab", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 
-  assert.match(profile, /max-w-2xl items-start/);
+  assert.match(profile, /max-w-3xl items-start/);
   assert.match(profile, /id="profile-data-panel"/);
   assert.doesNotMatch(
     profile,
@@ -56,4 +56,13 @@ test("V2 keeps the identity hero compact while data summaries live in the active
     profile,
     /min-\[1120px\]:grid-cols-\[minmax\(20rem,24rem\)_minmax\(0,1fr\)\]/,
   );
+});
+
+test("V2 gives cover and avatar media enough responsive space", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(profile, /h-\[clamp\(13rem,22vw,22rem\)\]/);
+  assert.match(profile, /-mt-14[\s\S]*sm:-mt-20/);
+  assert.match(profile, /h-28 w-28[\s\S]*sm:h-36 sm:w-36/);
+  assert.match(profile, /style=\{\{ objectPosition: `50% \$\{bannerPositionY\}%` \}\}/);
 });

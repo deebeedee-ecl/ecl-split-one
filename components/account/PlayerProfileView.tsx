@@ -947,7 +947,7 @@ export default function PlayerProfileView({
         )}
 
         <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_24px_70px_rgba(0,0,0,0.42)]">
-          <div className="relative h-40 sm:h-48 lg:h-52">
+          <div className="relative h-[clamp(13rem,22vw,22rem)]">
             {safeBannerUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -959,12 +959,12 @@ export default function PlayerProfileView({
             ) : (
               <div className="h-full bg-[radial-gradient(circle_at_80%_15%,rgba(72,240,223,0.32),transparent_28%),linear-gradient(135deg,#252b64,#10131f_58%,#07090f)]" />
             )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#191a1f] to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#191a1f] to-transparent" />
           </div>
 
           <div className="px-5 pb-6 sm:px-7 sm:pb-7">
-            <div className="-mt-10 flex min-w-0 max-w-2xl items-start gap-4 sm:-mt-12 sm:gap-5">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.45rem] bg-[#24262d] text-3xl font-black text-white ring-4 ring-[#191a1f] sm:h-28 sm:w-28">
+            <div className="-mt-14 flex min-w-0 max-w-3xl items-start gap-4 sm:-mt-20 sm:gap-6">
+              <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
                 {safeAvatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={safeAvatarUrl} alt="" className="h-full w-full object-cover" />
@@ -973,7 +973,7 @@ export default function PlayerProfileView({
                 )}
               </div>
 
-              <div className="min-w-0 pt-11 sm:pt-12">
+              <div className="min-w-0 pt-16 sm:pt-[5.5rem]">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
                     {profile.displayName}
