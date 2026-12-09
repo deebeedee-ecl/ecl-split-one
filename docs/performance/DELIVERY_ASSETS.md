@@ -1,6 +1,6 @@
 # Delivery assets and client budgets
 
-Status: verified against the issue #33 PR 2 worktree on 2026-12-08. These are delivery guardrails, not a license to remove historical product media merely because it is large.
+Status: issue #33 PR 2 baseline verified on 2026-12-08; issue #34 profile-boundary delta verified on 2026-12-09. These are delivery guardrails, not a license to remove historical product media merely because it is large.
 
 ## Loading rules
 
@@ -46,6 +46,8 @@ The analyzer reports compressed client-route reachability, including asynchronou
 
 The small total-reachability increase is the lazy loader and visibility-observer overhead. It is accepted because the large modules moved out of the initial browser request, while the full reachable route remains comfortably inside its ceiling.
 
+On 2026-12-09, a fresh Next 16.5 analyzer run reported materially different absolute route-summary sizes even for the unchanged clean baseline (`424,187 B` for `/`, `555,449 B` for Dashboard, and `633,116 B` for both profile routes). The current absolute budget command therefore fails on the clean baseline and was not used to hide or approve the issue #34 delta. Its ceilings remain unchanged pending a separate analyzer-attribution/rebaseline review. An apples-to-apples analyzer comparison for the profile boundary was `633,116 B` to `636,554 B` (`+3,438 B`, `+0.54%`) because asynchronous refresh chunks remain reachable. Initial browser transfer below is the acceptance evidence for whether those chunks load on navigation.
+
 ### Initial browser transfer
 
 Both local production builds used the same machine, Edge channel, 1440x900 viewport, fresh context, signed-out state, and Webpack build. Media bodies were aborted after request observation so they could not skew script bytes.
@@ -60,6 +62,18 @@ Both local production builds used the same machine, Edge channel, 1440x900 viewp
 At 320x568 and 390x664, the authentication media panel began at y=714 and did not intersect the viewport. Before this change the login video was still requested; after it, there was no video request. Desktop/visible playback returned HTTP 206, reached `readyState=4`, remained muted and autoplaying, and exposed the expected poster for all four live videos.
 
 Dashboard defers the complete Split II archive until Hub access is authenticated. Profile and public-player routes defer Recharts and the performance radar until it is within 320 px of the viewport. The remaining Profile initial cost is the identity/auth/loading state machine and the main rendered profile surface; the remaining Dashboard initial cost is the shared Hub shell/bootstrap and access gate. Dialog and individual event-tab modules remain inside the authenticated archive chunk because the analyzer attributed only small route-specific pieces to them; creating several more requests did not have evidence of a net browser win. Further component-boundary work belongs to issue #34 and must keep this measured delivery behavior.
+
+### Issue #34 profile refresh boundary
+
+The issue #34 profile slice moved the signed-browser owner refresh implementation into its own module and changed owner, manual, and viewer refresh workflows to dynamic imports. Identity verification, server binding, `openId` validation, snapshot versioning, deduplication, and the authoritative save endpoint are unchanged. The main profile component fell from 2,021 to 1,817 physical lines as a consequence of the boundary, not as its acceptance criterion.
+
+Two clean Node 22 production builds from the same commit base were served locally with Next 16.5/Turbopack. Headless Chromium used a new context for every run and CDP `Network.loadingFinished.encodedDataLength` for script bytes. All three signed-out `/hub/me` runs were identical:
+
+| Route | Before JS | After JS | Delta | Script requests |
+| --- | ---: | ---: | ---: | ---: |
+| `/hub/me` | 260,839 B | 255,890 B | -4,949 B (-1.9%) | 17 -> 17 |
+
+The before build requested the 14,261-byte chunk containing the signed-browser refresh contract during initial navigation. The after build did not request any chunk containing the owner, manual, or viewer refresh endpoints. Those workflows now load only for a stale owner refresh, an explicit manual refresh, or an enabled viewer-refresh eligibility/action path.
 
 ## Enforced asset guardrails
 

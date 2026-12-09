@@ -226,7 +226,10 @@ test("stored-openId signing is bound to the authenticated owner's server profile
 });
 
 test("owner profile refresh resolves identity before openId-bound core history", async () => {
-  const source = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+  const source = await readFile(
+    "components/account/player-profile-live-refresh.ts",
+    "utf8",
+  );
   const bundleIndex = source.indexOf("/api/lzyumi-sign?type=profile-refresh");
   const resolveIndex = source.indexOf("resolveLzyumiBrowserIdentity({");
   const soloIndex = source.indexOf("filter=2&allCount=20");
