@@ -960,7 +960,7 @@ export default function PlayerProfileView({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#191a1f] to-transparent" />
           </div>
 
-          <div className="grid gap-7 px-5 pb-6 sm:px-7 sm:pb-7 lg:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.6fr)] lg:items-start">
+          <div className="grid gap-7 px-5 pb-6 sm:px-7 sm:pb-7 min-[1120px]:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)] min-[1120px]:items-start">
             <div className="-mt-10 flex min-w-0 items-start gap-4 sm:-mt-12 sm:gap-5">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.45rem] bg-[#24262d] text-3xl font-black text-white ring-4 ring-[#191a1f] sm:h-28 sm:w-28">
                 {safeAvatarUrl ? (

@@ -36,3 +36,16 @@ test("V2 separates inhouse and Riot-ranked data without replacing the legacy lay
   assert.match(profile, /function ProfileMatchHistoryPreview\(/);
   assert.match(profile, /<ChampionsPanel/);
 });
+
+test("V2 caps the identity column before the summary consumes remaining laptop width", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(
+    profile,
+    /min-\[1120px\]:grid-cols-\[minmax\(20rem,24rem\)_minmax\(0,1fr\)\]/,
+  );
+  assert.doesNotMatch(
+    profile,
+    /lg:grid-cols-\[minmax\(18rem,0\.9fr\)_minmax\(0,1\.6fr\)\]/,
+  );
+});
