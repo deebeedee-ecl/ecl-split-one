@@ -35,10 +35,10 @@ export class LzyumiRefreshPermitConfigurationError extends Error {
 type PermitEnvironment = Readonly<Record<string, string | undefined>>;
 
 export function isLzyumiRefreshPermitEnabled(
-  environment: PermitEnvironment = process.env,
+  environment?: PermitEnvironment,
 ) {
   return resolveBooleanFeatureFlag("lzyumi.manual-refresh-permits", {
-    environment,
+    ...(environment ? { environment } : {}),
     runtime: "web",
   });
 }
@@ -55,7 +55,7 @@ function positiveInteger(environment: PermitEnvironment, name: string) {
 }
 
 export function readLzyumiRefreshPermitPolicy(
-  environment: PermitEnvironment = process.env,
+  environment?: PermitEnvironment,
 ): LzyumiRefreshPermitPolicy {
   if (!isLzyumiRefreshPermitEnabled(environment)) {
     throw new LzyumiRefreshPermitConfigurationError(
@@ -63,22 +63,24 @@ export function readLzyumiRefreshPermitPolicy(
     );
   }
 
+  const resolvedEnvironment = environment ?? process.env;
+
   const policy = {
-    permitTtlMs: positiveInteger(environment, "LZYUMI_MANUAL_REFRESH_PERMIT_TTL_MS"),
+    permitTtlMs: positiveInteger(resolvedEnvironment, "LZYUMI_MANUAL_REFRESH_PERMIT_TTL_MS"),
     profileCooldownMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_MANUAL_REFRESH_PROFILE_COOLDOWN_MS",
     ),
     requesterCooldownMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_MANUAL_REFRESH_REQUESTER_COOLDOWN_MS",
     ),
     requesterWindowMs: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_MANUAL_REFRESH_REQUESTER_WINDOW_MS",
     ),
     requesterMaxPermitsPerWindow: positiveInteger(
-      environment,
+      resolvedEnvironment,
       "LZYUMI_MANUAL_REFRESH_REQUESTER_MAX_PERMITS",
     ),
   } satisfies LzyumiRefreshPermitPolicy;

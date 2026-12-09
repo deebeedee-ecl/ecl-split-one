@@ -194,9 +194,12 @@ export function readLzyumiViewerRefreshWorkerPolicy(
 }
 
 export function isLzyumiViewerRefreshWorkerEnabled(
-  environment: ViewerRefreshEnvironment = process.env,
+  environment?: ViewerRefreshEnvironment,
 ) {
-  return resolveBooleanFeatureFlag("lzyumi.viewer-refresh", { environment, runtime: "web" });
+  return resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {
+    ...(environment ? { environment } : {}),
+    runtime: "web",
+  });
 }
 
 async function lockTarget(

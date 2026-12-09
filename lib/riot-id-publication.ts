@@ -7,7 +7,10 @@ type RiotIdPublicationEnvironment = Readonly<Record<string, string | undefined>>
  * This makes a missing or malformed deployment variable fail closed.
  */
 export function isRiotIdPrivacyEnabled(
-  environment: RiotIdPublicationEnvironment = process.env,
+  environment?: RiotIdPublicationEnvironment,
 ) {
-  return resolveBooleanFeatureFlag("riot-id.privacy", { environment, runtime: "web" });
+  return resolveBooleanFeatureFlag("riot-id.privacy", {
+    ...(environment ? { environment } : {}),
+    runtime: "web",
+  });
 }
