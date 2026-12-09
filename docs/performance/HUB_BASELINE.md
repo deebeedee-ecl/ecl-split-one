@@ -144,9 +144,67 @@ Example shape with synthetic durations:
 }
 ```
 
+## Final roadmap comparison — 2026-12-09
+
+Roadmap item 23 repeated the same signed-out production method after the Hub
+read-model, shell, delivery, and component-boundary releases. The run used the
+same seven routes, three recorded warm samples after one discarded warm-up,
+Microsoft Edge through Playwright, and a 500 ms sequential request gap:
+
+```powershell
+npm run perf:hub -- `
+  --base-url https://eclchina.lol `
+  --label production-final-signed-out-2026-12-09 `
+  --warm-runs 3 `
+  --request-delay-ms 500 `
+  --browser `
+  --browser-channel msedge `
+  --output .tmp/issue-28-production-final.json `
+  --markdown .tmp/issue-28-production-final.md
+```
+
+The raw sanitized artifacts remain ignored under `.tmp/`; this table is the
+published comparison. Negative percentages are improvements. These are two
+point-in-time runs from one client/network, so small differences must not be
+attributed to one release in isolation.
+
+| Route | HTTP cold TTFB | HTTP warm p50 TTFB | Browser cold ready | Browser warm p50 ready |
+| --- | ---: | ---: | ---: | ---: |
+| Dashboard | 496 → 615 ms (+24.0%) | 103 → 51 ms (-50.4%) | 4,987 → 2,701 ms (-45.8%) | 2,860 → 1,386 ms (-51.5%) |
+| My Profile | 764 → 507 ms (-33.6%) | 107 → 46 ms (-57.2%) | 4,659 → 1,561 ms (-66.5%) | 2,770 → 1,298 ms (-53.2%) |
+| Account Settings | 447 → 489 ms (+9.4%) | 102 → 46 ms (-55.4%) | 4,722 → 1,647 ms (-65.1%) | 3,122 → 1,296 ms (-58.5%) |
+| Players | 1,826 → 593 ms (-67.6%) | 1,215 → 333 ms (-72.6%) | 4,978 → 1,984 ms (-60.1%) | 5,195 → 1,730 ms (-66.7%) |
+| Ranked Ladder | 3,762 → 738 ms (-80.4%) | 3,051 → 351 ms (-88.5%) | 7,265 → 2,038 ms (-71.9%) | 6,063 → 1,809 ms (-70.2%) |
+| Champions | 2,778 → 501 ms (-82.0%) | 1,789 → 302 ms (-83.1%) | 6,089 → 1,975 ms (-67.6%) | 5,395 → 1,759 ms (-67.4%) |
+| Inhouses | 3,474 → 386 ms (-88.9%) | 2,644 → 302 ms (-88.6%) | 6,561 → 1,773 ms (-73.0%) | 5,757 → 1,693 ms (-70.6%) |
+
+All seven routes passed every provisional ceiling. All 28 HTTP and 28 browser
+samples returned 200 on the expected path; all browser samples reached
+network-idle with zero failed requests, console errors, or page errors. The two
+small cold-HTTP regressions are on cached/static signed-out gates and remain
+well inside their 1,000/3,000 ms ceilings; every browser cold and warm result
+improved.
+
+The final responsive signed-out walkthrough also checked `/hub`, Dashboard,
+Profile, and Settings at 320, 360, 390, 768, and 1,440 pixels. All 20
+observations returned 200 with the correct public-versus-Hub shell, no document
+or Hub-shell horizontal overflow, and keyboard-visible Hub navigation controls.
+
+### Authenticated coverage limitation
+
+No new representative authenticated timing was run. The workstation had no
+approved test-account credentials or reusable ECL/Supabase Playwright storage
+state, and the available isolated provider browser profile contained no ECL or
+Supabase session. Following the issue's safety rule, the final pass did not use
+an operator's personal production session, create an account, reset a password,
+or mint credentials. The earlier isolated authenticated read-only walkthrough
+and focused Hub regressions remain functional evidence, but they are not a
+post-optimization authenticated timing sample. This limitation is explicit and
+must not be represented as authenticated performance coverage.
+
 ## Limitations and next evidence
 
-- This committed result is signed out. It measures route responses and the public/access-gate browser path, not authenticated Profile or Settings readiness.
+- Both the initial and final committed comparisons are signed out. They measure route responses and the public/access-gate browser path, not authenticated Profile or Settings readiness.
 - It is one measurement series from one network/client. Compare medians across repeated preview and production runs before attributing small changes to code.
 - Network-idle is a practical readiness proxy, not a React hydration marker.
 - Provider refresh timing is not added to the write/provider paths in this read-only instrumentation slice; no provider payload is observed or logged.

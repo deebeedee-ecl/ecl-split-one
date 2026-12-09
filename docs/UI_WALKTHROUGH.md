@@ -11,6 +11,21 @@ This map combines four evidence levels:
 - **Current code** — route/component inspection in this repository at the same date.
 - **Supplied authenticated screenshot** — the account settings screen supplied by the project operator.
 
+Roadmap item 23 added a final signed-out production pass on 2026-12-09. It
+checked `/hub`, Dashboard, Profile, and Settings at 320, 360, 390, 768, and
+1,440 pixels: all 20 observations returned 200 with the correct shell, no page
+or Hub-shell horizontal overflow, and keyboard-visible Hub navigation. The
+same release's seven-route performance run recorded 28 successful HTTP and 28
+successful browser samples with zero failed requests, console errors, or page
+errors. See [`performance/HUB_BASELINE.md`](performance/HUB_BASELINE.md) for the
+published before/after timings.
+
+That final pass was not authenticated. No approved reusable ECL test session
+or test-account credentials were available, so it deliberately did not use a
+personal production session or create/reset an account. The earlier isolated
+authenticated read-only walkthrough and focused regressions remain the current
+functional evidence, but not a final authenticated timing measurement.
+
 The normal browser-control connector could not attach to the operator's existing Edge tab, so the authenticated pass used a temporary isolated Edge profile. The pass navigated routes directly and did not submit forms, save settings, upload files, request verification codes, refresh provider data, or confirm reports. Do not treat code presence or a successful GET as proof that a mutation works in production.
 
 ## Global public shell
