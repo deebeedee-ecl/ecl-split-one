@@ -110,10 +110,9 @@ test("snapshot flags fail closed and remain separate from existing broker and EC
     readFile("report-engine/worker.js", "utf8"),
   ]);
 
-  assert.match(config, /CHINA_STATS_SNAPSHOT_READ_ENABLED/);
-  assert.match(config, /CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
-  assert.match(config, /return value\?\.trim\(\)\.toLowerCase\(\) === "true"/);
-  assert.match(config, /isChinaStatsSnapshotReadEnabled\(environment\)[\s\S]*CHINA_STATS_SNAPSHOT_REFRESH_ENABLED/);
+  assert.match(config, /china-stats\.snapshot-read/);
+  assert.match(config, /china-stats\.snapshot-refresh/);
+  assert.match(config, /isChinaStatsSnapshotReadEnabled\(environment\)[\s\S]*china-stats\.snapshot-refresh/);
   assert.match(example, /^CHINA_STATS_SNAPSHOT_READ_ENABLED=false$/m);
   assert.match(example, /^CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false$/m);
   assert.match(example, /^CHINA_STATS_SNAPSHOT_SECRET=$/m);

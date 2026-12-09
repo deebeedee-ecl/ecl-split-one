@@ -15,6 +15,7 @@ import {
 import { CHINA_STATS_SERVERS, type ChinaStatsServerKey } from "./china-stats-servers.ts";
 import { riotIdKey, splitRiotId } from "./riot-id.ts";
 import type { FinderDetail, FinderHistoryGame } from "./lzyumi-custom-game-finder.ts";
+import { resolveBooleanFeatureFlag } from "./feature-flags.ts";
 
 const SEARCHED_PLAYER_MARKER = "ecl-searched-player";
 const BROKER_LOOKUP_TIMEOUT_MS = 50_000;
@@ -112,10 +113,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function enabled(value: string | undefined) {
-  return ["1", "true", "yes", "on"].includes(clean(value).toLowerCase());
-}
-
 function sanitizeServerTiming(value: string | null) {
   const timing = clean(value);
   return timing.length <= 512 && /^[A-Za-z0-9_.;,=" -]+$/.test(timing) ? timing : "";
@@ -136,13 +133,13 @@ export function chinaStatsBrokerServerTiming(value: object) {
 }
 
 export function chinaStatsBrokerConfigured() {
-  return enabled(process.env.CHINA_STATS_BROKER_ENABLED)
+  return resolveBooleanFeatureFlag("china-stats.broker", { runtime: "web" })
     && Boolean(clean(process.env.CHINA_STATS_BROKER_URL))
     && Boolean(clean(process.env.CHINA_STATS_BROKER_SECRET));
 }
 
 function brokerConfiguration() {
-  if (!enabled(process.env.CHINA_STATS_BROKER_ENABLED)) {
+  if (!resolveBooleanFeatureFlag("china-stats.broker", { runtime: "web" })) {
     throw new ChinaStatsBrokerClientError("Player search is temporarily unavailable.", 503, "broker_disabled");
   }
   const rawUrl = clean(process.env.CHINA_STATS_BROKER_URL);

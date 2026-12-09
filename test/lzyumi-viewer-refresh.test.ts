@@ -897,7 +897,7 @@ test("public profile viewer refresh stays server-flagged and separate from the o
   ]);
   assert.match(
     page,
-    /viewerRefreshEnabled=\{process\.env\.LZYUMI_VIEWER_REFRESH_ENABLED === "true"\}/,
+    /viewerRefreshEnabled=\{isLzyumiViewerRefreshEnabled\(\)\}/,
   );
   assert.match(view, /!isOwnerProfileRoute && viewerRefreshResult/);
   assert.match(view, /isOwnerProfileRoute &&/);

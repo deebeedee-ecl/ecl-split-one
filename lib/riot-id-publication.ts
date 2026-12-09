@@ -1,3 +1,5 @@
+import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
+
 type RiotIdPublicationEnvironment = Readonly<Record<string, string | undefined>>;
 
 /**
@@ -7,5 +9,5 @@ type RiotIdPublicationEnvironment = Readonly<Record<string, string | undefined>>
 export function isRiotIdPrivacyEnabled(
   environment: RiotIdPublicationEnvironment = process.env,
 ) {
-  return environment.RIOT_ID_PRIVACY_ENABLED !== "false";
+  return resolveBooleanFeatureFlag("riot-id.privacy", { environment, runtime: "web" });
 }

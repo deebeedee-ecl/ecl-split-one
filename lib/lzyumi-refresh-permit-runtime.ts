@@ -21,6 +21,7 @@ import {
 import { LzyumiBrowserContractError } from "@/lib/lzyumi-browser-contract";
 import { replaceLzyumiSnapshotIfCurrent } from "@/lib/lzyumi-snapshot-write";
 import type { LzyumiOwnerRefreshFailureCode } from "@/lib/lzyumi-refresh-observability";
+import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 
 const DEFAULT_LZYUMI_BROWSER_BASE = "https://a.2025lol.top/lzyumi/lol";
 
@@ -32,6 +33,15 @@ export class LzyumiRefreshPermitConfigurationError extends Error {
 }
 
 type PermitEnvironment = Readonly<Record<string, string | undefined>>;
+
+export function isLzyumiRefreshPermitEnabled(
+  environment: PermitEnvironment = process.env,
+) {
+  return resolveBooleanFeatureFlag("lzyumi.manual-refresh-permits", {
+    environment,
+    runtime: "web",
+  });
+}
 
 function positiveInteger(environment: PermitEnvironment, name: string) {
   const raw = environment[name]?.trim() ?? "";
@@ -47,7 +57,7 @@ function positiveInteger(environment: PermitEnvironment, name: string) {
 export function readLzyumiRefreshPermitPolicy(
   environment: PermitEnvironment = process.env,
 ): LzyumiRefreshPermitPolicy {
-  if (environment.LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED !== "true") {
+  if (!isLzyumiRefreshPermitEnabled(environment)) {
     throw new LzyumiRefreshPermitConfigurationError(
       "Manual profile refresh is not enabled.",
     );

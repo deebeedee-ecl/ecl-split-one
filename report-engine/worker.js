@@ -37,6 +37,7 @@ const {
   sourceMatchesExpectedIdentity,
 } = require("./lzyumi-discovery.cjs");
 const { findFirstRecentGameSource } = require("./report-sources.cjs");
+const { resolveBooleanFeatureFlag } = require("../feature-flags/runtime.cjs");
 const {
   classifyLzyumiLookupFailure,
   discoveryErrorTerminal,
@@ -64,9 +65,10 @@ const REPORT_ENGINE_SECRET = process.env.ECL_REPORT_ENGINE_SECRET || process.env
 const KOOK_BOT_TOKEN = process.env.KOOK_BOT_TOKEN;
 const WORKER_ID = process.env.REPORT_ENGINE_WORKER_ID || "ecl-report-engine";
 const POLL_MS = Number(process.env.REPORT_ENGINE_POLL_MS || 5000);
-const LZYUMI_VIEWER_REFRESH_ENABLED = clean(
-  process.env.LZYUMI_VIEWER_REFRESH_ENABLED,
-).toLowerCase() === "true";
+const LZYUMI_VIEWER_REFRESH_ENABLED = resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {
+  environment: process.env,
+  runtime: "report-engine",
+});
 const LZYUMI_TIMEOUT_MS = Number(process.env.REPORT_ENGINE_LZYUMI_TIMEOUT_MS || 15000);
 const FETCH_MODE = clean(process.env.REPORT_ENGINE_FETCH_MODE || "browser").toLowerCase();
 const LZYUMI_MANUAL_LOGIN = process.argv.includes("--lzyumi-login-manual");
@@ -120,17 +122,19 @@ const LZYUMI_DISCOVERY_MODE = clean(process.env.REPORT_ENGINE_LZYUMI_DISCOVERY_M
 const LZYUMI_HISTORY_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_HISTORY_REQUEST_LIMIT || 8);
 const LZYUMI_DETAIL_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_DETAIL_REQUEST_LIMIT || 4);
 const LZYUMI_PRESSURE_COOLDOWN_MS = Number(process.env.REPORT_ENGINE_LZYUMI_PRESSURE_COOLDOWN_MS || 60_000);
-const CHINA_STATS_BROKER_ENABLED = ["1", "true", "yes", "on"].includes(
-  clean(process.env.CHINA_STATS_BROKER_ENABLED).toLowerCase(),
-);
+const CHINA_STATS_BROKER_ENABLED = resolveBooleanFeatureFlag("china-stats.broker", {
+  environment: process.env,
+  runtime: "report-engine",
+});
 const CHINA_STATS_BROKER_SECRET = clean(process.env.CHINA_STATS_BROKER_SECRET);
 const CHINA_STATS_BROKER_PORT = Number(process.env.PORT || process.env.CHINA_STATS_BROKER_PORT || 3000);
 const CHINA_STATS_BROKER_TTL_MS = Number(process.env.CHINA_STATS_BROKER_TTL_MS || 5 * 60_000);
 const CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT || 6);
 const CHINA_STATS_BROKER_DETAIL_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_DETAIL_RATE_LIMIT || 20);
-const CHINA_STATS_SNAPSHOT_REFRESH_ENABLED = clean(
-  process.env.CHINA_STATS_SNAPSHOT_REFRESH_ENABLED,
-).toLowerCase() === "true";
+const CHINA_STATS_SNAPSHOT_REFRESH_ENABLED = resolveBooleanFeatureFlag(
+  "china-stats.snapshot-refresh",
+  { environment: process.env, runtime: "report-engine" },
+);
 const REPORT_CANDIDATE_LIMIT = Number(process.env.REPORT_ENGINE_CANDIDATE_LIMIT || 24);
 const REQUIRED_MATCHES = Number(process.env.REPORT_ENGINE_REQUIRED_MATCHES || 8);
 const REPORT_GAME_EARLY_GRACE_MS = Number(process.env.REPORT_ENGINE_EARLY_GRACE_MINUTES || 10) * 60 * 1000;

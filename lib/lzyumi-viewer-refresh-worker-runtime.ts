@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 import { formatLzyumiRank, getLzyumiRankRows } from "@/lib/hub-profile";
 import { prisma } from "@/lib/prisma";
 import {
@@ -195,7 +196,7 @@ export function readLzyumiViewerRefreshWorkerPolicy(
 export function isLzyumiViewerRefreshWorkerEnabled(
   environment: ViewerRefreshEnvironment = process.env,
 ) {
-  return environment.LZYUMI_VIEWER_REFRESH_ENABLED === "true";
+  return resolveBooleanFeatureFlag("lzyumi.viewer-refresh", { environment, runtime: "web" });
 }
 
 async function lockTarget(
