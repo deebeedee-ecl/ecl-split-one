@@ -89,6 +89,20 @@ export async function auditDeliveryAssets(root = process.cwd()) {
       !profile.includes('from "@/lib/lzyumi-browser-identity"'),
   ));
 
+  const inhouseRecent = await source(root, "app/(hub)/hub/inhouses/InhouseMatchHistoryClient.tsx");
+  const inhouseViews = await source(root, "app/(hub)/hub/inhouses/InhouseMatchViews.tsx");
+  const inhouseArchivePage = await source(root, "app/(hub)/hub/inhouses/archive/page.tsx");
+  const inhouseDetailPage = await source(root, "app/(hub)/hub/inhouses/[matchId]/page.tsx");
+  checks.push(booleanCheck(
+    "Inhouse archive and detail stay outside the interactive client boundary",
+    inhouseRecent.startsWith('"use client"') &&
+      inhouseRecent.includes('from "./InhouseMatchViews"') &&
+      !inhouseViews.startsWith('"use client"') &&
+      inhouseArchivePage.includes('from "../InhouseMatchViews"') &&
+      inhouseDetailPage.includes('from "../InhouseMatchViews"') &&
+      !inhouseViews.includes("GoldDiffChart"),
+  ));
+
   return {
     ok: checks.every((check) => check.status === "pass"),
     publicTotal,
