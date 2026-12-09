@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type NavLink = {
   href: string;
@@ -15,17 +15,52 @@ export default function MobileNav({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [competitiveOpen, setCompetitiveOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const tournamentTriggerRef = useRef<HTMLButtonElement>(null);
 
   function closeMenu() {
     setMenuOpen(false);
     setCompetitiveOpen(false);
   }
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (competitiveOpen) {
+        setCompetitiveOpen(false);
+        tournamentTriggerRef.current?.focus();
+        return;
+      }
+      closeMenu();
+      menuTriggerRef.current?.focus();
+    }
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+        closeMenu();
+      }
+    }
+
+    document.addEventListener("keydown", handleEscape);
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    };
+  }, [competitiveOpen, menuOpen]);
+
   return (
-    <div className="relative z-[110]">
+    <div ref={rootRef} className="relative z-[110]">
       <button
+        ref={menuTriggerRef}
         type="button"
-        aria-label="Open menu"
+        aria-label={menuOpen ? "Close menu" : "Open menu"}
+        aria-expanded={menuOpen}
+        aria-controls="public-mobile-navigation"
         onClick={() => {
           setMenuOpen((prev) => !prev);
           if (menuOpen) setCompetitiveOpen(false);
@@ -57,7 +92,7 @@ export default function MobileNav({
       </button>
 
       {menuOpen && (
-        <div className="absolute right-0 top-14 z-[120] w-[min(90vw,320px)] rounded-lg border border-[#1f1f1f] bg-[#050505]/95 p-3 shadow-xl shadow-black/45 backdrop-blur-md">
+        <div id="public-mobile-navigation" className="absolute right-0 top-14 z-[120] w-[min(90vw,320px)] rounded-lg border border-[#1f1f1f] bg-[#050505]/95 p-3 shadow-xl shadow-black/45 backdrop-blur-md">
           <div className="flex flex-col gap-1 text-sm font-semibold tracking-normal text-stone-300">
             <Link
               href="/"
@@ -92,7 +127,10 @@ export default function MobileNav({
             </Link>
 
             <button
+              ref={tournamentTriggerRef}
               type="button"
+              aria-expanded={competitiveOpen}
+              aria-controls="public-mobile-tournament-links"
               onClick={() => setCompetitiveOpen((prev) => !prev)}
               className="flex items-center justify-between rounded-md px-4 py-3 text-left transition hover:bg-white/10 hover:text-white"
             >
@@ -101,7 +139,7 @@ export default function MobileNav({
             </button>
 
             {competitiveOpen && (
-              <div className="mt-1 flex flex-col gap-1 pl-2">
+              <div id="public-mobile-tournament-links" className="mt-1 flex flex-col gap-1 pl-2">
                 {competitiveLinks.map((link) => (
                   <Link
                     key={link.href}

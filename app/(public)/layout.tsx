@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import MobileNav from "@/components/MobileNav";
+import PublicTournamentMenu from "@/components/PublicTournamentMenu";
 import { featuredEvent } from "@/lib/event-lifecycle";
 
 const competitiveLinks = [
@@ -58,27 +59,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
               How to Play
             </Link>
 
-            <div className="group relative">
-              <button
-                type="button"
-                className="flex items-center gap-2 rounded-md px-3 py-2 transition duration-200 hover:bg-white/10 hover:text-white"
-              >
-                Tournaments
-                <span className="text-[0.65rem]">v</span>
-              </button>
-
-              <div className="invisible absolute right-0 top-full z-50 mt-3 w-56 rounded-lg border border-white/10 bg-[#151412]/95 p-2 opacity-0 shadow-xl shadow-stone-950/35 backdrop-blur-md transition-all duration-200 group-hover:visible group-hover:opacity-100">
-                {competitiveLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="block rounded-md px-4 py-3 text-sm font-semibold uppercase tracking-[0.08em] text-stone-300 transition duration-200 hover:bg-white/10 hover:text-white"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
+            <PublicTournamentMenu links={competitiveLinks} />
 
             <Link
               href="/login"

@@ -49,6 +49,14 @@ The footer presents Terms & Conditions, Admin Login, and Contact Us.
 
 The public header, mobile navigation, and footer are owned by the `(public)` route-group layout. The public `/hub` introduction remains inside that shell, while `/hub/*` application routes use a separate `(hub)` layout boundary and do not render the public chrome behind the Hub surface.
 
+The desktop Tournaments control is a disclosure that works with hover or click,
+exposes its expanded state to assistive technology, keeps its links in the
+normal keyboard order while open, closes when focus leaves, and returns focus
+to its trigger when Escape closes it. The mobile navigation retains its
+separate tap-driven tournament disclosure, exposes both disclosure states,
+closes on an outside pointer action, and returns focus to the relevant trigger
+as Escape closes the tournament list and then the main menu.
+
 The home page positions ECL around a five-step loop: link a player profile → join through KOOK → play community games → report the result → track profile/rank/history. It also explains the Hub, ranked inhouses, player progression, China-server lookup, privacy separation, and tournament archives.
 
 ## Public route map
@@ -148,6 +156,11 @@ The authenticated pass showed the live October 2026 ladder populated with player
 `/hub/players` lists verified ECL profiles with display name, roles, and event/team status where available. Riot ID is searchable and passes through the shared feature-flagged publication policy; the same server-side projection applies to the World Cup player directory. It supports text search plus primary/secondary role filters. World Cup player/free-agent filtering is conditionally shown when the loaded data includes World Cup status.
 
 `/hub/players/[slug]` is the public/profile-detail surface for another player and reuses the profile presentation without the authenticated user's personal controls. With `RIOT_ID_PRIVACY_ENABLED=true`, a disabled `showRiotId` choice makes the server remove Riot name and tag before serializing the profile to the client and use a neutral page description. With the flag explicitly set to `false`, the server publishes the connected Riot ID while preserving the stored choice for rollback. This lookup is not held in the cross-request profile cache, so a later page request reads the active policy and current profile. The route renders the last verified provider snapshot and timestamp and never implicitly signs or sends Lzyumi requests through the viewer's browser. When ADR 0006's dedicated viewer-refresh flag is enabled, its control appears only after a server-side eligibility check for an active KOOK-verified ECL requester and eligible stale target. It polls only the bounded job lifecycle, shows queued/refreshing, success, unavailable, and cooldown states, then refreshes the Server Component after a successful atomic replacement. With that viewer-refresh flag disabled, production exposes no viewer action and keeps the last coherent snapshot unchanged.
+
+Navigation from the player directory or ladder into a public player profile
+uses the Players route loading boundary, so dynamic profile reads provide an
+immediate accessible loading state and can be partially prefetched without
+eagerly requesting every profile.
 
 The own and public player profiles include a read-only LP tracker for the active
 ranked-inhouse season. It states the season baseline, sum of recorded game LP,
