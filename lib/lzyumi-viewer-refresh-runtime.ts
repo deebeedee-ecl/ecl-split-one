@@ -7,8 +7,18 @@ import {
   type LzyumiViewerRefreshPolicy,
   type LzyumiViewerRefreshWindowFacts,
 } from "@/lib/lzyumi-viewer-refresh";
+import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 
 type ViewerRefreshEnvironment = Readonly<Record<string, string | undefined>>;
+
+export function isLzyumiViewerRefreshEnabled(
+  environment: ViewerRefreshEnvironment = process.env,
+) {
+  return resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {
+    environment,
+    runtime: "web",
+  });
+}
 
 export class LzyumiViewerRefreshConfigurationError extends Error {
   constructor(message: string) {
@@ -31,7 +41,7 @@ function positiveInteger(environment: ViewerRefreshEnvironment, name: string) {
 export function readLzyumiViewerRefreshPolicy(
   environment: ViewerRefreshEnvironment = process.env,
 ): LzyumiViewerRefreshPolicy {
-  if (environment.LZYUMI_VIEWER_REFRESH_ENABLED !== "true") {
+  if (!isLzyumiViewerRefreshEnabled(environment)) {
     throw new LzyumiViewerRefreshConfigurationError("Viewer refresh is not enabled.");
   }
 

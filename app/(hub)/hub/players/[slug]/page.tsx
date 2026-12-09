@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { HubShell } from "../../_components/HubShell";
 import { toPublicPlayerProfileDto } from "@/lib/account-profile-dto";
 import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
+import { isLzyumiViewerRefreshEnabled } from "@/lib/lzyumi-viewer-refresh-runtime";
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "icn1";
@@ -74,7 +75,7 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
       <PlayerProfileView
         initialProfile={publicProfile}
         riotIdPrivacyEnabled={riotIdPrivacyEnabled}
-        viewerRefreshEnabled={process.env.LZYUMI_VIEWER_REFRESH_ENABLED === "true"}
+        viewerRefreshEnabled={isLzyumiViewerRefreshEnabled()}
       />
     </HubShell>
   );

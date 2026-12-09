@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { ChinaStatsLadderSnapshot } from "@/lib/china-stats-ladder";
+import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 
 type StoredSnapshotIdentity = {
   capturedAt: Date;
@@ -91,7 +92,7 @@ function secureEqual(left: string, right: string) {
 }
 
 export function chinaStatsCollectorConfigured(environment: Record<string, string | undefined> = process.env) {
-  return environment.CHINA_STATS_LADDER_INGEST_ENABLED === "true"
+  return resolveBooleanFeatureFlag("china-stats.ladder-ingest", { environment, runtime: "web" })
     && clean(environment.CHINA_STATS_COLLECTOR_SECRET).length >= 32;
 }
 

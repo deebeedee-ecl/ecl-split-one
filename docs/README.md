@@ -12,6 +12,7 @@ This directory separates durable product/architecture context from dated deliver
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime boundaries, data ownership, core flows, trust boundaries, and known structural risks |
 | [`INTEGRATIONS.md`](INTEGRATIONS.md) | Lzyumi, KOOK, Supabase, report-engine, and companion contracts |
 | [`RUNBOOK.md`](RUNBOOK.md) | Safe local setup, verification, diagnostics, deployment boundaries, and documentation upkeep |
+| [`FEATURE_FLAGS.md`](FEATURE_FLAGS.md) | Active runtime flag inventory, parsing/fallback policy, ownership, and centralized-provider migration boundary |
 | [`FONTS.md`](FONTS.md) | Production font sources, exact bundled weights, licensing, and no-CDN verification |
 | [`performance/HUB_BASELINE.md`](performance/HUB_BASELINE.md) | Reproducible Hub cold/warm measurement method, provisional budgets, and the initial sanitized baseline |
 | [`performance/DELIVERY_ASSETS.md`](performance/DELIVERY_ASSETS.md) | Route media inventory, loading rules, optimized sizes, and initial client-delivery budgets |

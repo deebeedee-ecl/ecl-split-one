@@ -30,9 +30,13 @@ test("China Stats lookup, history, and detail routes are authenticated read-only
 });
 
 test("web broker client keeps its shared secret server-only and returns normalized DTOs", async () => {
-  const source = await readFile("lib/china-stats-broker.ts", "utf8");
+  const [source, registry] = await Promise.all([
+    readFile("lib/china-stats-broker.ts", "utf8"),
+    readFile("feature-flags/registry.json", "utf8"),
+  ]);
   assert.match(source, /import "server-only"/);
-  assert.match(source, /CHINA_STATS_BROKER_ENABLED/);
+  assert.match(source, /china-stats\.broker/);
+  assert.match(registry, /CHINA_STATS_BROKER_ENABLED/);
   assert.match(source, /CHINA_STATS_BROKER_URL/);
   assert.match(source, /CHINA_STATS_BROKER_SECRET/);
   assert.match(source, /createHmac\("sha256"/);
