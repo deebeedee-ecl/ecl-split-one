@@ -1,6 +1,6 @@
 # ECL UI walkthrough
 
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 ## Scope and evidence
 
@@ -85,7 +85,7 @@ Account Settings is the exception: it allows the authenticated no-profile state 
 
 ## Authenticated Hub shell
 
-The current desktop Hub uses a narrow fixed left icon sidebar with hover descriptions and a full-page dark blue/black content surface. Below the desktop breakpoint, that sidebar becomes a sticky horizontal icon navigation with a bounded local scroller; keyboard focus brings every navigation action into view. The shared page header reflows its title, description, and `HUB` badge rather than retaining the desktop row. Its route-group layout is separate from the public shell and owns the shared authenticated bootstrap. Page-level `HubShell` instances keep the existing presentation while their `HubAccessGate` consumers reuse the layout-level session/profile state.
+The current desktop Hub uses a narrow fixed left icon sidebar with hover descriptions and a full-page dark blue/black content surface. Below the desktop breakpoint, that sidebar becomes a sticky horizontal icon navigation with a bounded local scroller; keyboard focus brings every navigation action into view. A clicked Hub destination receives an immediate pending treatment, followed by a delayed non-blocking progress line if the route is still resolving; the current page remains visible until the destination is ready. The shared page header reflows its title, description, and `HUB` badge rather than retaining the desktop row. Its route-group layout is separate from the public shell and owns the shared authenticated bootstrap. Page-level `HubShell` instances keep the existing presentation while their `HubAccessGate` consumers reuse the layout-level session/profile state.
 
 Primary navigation:
 
