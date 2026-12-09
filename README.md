@@ -130,9 +130,9 @@ ignored storage-state file and an approved test account; credentials and browser
 state must never be committed. The full method, route budgets, and first sanitized
 result are in [`docs/performance/HUB_BASELINE.md`](docs/performance/HUB_BASELINE.md).
 
-GitHub Actions runs the locked web install, both test commands, TypeScript, the
-standard production build, and the offline performance contract test on pull
-requests and pushes to `main`. Reproduce that web CI path locally with:
+GitHub Actions runs three credential-free Node.js 22 jobs on pull requests and
+pushes to `main`: the locked web install/build contract, report-engine offline
+tests, and the companion clean-install tests. Reproduce them locally with:
 
 ```bash
 npm ci
@@ -141,12 +141,23 @@ npm run test:focused
 npx tsc --noEmit --incremental false
 npm run build
 npm run test:perf:ci
+
+cd report-engine
+npm ci
+npm test
+
+cd ../companion
+npm ci
+npm test
 ```
 
-CI uploads `.tmp/ci/performance-tests.xml` as a short-lived artifact. That
+The web job uploads `.tmp/ci/performance-tests.xml` as a short-lived artifact. That
 artifact is produced entirely from local fixtures and normalizes workspace
 paths, timings, request IDs, and ephemeral ports. It contains no target URL,
 credential value, cookie value, identity, response body, or provider payload.
+The report-engine and companion jobs upload their synthetic/offline test log
+only when the corresponding job fails; no production/provider variables are
+configured for either job. npm caching is keyed by each runtime's lockfile.
 The live Hub benchmark and its provisional ceilings remain review evidence
 rather than a blocking CI gate until representative authenticated budgets are
 agreed.
@@ -175,11 +186,12 @@ The companion build reads only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPAB
 
 ## Report engine
 
-The report engine is a separate Node.js worker. It currently has no lockfile, so install and run it from its own directory:
+The report engine is a separate Node.js worker with its own committed lockfile:
 
 ```bash
 cd report-engine
-npm install
+npm ci
+npm test
 npm start
 ```
 
