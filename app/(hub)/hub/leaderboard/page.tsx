@@ -125,9 +125,14 @@ export default async function RankedLadderPage() {
             <div className={styles.seasonMeta}>
               <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
               {hasSeasonAnnouncement && (
-                <p className={styles.endDate}>
-                  <CalendarDays size={14} aria-hidden="true" />
-                  Ladder ends <time dateTime="2027-01-14">14 January 2027</time>
+                <p className={styles.seasonDates}>
+                  <span><CalendarDays size={14} aria-hidden="true" /> Season dates</span>
+                  <span>
+                    <time dateTime="2026-10-18">18 October 2026</time>
+                    <span aria-hidden="true">–</span>
+                    <span className="sr-only"> to </span>
+                    <time dateTime="2027-01-14">14 January 2027</time>
+                  </span>
                 </p>
               )}
             </div>

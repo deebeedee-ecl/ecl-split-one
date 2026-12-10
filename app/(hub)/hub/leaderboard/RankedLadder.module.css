@@ -5,9 +5,10 @@
 }
 .heading { margin-bottom: 1.15rem; }
 .seasonMeta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; }
-.endDate { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; color: #b2c5db; font-size: .78rem; }
-.endDate svg { color: #82cef0; }
-.endDate time { font-weight: 650; color: #dcecff; }
+.seasonDates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .15rem .45rem; color: #b2c5db; font-size: .78rem; }
+.seasonDates > span { display: inline-flex; align-items: center; gap: .3rem; }
+.seasonDates svg { color: #82cef0; }
+.seasonDates time { font-weight: 650; color: #dcecff; white-space: nowrap; }
 .eyebrow, .arenaHeader > span {
   color: #77d9ff;
   font-size: .68rem;
