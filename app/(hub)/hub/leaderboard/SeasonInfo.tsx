@@ -10,7 +10,7 @@ export function SeasonInfo({ seasonId }: { seasonId?: string }) {
     <details className={styles.seasonInfo}>
       <summary>
         <Info size={16} aria-hidden="true" />
-        {seasonId ? "Season info & decay" : "Inactivity decay"}
+        Season Info
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className={styles.seasonSections}>
