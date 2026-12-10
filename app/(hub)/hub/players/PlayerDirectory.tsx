@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { HUB_ROLE_ICONS, hubRoleLabel, type HubRole } from "@/lib/hub-profile";
+import { sortDirectoryPlayers, type DirectorySortKey, type SortDirection } from "./directory-sort";
 import styles from "./PlayerDirectory.module.css";
 
 export type DirectoryPlayer = {
@@ -21,20 +22,67 @@ export type DirectoryPlayer = {
 const pageSize = 24;
 const roles: HubRole[] = ["TOP", "JNG", "MID", "ADC", "SUPP", "FILL"];
 
-function RoleFilter({ label, value, onChange }: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
+function RoleFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <label className={styles.roleFilter} data-active={Boolean(value)}>
-      <span>{label}</span>
-      <select aria-label={label + " role"} value={value} onChange={(event) => onChange(event.target.value)}>
+      <span>Role</span>
+      <select aria-label="Role" value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">All roles</option>
         {roles.map((role) => <option key={role} value={role}>{hubRoleLabel(role)}</option>)}
       </select>
       <ChevronDown size={15} aria-hidden="true" />
     </label>
+  );
+}
+
+const sortColumns: Record<DirectorySortKey, { label: string; initial: SortDirection }> = {
+  player: { label: "Player", initial: "asc" },
+  roles: { label: "Roles", initial: "asc" },
+  inhouse: { label: "ECL rank", initial: "asc" },
+  games: { label: "Inhouse games", initial: "desc" },
+  solo: { label: "Solo/Duo", initial: "desc" },
+  flex: { label: "Flex", initial: "desc" },
+};
+const sortKeys = Object.keys(sortColumns) as DirectorySortKey[];
+type DirectoryOrder = { key: DirectorySortKey; direction: SortDirection };
+
+function SortControls({ order, onSort }: { order: DirectoryOrder; onSort: (key: DirectorySortKey) => void }) {
+  const ascending = order.direction === "asc";
+  const DirectionIcon = ascending ? ArrowUp : ArrowDown;
+  const directionLabel = ascending ? "Ascending" : "Descending";
+  const current = `Sorted by ${sortColumns[order.key].label}, ${directionLabel.toLowerCase()}.`;
+
+  return (
+    <>
+      <span className="sr-only" id="directory-sort-status" role="status">{current}</span>
+      <div className={styles.columns} role="group" aria-label="Sort players by column">
+        {sortKeys.map((key) => {
+          const selected = key === order.key;
+          const { label } = sortColumns[key];
+          const Icon = selected ? DirectionIcon : ArrowUpDown;
+          return (
+            <button key={key} type="button" data-active={selected} aria-label={`Sort by ${label}`}
+              aria-describedby={selected ? "directory-sort-status" : undefined}
+              onClick={() => onSort(key)}>
+              <span>{label}{key === "games" && <small>This season</small>}</span>
+              <Icon size={13} aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+      <div className={styles.mobileSort}>
+        <label className={styles.sortSelect}>
+          <span>Sort by</span>
+          <select aria-label="Sort by" value={order.key} onChange={(event) => onSort(event.target.value as DirectorySortKey)}>
+            {sortKeys.map((key) => <option key={key} value={key}>{sortColumns[key].label}</option>)}
+          </select>
+        </label>
+        <button type="button" className={styles.sortDirection} aria-label={`Switch to ${ascending ? "descending" : "ascending"} order`}
+          aria-describedby="directory-sort-status" onClick={() => onSort(order.key)}>
+          <DirectionIcon size={14} aria-hidden="true" /> {directionLabel}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -116,19 +164,24 @@ function PlayerRow({ player }: { player: DirectoryPlayer }) {
 
 export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
   const [query, setQuery] = useState("");
-  const [primary, setPrimary] = useState("");
-  const [secondary, setSecondary] = useState("");
+  const [role, setRole] = useState("");
+  const [primaryOnly, setPrimaryOnly] = useState(false);
+  const [played, setPlayed] = useState(false);
+  const [order, setOrder] = useState<DirectoryOrder>({ key: "player", direction: "asc" });
   const [page, setPage] = useState(1);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
 
   const term = query.trim().toLowerCase();
-  const hasFilters = Boolean(term || primary || secondary);
-  const filtered = useMemo(() => players.filter((player) =>
-    (!primary || player.primaryRole === primary) &&
-    (!secondary || player.secondaryRole === secondary) &&
-    (!term || player.name.toLowerCase().includes(term) || player.riotId?.toLowerCase().includes(term))
-  ), [players, primary, secondary, term]);
+  const hasFilters = Boolean(term || role || played);
+  const filtered = useMemo(() => {
+    const matches = players.filter((player) =>
+      (!role || player.primaryRole === role || (!primaryOnly && player.secondaryRole === role)) &&
+      (!played || (player.inhouse?.gamesPlayed ?? 0) > 0) &&
+      (!term || player.name.toLowerCase().includes(term) || player.riotId?.toLowerCase().includes(term))
+    );
+    return sortDirectoryPlayers(matches, order.key, order.direction);
+  }, [players, role, primaryOnly, played, term, order]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const start = (currentPage - 1) * pageSize;
@@ -136,10 +189,19 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
 
   function clearFilters() {
     setQuery("");
-    setPrimary("");
-    setSecondary("");
+    setRole("");
+    setPrimaryOnly(false);
+    setPlayed(false);
     setPage(1);
     search.current?.focus();
+  }
+
+  function changeOrder(key: DirectorySortKey) {
+    setOrder((previous) => {
+      if (key !== previous.key) return { key, direction: sortColumns[key].initial };
+      return { key, direction: previous.direction === "asc" ? "desc" : "asc" };
+    });
+    setPage(1);
   }
 
   function changePage(next: number) {
@@ -166,23 +228,35 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
                 placeholder="Search by name or Riot ID" value={query}
                 onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
             </label>
-            <RoleFilter label="Primary" value={primary} onChange={(role) => { setPrimary(role); setPage(1); }} />
-            <RoleFilter label="Secondary" value={secondary} onChange={(role) => { setSecondary(role); setPage(1); }} />
+            <RoleFilter value={role} onChange={(nextRole) => {
+              setRole(nextRole);
+              if (!nextRole) setPrimaryOnly(false);
+              setPage(1);
+            }} />
+            <label className={styles.checkFilter} data-filter="primary">
+              <input type="checkbox" disabled={!role} checked={primaryOnly}
+                onChange={(event) => { setPrimaryOnly(event.target.checked); setPage(1); }} />
+              Primary only
+            </label>
+            <label className={styles.checkFilter} data-filter="played">
+              <input type="checkbox" checked={played}
+                onChange={(event) => { setPlayed(event.target.checked); setPage(1); }} />
+              Played inhouse this season
+            </label>
+            <button type="button" className={styles.clearFilters} disabled={!hasFilters && !query} onClick={clearFilters}>
+              Clear filters
+            </button>
           </div>
         )}
         <div ref={results} tabIndex={-1} role="region" aria-label="Player results" className={styles.results}>
           {hasFilters && (
             <div className={styles.filterSummary}>
               <span role="status">{filtered.length} of {players.length} players</span>
-              <button type="button" onClick={clearFilters}>Clear filters</button>
             </div>
           )}
           {visible.length > 0 ? (
             <>
-              <div aria-hidden="true" className={styles.columns}>
-                <span>Player</span><span>Roles</span><span>ECL rank</span>
-                <span>Inhouse games <small>This season</small></span><span>Solo/Duo</span><span>Flex</span>
-              </div>
+              <SortControls order={order} onSort={changeOrder} />
               <ul className={styles.list}>
                 {visible.map((player) => <PlayerRow key={player.id} player={player} />)}
               </ul>

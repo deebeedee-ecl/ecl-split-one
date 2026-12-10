@@ -21,9 +21,21 @@ export default function PlayersLoading() {
             <div className={styles.filters}>
               <div className={styles.search}><span className="h-3 w-2/5 rounded-sm bg-white/10" /></div>
               <div className={styles.roleFilter}><span className="h-3 w-12 rounded-sm bg-white/10" /></div>
-              <div className={styles.roleFilter}><span className="h-3 w-16 rounded-sm bg-white/10" /></div>
+              <div className={styles.checkFilter} data-filter="primary">
+                <span className="size-4 shrink-0 rounded-sm bg-white/10" />
+                <span className="h-3 w-16 max-w-full rounded-sm bg-white/10" />
+              </div>
+              <div className={styles.checkFilter} data-filter="played">
+                <span className="size-4 shrink-0 rounded-sm bg-white/10" />
+                <span className="h-3 w-28 max-w-full rounded-sm bg-white/10" />
+              </div>
+              <div className={styles.clearFilters}><span className="inline-block h-3 w-16 rounded-sm bg-white/10" /></div>
             </div>
             <div className={styles.results}>
+              <div className={styles.mobileSort}>
+                <div className={styles.sortSelect}><span className="h-3 w-20 rounded-sm bg-white/10" /></div>
+                <div className={styles.sortDirection}><span className="size-4 rounded-sm bg-white/10" /></div>
+              </div>
               <div className={styles.columns}>
                 {["Player", "Roles", "ECL rank", "Games", "Solo/Duo", "Flex"].map(label => (
                   <span key={label} className="h-2 w-12 max-w-full rounded-sm bg-white/15" />
