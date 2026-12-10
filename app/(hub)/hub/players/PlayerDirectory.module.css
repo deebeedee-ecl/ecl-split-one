@@ -1,12 +1,11 @@
 .directory {
-  /* Table and control colors shared visually with the Hub ladder and champions list. */
-  --line: rgb(255 255 255 / 10%);
-  --toolbar: #191a21;
-  --table-head: #25262f;
-  --row: #30313c;
-  --row-alt: #333440;
-  --input: #2c2d38;
-  --muted: #b4bdd6;
+  --panel: rgb(6 28 74 / 82%);
+  --toolbar: rgb(6 28 74 / 88%);
+  --input: rgb(2 8 23 / 78%);
+  --line: rgb(54 215 255 / 12%);
+  --control-line: rgb(54 215 255 / 22%);
+  --badge: rgb(7 85 201 / 18%);
+  --muted: #c9dfeb;
   --link: #77cfff;
   --focus: #36d7ff;
   --row-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr)) 1rem;
@@ -60,7 +59,7 @@
   min-width: 0;
   min-height: 2.8rem;
   padding-inline: .85rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: .25rem;
   background: var(--input);
   color: var(--muted);
@@ -77,7 +76,8 @@
 }
 
 .search input { flex: 1; min-height: 2.65rem; }
-.search input::placeholder { color: var(--muted); opacity: 1; }
+.search input::placeholder { color: #95bad4; opacity: 1; }
+.search svg, .roleFilter svg { color: var(--link); }
 .search:focus-within, .roleFilter:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -95,21 +95,21 @@
   font-size: .8125rem;
   font-weight: 600;
 }
-.roleFilter select option { color: #fff; background: var(--table-head); }
+.roleFilter select option { color: #fff; background: #061c4a; }
 .roleFilter[data-active="true"] {
-  border-color: #5588e8;
-  background: #061c4a;
+  border-color: var(--link);
+  background: #0a3673;
 }
 .roleFilter[data-active="true"] > span { color: var(--link); }
 .roleFilter svg { position: absolute; right: .65rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
 
 .panel {
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--toolbar);
+  border: 1px solid rgb(7 151 242 / 22%);
   box-shadow: 0 18px 54px rgb(0 0 0 / 34%);
 }
 .results {
+  background: var(--panel);
   scroll-margin-top: 4.5rem;
 }
 .results:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -124,19 +124,17 @@
 .columns {
   min-height: 2.35rem;
   border-bottom: 1px solid var(--line);
-  background: var(--table-head);
-  color: #bac3e0;
+  background: rgb(255 255 255 / 3.5%);
+  color: var(--link);
   font-size: .68rem;
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
 }
 .list { list-style: none; padding: 0; margin: 0; }
-.list li { background: var(--row); }
-.list li:nth-child(odd) { background: var(--row-alt); }
-.list li + li { border-top: 1px solid rgb(0 0 0 / 35%); }
+.list li + li { border-top: 1px solid var(--line); }
 .row { min-height: 3.65rem; padding-block: .5rem; color: inherit; text-decoration: none; }
-.row:hover, .row:focus-visible { background: #353e50; }
+.row:hover, .row:focus-visible { background: rgb(7 151 242 / 10%); }
 .row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .row:is(:hover, :focus-visible) :is(.arrow, strong) { color: var(--link); }
 
@@ -147,9 +145,9 @@
   height: 2.25rem;
   place-items: center;
   border-radius: .35rem;
-  border: 1px solid var(--line);
-  background: #20212a;
-  color: #c9dfeb;
+  border: 1px solid var(--control-line);
+  background: var(--badge);
+  color: var(--link);
   font-size: .8rem;
   font-weight: 700;
 }
@@ -160,8 +158,9 @@
 .role, .roleValue { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
 .roleValue {
   border-radius: .375rem;
-  background: #20212a;
-  color: #e5e9f4;
+  background: var(--badge);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+  color: #edf7ff;
   padding: .18rem .5rem;
   font-size: .78rem;
   font-weight: 600;
@@ -176,7 +175,7 @@
   clip-path: inset(50%);
 }
 .missing { color: var(--muted); font-size: .78rem; }
-.arrow { color: #aeb5ce; justify-self: end; }
+.arrow { color: var(--link); justify-self: end; }
 
 .filterSummary, .paging, .paging > div { display: flex; align-items: center; gap: .55rem; }
 .filterSummary, .paging { justify-content: space-between; padding: .45rem 1.15rem; color: var(--muted); font-size: .78rem; }
@@ -190,7 +189,7 @@
   height: 2.75rem;
   place-items: center;
   border-radius: .25rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   color: white;
   background: var(--input);
 }
