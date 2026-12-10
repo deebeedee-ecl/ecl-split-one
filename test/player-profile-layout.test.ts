@@ -73,6 +73,16 @@ test("V2 keeps Riot refresh visible beside the hero ranks without duplicating th
   assert.doesNotMatch(profile, /id="profile-data-panel"[\s\S]*Refresh ranked/);
 });
 
+test("V2 keeps the performance summary compact and reserves outcome colors for wins and losses", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(profile, /bg-\[#191a1f\] p-4[\s\S]*sm:p-5/);
+  assert.match(profile, /mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4/);
+  assert.match(profile, /label="ECL Rank"[\s\S]*accent="text-white"/);
+  assert.match(profile, /label="Rank"[\s\S]*value=\{inhouseLoading[\s\S]*<span className="text-\[#48f0df\]">\{inhouse\?\.wins/);
+  assert.match(profile, /<span className="text-\[#ff5060\]">\{inhouse\?\.losses/);
+});
+
 test("V2 gives cover and avatar media enough responsive space", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 

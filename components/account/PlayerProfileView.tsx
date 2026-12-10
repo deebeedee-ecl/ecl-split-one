@@ -5,7 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, BarChart3, CheckCircle2, Crown, Gamepad2, RefreshCw, Sparkles, UserCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHubBootstrap } from "@/app/(hub)/hub/_components/HubBootstrapProvider";
 import {
   formatLzyumiRank as formatSharedLzyumiRank,
@@ -1053,7 +1053,7 @@ export default function PlayerProfileView({
                     label="ECL Rank"
                     value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "Unranked"}
                     meta={inhouseLoading ? "Loading rating" : `${inhouse?.elo ?? 800} ELO`}
-                    accent="text-[#ff5060]"
+                    accent="text-white"
                   />
                   <HeroRankSummary
                     label="Solo/Duo"
@@ -1130,8 +1130,8 @@ export default function PlayerProfileView({
           aria-labelledby={`profile-data-${profileDataContext}-tab`}
           className="space-y-5"
         >
-          <div className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-5 shadow-[0_18px_54px_rgba(0,0,0,0.34)] sm:p-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-4 shadow-[0_18px_54px_rgba(0,0,0,0.34)] sm:p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#8f97b5]">
                   {profileDataContext === "inhouse" ? "Community matches · ECL rating" : `Riot ranked · ${profileDataContext === "solo" ? "Solo/Duo" : "Flex"}`}
@@ -1148,15 +1148,24 @@ export default function PlayerProfileView({
             </div>
 
             {profileDataContext === "inhouse" ? (
-              <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <ProfileSummaryMetric label="ELO" value={inhouseLoading ? "..." : String(inhouse?.elo ?? 800)} accent="text-[#ffd84d]" />
-                <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} accent="text-[#ff1728]" />
-                <ProfileSummaryMetric label="W / L" value={inhouseLoading ? "..." : `${inhouse?.wins ?? 0}-${inhouse?.losses ?? 0}`} />
+                <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} />
+                <ProfileSummaryMetric
+                  label="W / L"
+                  value={inhouseLoading ? "..." : (
+                    <>
+                      <span className="text-[#48f0df]">{inhouse?.wins ?? 0}</span>
+                      <span className="text-[#8f97b5]">–</span>
+                      <span className="text-[#ff5060]">{inhouse?.losses ?? 0}</span>
+                    </>
+                  )}
+                />
                 <ProfileSummaryMetric label="Avg KDA" value={inhouseLoading ? "..." : (inhouse?.averageKda ?? 0).toFixed(2)} />
               </div>
             ) : (
               <>
-                <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
                   <ProfileSummaryMetric label="Tier" value={selectedRank.label} accent={getSharedLzyumiTierColor(selectedRankRow?.tier)} />
                   <ProfileSummaryMetric label="LP" value={selectedRank.lp === null ? "-" : String(selectedRank.lp)} accent="text-[#ffd84d]" />
                   <ProfileSummaryMetric label="Win rate" value={selectedSeasonStats ? `${selectedSeasonStats.rate.toFixed(1)}%` : "-"} accent="text-[#48f0df]" />
@@ -1469,13 +1478,13 @@ function ProfileSummaryMetric({
   accent = "text-white",
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   accent?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2.5 ring-1 ring-white/[0.06]">
+    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2 ring-1 ring-white/[0.06]">
       <p className="text-[9px] font-black uppercase tracking-[0.13em] text-[#aeb5da]">{label}</p>
-      <p className={`mt-1 truncate text-xl font-black leading-none ${accent}`}>{value}</p>
+      <p className={`mt-1 flex items-baseline gap-1 truncate text-xl font-black leading-none ${accent}`}>{value}</p>
     </div>
   );
 }
