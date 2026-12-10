@@ -43,10 +43,14 @@ test("V2 switches the complete profile data context without replacing the legacy
   assert.match(profile, /<ChampionsPanel/);
 });
 
-test("V2 keeps the identity hero compact while data summaries live in the active tab", async () => {
+test("V2 keeps the identity hero compact while detailed summaries live in the active tab", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 
   assert.match(profile, /max-w-3xl items-start/);
+  assert.match(profile, /function HeroRankSummary\(/);
+  assert.match(profile, /label="ECL Rank"/);
+  assert.match(profile, /label="Solo\/Duo"/);
+  assert.match(profile, /label="Flex"/);
   assert.match(profile, /id="profile-data-panel"/);
   assert.doesNotMatch(
     profile,

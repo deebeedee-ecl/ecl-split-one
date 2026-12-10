@@ -963,55 +963,78 @@ export default function PlayerProfileView({
           </div>
 
           <div className="px-5 pb-6 sm:px-7 sm:pb-7">
-            <div className="-mt-14 flex min-w-0 max-w-3xl items-start gap-4 sm:-mt-20 sm:gap-6">
-              <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
-                {safeAvatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
-                ) : (
-                  initials
-                )}
+            <div className="-mt-14 grid min-w-0 items-end gap-5 sm:-mt-20 min-[1120px]:grid-cols-[minmax(24rem,0.9fr)_minmax(30rem,1.1fr)]">
+              <div className="flex min-w-0 max-w-3xl items-start gap-4 sm:gap-6">
+                <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
+                  {safeAvatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
+                  ) : (
+                    initials
+                  )}
+                </div>
+
+                <div className="min-w-0 pt-16 sm:pt-[5.5rem]">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
+                      {profile.displayName}
+                    </h1>
+                    {isKookVerified && (
+                      <span
+                        title="KOOK verified"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#19d27f]/12 text-[#19d27f] ring-1 ring-[#19d27f]/35"
+                      >
+                        <CheckCircle2 size={17} strokeWidth={3} />
+                      </span>
+                    )}
+                    {nationality?.code && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={`https://flagcdn.com/w40/${nationality.code.toLowerCase()}.png`}
+                        alt={nationality.name}
+                        title={nationality.name}
+                        width={24}
+                        height={17}
+                        className="rounded-sm object-cover shadow-md"
+                      />
+                    )}
+                  </div>
+                  {showRiotId && (
+                    <p className="mt-1.5 break-words text-sm font-bold text-[#aeb5da]">
+                      {profile.riotName}#{profile.riotTag}
+                      {chinaServerName ? ` · ${chinaServerName}` : ""}
+                    </p>
+                  )}
+                  <div className="mt-4 flex flex-wrap items-center gap-4">
+                    {profile.primaryRole && (
+                      <RoleBadge role={profile.primaryRole} label="Primary" />
+                    )}
+                    {profile.secondaryRole && (
+                      <RoleBadge role={profile.secondaryRole} label="Secondary" />
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="min-w-0 pt-16 sm:pt-[5.5rem]">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
-                    {profile.displayName}
-                  </h1>
-                  {isKookVerified && (
-                    <span
-                      title="KOOK verified"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#19d27f]/12 text-[#19d27f] ring-1 ring-[#19d27f]/35"
-                    >
-                      <CheckCircle2 size={17} strokeWidth={3} />
-                    </span>
-                  )}
-                  {nationality?.code && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`https://flagcdn.com/w40/${nationality.code.toLowerCase()}.png`}
-                      alt={nationality.name}
-                      title={nationality.name}
-                      width={24}
-                      height={17}
-                      className="rounded-sm object-cover shadow-md"
-                    />
-                  )}
-                </div>
-                {showRiotId && (
-                  <p className="mt-1.5 break-words text-sm font-bold text-[#aeb5da]">
-                    {profile.riotName}#{profile.riotTag}
-                    {chinaServerName ? ` · ${chinaServerName}` : ""}
-                  </p>
-                )}
-                <div className="mt-4 flex flex-wrap items-center gap-4">
-                  {profile.primaryRole && (
-                    <RoleBadge role={profile.primaryRole} label="Primary" />
-                  )}
-                  {profile.secondaryRole && (
-                    <RoleBadge role={profile.secondaryRole} label="Secondary" />
-                  )}
-                </div>
+              <div className="grid min-w-0 grid-cols-3 gap-2.5 min-[1120px]:pb-1">
+                <HeroRankSummary
+                  label="ECL Rank"
+                  value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "Unranked"}
+                  meta={inhouseLoading ? "Loading rating" : `${inhouse?.elo ?? 800} ELO`}
+                  accent="text-[#ff5060]"
+                />
+                <HeroRankSummary
+                  label="Solo/Duo"
+                  value={soloRank.label}
+                  meta={soloRank.lp === null ? "No LP" : `${soloRank.lp} LP`}
+                  accent={getSharedLzyumiTierColor(ranks.solo?.tier)}
+                />
+                <HeroRankSummary
+                  label="Flex"
+                  value={flexRank.label}
+                  meta={flexRank.lp === null ? "No LP" : `${flexRank.lp} LP`}
+                  accent={getSharedLzyumiTierColor(ranks.flex?.tier)}
+                />
               </div>
             </div>
           </div>
@@ -1424,6 +1447,26 @@ export default function PlayerProfileView({
           loading={inhouseLoading}
         />
       )}
+    </div>
+  );
+}
+
+function HeroRankSummary({
+  label,
+  value,
+  meta,
+  accent,
+}: {
+  label: string;
+  value: string;
+  meta: string;
+  accent: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.045] px-2.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.025)] sm:px-4 sm:py-3.5">
+      <p className="truncate text-[8px] font-black uppercase tracking-[0.1em] text-[#8f97b5] sm:text-[9px] sm:tracking-[0.14em]">{label}</p>
+      <p className={`mt-1.5 truncate text-sm font-black leading-none sm:text-lg ${accent}`}>{value}</p>
+      <p className="mt-1.5 truncate text-[9px] font-bold text-[#6f7792] sm:text-[10px]">{meta}</p>
     </div>
   );
 }
