@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { ScoreboardItem } from "@/components/ScoreboardItem";
 import type { FinalBuildItem } from "@/lib/final-item-slots";
+import { HUB_ROLE_ICONS, normalizeHubRole } from "@/lib/hub-profile";
 import { championName, roleName } from "@/lib/lzyumi-display";
 import champions from "@/public/lol/champions/champions.json";
 import styles from "./ProfileMatchHistoryList.module.css";
@@ -26,6 +27,44 @@ export type ProfileMatchHistoryEntry = {
   eloAfter?: number | null;
   detail?: string | null;
 };
+
+function ExpandedBuild({ items }: { items: (FinalBuildItem | null)[] }) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const activeSlot = hovered ?? focused;
+  const activeItem = activeSlot == null ? null : items[activeSlot];
+
+  return (
+    <div className={styles.build}>
+      <div className={styles.buildHeading}>
+        <strong>Final build</strong>
+        {activeItem && <span aria-hidden="true">{activeItem.name}</span>}
+      </div>
+      <div className={styles.buildSlots} role="group" aria-label="Final build">
+        {items.map((item, slot) => {
+          const icon = <ScoreboardItem key={item?.id ?? "empty"} itemId={item?.id ?? null} name={item?.name} slot={slot + 1} size="matchup" />;
+          return (
+            <span key={slot} className={slot === 6 ? styles.trinket : undefined}>
+              {item ? (
+                <button
+                  type="button"
+                  aria-label={item.name}
+                  onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slot); }}
+                  onPointerLeave={() => setHovered(null)}
+                  onFocus={() => setFocused(slot)}
+                  onBlur={() => setFocused(null)}
+                  onClick={event => event.currentTarget.focus()}
+                >
+                  {icon}
+                </button>
+              ) : icon}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
   entries: ProfileMatchHistoryEntry[];
@@ -56,7 +95,9 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
           const outcome = game.isWin === null ? "Unknown" : game.isWin ? "Win" : "Loss";
           const hasRatingPair = game.eloBefore != null && game.eloAfter != null;
           const expandable = Boolean(game.href || game.detail || hasRatingPair || game.items);
-          const meta = [game.role && roleName(game.role), game.gameLabel].filter(Boolean).join(" · ");
+          const roleLabel = game.role && roleName(game.role);
+          const iconRole = normalizeHubRole(roleLabel) ?? normalizeHubRole(game.role);
+          const meta = [roleLabel, game.gameLabel].filter(Boolean).join(" · ");
           const summary = (
             <>
               <span className={styles.outcome}>
@@ -67,7 +108,10 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
                 {game.championId && names.has(game.championId) && <Image className={styles.portrait} src={`/lol/champions/${game.championId}.png`} width={36} height={36} alt="" />}
                 <span className={styles.identity}>
                   <strong>{champ}</strong>
-                  {meta && <span className={styles.secondary}>{meta}</span>}
+                  {meta && <span className={styles.secondary}>
+                    {iconRole && <Image className={styles.roleIcon} src={HUB_ROLE_ICONS[iconRole]} width={15} height={15} alt="" />}
+                    {meta}
+                  </span>}
                   {game.award && <span className={styles.award} data-award={game.award}>{game.award}</span>}
                 </span>
               </span>
@@ -93,7 +137,7 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
                   <summary className={styles.grid}>{summary}</summary>
                   <div className={styles.detail}>
                     {hasRatingPair && <p><strong>Match rating</strong> {game.eloBefore} → {game.eloAfter} ELO</p>}
-                    {game.items && <p><strong>Final build</strong> {game.items.map(item => item?.name ?? "Empty slot").join(" · ")}</p>}
+                    {game.items && <ExpandedBuild items={game.items} />}
                     {game.detail && <p>{game.detail}</p>}
                     {game.href && <Link href={game.href}>View {game.gameLabel || "match"} <ArrowUpRight size={14} aria-hidden="true" /></Link>}
                   </div>

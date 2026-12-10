@@ -43,6 +43,7 @@
 .champion { display: flex; align-items: center; min-width: 0; gap: .65rem; }
 .portrait { width: 2.25rem; height: 2.25rem; border-radius: .5rem; object-fit: cover; flex-shrink: 0; }
 .identity strong { overflow-wrap: anywhere; }
+.roleIcon { display: inline-block; width: .95rem; height: .95rem; margin-inline-end: .3rem; vertical-align: -.15em; filter: brightness(0) invert(1); }
 .items { display: flex; align-items: center; flex-wrap: wrap; gap: .19rem; min-width: 0; }
 .items > span { display: inline-flex; }
 .trinket { border-left: 1px solid #46474f; padding-left: .32rem; margin-left: .1rem; }
@@ -56,6 +57,14 @@
 
 .detail { display: grid; gap: .35rem; border-top: 1px solid #353640; margin-inline: clamp(.75rem, 2cqw, 1.5rem); padding-block: .65rem .85rem; color: #c6c8d5; font-size: .8rem; }
 .detail strong { margin-right: .25rem; color: #eeeef3; }
+.build { padding-block: .2rem; }
+.buildHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .3rem; margin-bottom: .3rem; }
+.buildSlots { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; }
+.buildSlots > span, .buildSlots button { display: inline-flex; align-items: center; justify-content: center; }
+.buildSlots > span { min-width: 2.75rem; min-height: 2.75rem; }
+.buildSlots button { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: .5rem; background: transparent; cursor: pointer; }
+.buildSlots button:is(:hover, :focus-visible) { background: #39404a; }
+.buildSlots button > * { pointer-events: none; }
 .detail a { display: inline-flex; width: fit-content; align-items: center; gap: .15rem; padding-block: .25rem; color: #c5c7ff; text-decoration: underline; text-underline-offset: .2rem; }
 .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; border-top: 1px solid #303139; padding: .65rem clamp(.75rem, 2cqw, 1.5rem); color: #b0b3c4; font-size: .8rem; }
 .footer button { border: 1px solid #41434d; border-radius: .55rem; padding: .45rem .8rem; background: #282a32; color: #f3f3f7; font-weight: 700; cursor: pointer; }
