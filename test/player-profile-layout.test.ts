@@ -37,16 +37,28 @@ test("V2 switches the complete profile data context without replacing the legacy
   assert.match(profile, /profileDataContext === "inhouse" \? \(/);
   assert.doesNotMatch(profile, /onQueueChange/);
   assert.match(profile, /<InhouseMatchHistory/);
-  assert.match(profile, /slice\(0, 6\)/);
-  assert.match(profile, /View all inhouse matches/);
+  const history = await readFile("components/account/ProfileMatchHistoryList.tsx", "utf8");
+  assert.match(profile, /<ProfileMatchHistoryList entries=\{entries\} label="Inhouse match history" inhouse/);
+  assert.match(history, /slice\(0, 6\)/);
+  assert.match(history, /View all inhouse matches/);
+  assert.match(history, /<details>/);
+  assert.match(history, /<Link href=\{game.href\}/);
+  assert.match(history, /aria-label="Final items"/);
   assert.match(profile, /function ProfileMatchHistoryPreview\(/);
   assert.match(profile, /<ChampionsPanel/);
 });
 
-test("V2 keeps the identity hero compact while data summaries live in the active tab", async () => {
+test("V2 keeps the identity hero compact while detailed summaries live in the active tab", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 
-  assert.match(profile, /max-w-2xl items-start/);
+  const hero = profile.slice(profile.indexOf('className="@container'), profile.indexOf('role="tablist"'));
+  assert.match(hero, /<ProfileHeroRole role=\{profile\.primaryRole\} label="Primary"/);
+  assert.match(hero, /<ProfileHeroRole role=\{profile\.secondaryRole\} label="Secondary"/);
+  assert.match(hero, /<dl aria-label="Player ranks"/);
+  assert.match(profile, /function HeroRankSummary\(/);
+  assert.match(profile, /label="ECL Rank"/);
+  assert.match(profile, /label="Solo\/Duo"/);
+  assert.match(profile, /label="Flex"/);
   assert.match(profile, /id="profile-data-panel"/);
   assert.doesNotMatch(
     profile,
@@ -56,4 +68,36 @@ test("V2 keeps the identity hero compact while data summaries live in the active
     profile,
     /min-\[1120px\]:grid-cols-\[minmax\(20rem,24rem\)_minmax\(0,1fr\)\]/,
   );
+});
+
+test("V2 keeps Riot refresh visible beside the hero ranks without duplicating the action in ranked tabs", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(
+    profile,
+    /label="Flex"[\s\S]*onClick=\{isOwnerProfileRoute \? manuallyRefreshLeagueData : refreshViewedLeagueData\}[\s\S]*role="tablist"/,
+  );
+  assert.equal(profile.match(/Refresh Riot stats/g)?.length, 1);
+  assert.doesNotMatch(profile, /id="profile-data-panel"[\s\S]*Refresh ranked/);
+});
+
+test("V2 keeps the performance summary compact and reserves outcome colors for wins and losses", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(profile, /bg-\[#191a1f\] p-4[\s\S]*sm:p-5/);
+  assert.match(profile, /mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4/);
+  assert.match(profile, /label="ECL Rank"[\s\S]*accent="text-white"/);
+  assert.match(profile, /label="Rank"[\s\S]*value=\{inhouseLoading[\s\S]*<span className="text-\[#48f0df\]">\{inhouse\?\.wins/);
+  assert.match(profile, /<span className="text-\[#ff5060\]">\{inhouse\?\.losses/);
+});
+
+test("V2 gives cover and avatar media enough responsive space", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(profile, /h-\[clamp\(13rem,22vw,22rem\)\]/);
+  assert.match(profile, /relative z-10 -mt-8[^"]*size-24[^"]*@md:size-36/);
+  assert.match(profile, /<ProfileImagePreview src=\{safeBannerUrl\}/);
+  assert.match(profile, /<ProfileImagePreview src=\{safeAvatarUrl\}/);
+  assert.match(profile, /safeAvatarUrl[\s\S]*bg-\[#101116\] object-contain/);
+  assert.match(profile, /style=\{\{ objectPosition: `50% \$\{bannerPositionY\}%` \}\}/);
 });

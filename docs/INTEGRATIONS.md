@@ -25,6 +25,11 @@ Lzyumi is ECL's primary external provider for China-server Riot identity, rank, 
 - `HISTORY_EMPTY` is valid only after identity resolution succeeded and the requested history endpoint returned a coherent empty array. Filter `1` may include localized custom-game history rows; `title` containing `新模式` is a discovery candidate only, and final custom-game acceptance still requires detail `gameType === CUSTOM_GAME` plus the normal server, identity, time, roster, and duplicate checks.
 - `getPlayerRecentStat`/champion recency is optional. It requires its own code-`1` object contract; failure must result in an explicit unavailable section, not retained stale champion data presented as fresh.
 
+The profile DTO can display verified details supplied with a Solo/Duo or Flex
+history row. It validates per-match K/D/A and the seven final item IDs
+independently. The server resolves item names from the local catalog before
+returning the build to the profile.
+
 The admin-session-protected custom-game finder at `/admin/game-finder` is a separate
 read-only operator discovery surface. The legacy `/hub/search-engine` route only
 redirects to this protected admin route. Unlike the owner-refresh browser flow,

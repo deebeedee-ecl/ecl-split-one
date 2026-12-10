@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { describeFinalBuild } from "./final-build-display";
+import { readRankedMatchDetail } from "./ranked-match-detail";
 import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot";
 import { formatRiotId, riotIdKey } from "@/lib/riot-id";
 import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
@@ -312,13 +314,16 @@ function snapshotMetadata(root: Record<string, unknown>) {
   };
 }
 
-function displayGames(value: unknown) {
+function displayGames(value: unknown, includeRankedDetail = false) {
   return Array.isArray(value)
     ? value
         .map((entry) => {
           const game = asRecord(entry);
           if (!game) return null;
+          const detail = includeRankedDetail ? readRankedMatchDetail(game.rankedDetail) : null;
           return {
+            ...(detail?.kda ? { kda: detail.kda } : {}),
+            ...(detail?.itemIds ? { items: describeFinalBuild(detail.itemIds) } : {}),
             championId:
               typeof game.championId === "string" || typeof game.championId === "number"
                 ? game.championId
@@ -398,8 +403,8 @@ export function displayLzyumiRankedGames(value: unknown) {
 
   return {
     ...snapshotMetadata(root),
-    soloGames: displayGames(root.soloGames),
-    flexGames: displayGames(root.flexGames),
+    soloGames: displayGames(root.soloGames, true),
+    flexGames: displayGames(root.flexGames, true),
   };
 }
 

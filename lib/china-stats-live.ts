@@ -1,4 +1,6 @@
 import { formatLzyumiRank, getLzyumiRankRows } from "./hub-profile.ts";
+import { readFinalItemSlots } from "./final-item-slots.ts";
+import { rankedHistoryRole } from "./ranked-history-display.ts";
 import { normalizeRiotPart, splitRiotId } from "./riot-id.ts";
 import type { ChinaStatsServerKey } from "./china-stats-servers.ts";
 
@@ -337,28 +339,6 @@ function historyResult(value: unknown): ChinaStatsLiveMatch["result"] {
   return null;
 }
 
-function historyRole(...values: unknown[]) {
-  const roles: Record<string, string> = {
-    "\u4e0a": "Top",
-    "\u4e0a\u5355": "Top",
-    "\u91ce": "Jungle",
-    "\u6253\u91ce": "Jungle",
-    "\u4e2d": "Middle",
-    "\u4e2d\u5355": "Middle",
-    "\u4e0b": "Bottom",
-    "\u4e0b\u8def": "Bottom",
-    "\u8f85": "Support",
-    "\u8f85\u52a9": "Support",
-  };
-
-  for (const value of values) {
-    const match = clean(value).match(/\u3010([^\u3011]+)\u3011/);
-    const role = match ? roles[match[1].trim()] : null;
-    if (role) return role;
-  }
-  return null;
-}
-
 export function normalizeChinaStatsLiveHistory(
   value: unknown,
   queue: ChinaStatsLiveQueue,
@@ -387,7 +367,7 @@ export function normalizeChinaStatsLiveHistory(
       result: historyResult(game.isWin ?? game.win),
       title: clean(game.title) || null,
       titleTime: clean(game.titleTime) || null,
-      role: historyRole(game.titleTime, game.title),
+      role: rankedHistoryRole(game.titleTime, game.title),
       wasMvp: clean(game.wasMvp).toLowerCase() === "mvp" || String(game.wasMvp) === "1",
       wasSvp: clean(game.wasSvp).toLowerCase() === "svp" || String(game.wasSvp) === "1",
     }];
@@ -500,13 +480,6 @@ function detailFlag(value: unknown, label: "mvp" | "svp") {
   return normalized === "1" || normalized === "true" || normalized === label;
 }
 
-function detailItems(player: Record<string, unknown>) {
-  return Array.from({ length: 7 }, (_, index) => {
-    const itemId = nonNegativeInteger(player[`zhuangbei${index + 1}`]);
-    return itemId && itemId > 0 && itemId <= 999_999 ? String(itemId) : null;
-  });
-}
-
 function teamMetric(team: Record<string, unknown> | null, key: string) {
   return nonNegativeInteger(team?.[key]);
 }
@@ -575,7 +548,7 @@ export function normalizeChinaStatsLiveDetail({
         score: detailMetric(player, "scoreInfoNum"),
         wasMvp: detailFlag(player.wasMvp, "mvp"),
         wasSvp: detailFlag(player.wasSvp, "svp"),
-        items: detailItems(player),
+        items: readFinalItemSlots(player) ?? Array<null>(7).fill(null),
         searchedPlayer: isSearchedPlayer,
       }];
     }));

@@ -164,22 +164,44 @@ eagerly requesting every profile.
 
 The own and public player profiles default to the reversible V2 presentation.
 The generic Hub page title is hidden for V2, the player banner spans the profile
-hero, and the identity appears once beside compact ECL and Riot summaries. The
-body then separates ECL inhouse analytics from Riot-ranked Solo/Duo and Flex
+hero. The avatar, name, visible Riot ID and compact Primary and Secondary role badges form one
+group. A shared strip compares ECL, Solo/Duo and Flex ranks beside it on wide
+profiles and below it on narrower profiles. Phone-width profiles show a row
+per rank. The Riot update status and available refresh action sit together at
+the end of the strip. The body separates ECL inhouse analytics from Solo/Duo and Flex
 snapshots. `PLAYER_PROFILE_LAYOUT_V2_ENABLED=false` restores the legacy profile
 presentation while both versions consume the same profile, refresh, and
 inhouse-history contracts. The static blue `Hub` label was removed from the
 shared shell because it was not an action; route titles remain on other Hub
 pages.
 
+Selecting an uploaded cover or profile photo opens the entire image over the
+profile, sized to fit the screen. The close button, Escape, or a click on the
+backdrop returns the viewer to the same tab and scroll position. The default
+cover and initials have no image action.
+
 V2 presents the active ranked-inhouse ledger as **Inhouse Match History** rather
 than making LP the purpose of the section. A compact trend states the season
 baseline, recorded game LP, inactivity deduction, and displayed rating. The
-initial view shows six recent season matches with champion/role, result, KDA,
-LP change, exact `before → after` rating, and immutable match link. `View all`
-expands the complete personal season ledger on the same page without a nested
-vertical scroller. The projection remains read-only, respects Riot ID privacy,
+initial view shows six matches. Each row groups result and date, champion and
+role, KDA, final items, LP change, and ending ELO. On narrow screens the build
+moves below the champion. The role icon appears beside the role name. Opening
+a row shows larger item icons, the before/after rating and the match link.
+Hovering, focusing or tapping an item reveals its name. Six inventory slots and a separate
+trinket preserve the recorded build; a missing build reads `Not recorded`.
+`View all` expands the complete personal season ledger in place.
+The projection remains read-only, respects Riot ID privacy,
 and provides no write or recalculation action.
+
+Solo/Duo and Flex use the same full-width history card as ECL. A compact Recent
+Champions strip above the card summarizes the latest ten games in the selected
+queue. Each list initially shows six matches and expands to the available saved
+history. The Result column groups the outcome badge, recorded duration and date.
+The champion cell shows the reported role and any award. Opening a row reveals the saved match time
+when available. Each queue shows a KDA column when any match supplies KDA and a
+final-items column when any match supplies a build. Opening a row with a build
+shows larger icons for its six inventory slots and trinket. A queue with only
+summary records keeps its compact columns. LP changes come from the inhouse ledger.
 
 ### Champions
 

@@ -5,18 +5,24 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, BarChart3, CheckCircle2, Crown, Gamepad2, RefreshCw, Sparkles, UserCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHubBootstrap } from "@/app/(hub)/hub/_components/HubBootstrapProvider";
 import {
   formatLzyumiRank as formatSharedLzyumiRank,
   getLzyumiRankRows as getSharedLzyumiRankRows,
+  HUB_ROLE_ICONS,
+  hubRoleLabel,
   isSafeProfileImageUrl,
   lzyumiTierColor as getSharedLzyumiTierColor,
+  normalizeHubRole,
 } from "@/lib/hub-profile";
 import {
   isValidatedLzyumiSnapshot,
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
+import { ProfileImagePreview } from "./ProfileImagePreview";
+import { ProfileMatchHistoryList, type ProfileMatchHistoryEntry } from "./ProfileMatchHistoryList";
+import type { FinalBuildItem } from "@/lib/final-item-slots";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
 import {
   loadPlayerProfile,
@@ -31,6 +37,7 @@ import type { ViewerLzyumiRefreshResult } from "./viewer-lzyumi-refresh";
 import { profileLoadErrorMessage } from "./profile-request";
 import type { PlayerProfileDto } from "@/lib/account-profile-dto";
 import { inhouseMatchHref } from "@/lib/inhouse-match-route";
+import { rankedHistoryEntry } from "@/lib/ranked-history-display";
 
 const ProfilePerformanceRadar = dynamic(
   () => import("./ProfilePerformanceRadar"),
@@ -69,7 +76,7 @@ type InhouseProfileData = {
     earnedElo: number;
     inactivityDecay: number;
     displayedElo: number;
-    entries: Array<Omit<InhouseHistoryGame, "role" | "championId">>;
+    entries: Array<Omit<InhouseHistoryGame, "role" | "championId"> & { items?: (FinalBuildItem | null)[] | null }>;
   };
   summary: null | {
     elo: number;
@@ -108,7 +115,7 @@ type LzyumiRankRow = {
 };
 
 type LzyumiRecentGame = {
-  championId?: string;
+  championId?: string | number;
   isWin?: number; // 1 = win, 2 = loss
   title?: string;
   titleTime?: string;
@@ -181,10 +188,10 @@ function getRankedQueueGames(
   queue: RankedQueue,
 ): LzyumiRecentGame[] {
   const games = getRankedGames(rankedGamesRaw);
+  // Stored rows retain newest-first source order even when the yearless dates cross New Year.
   return (queue === "solo" ? games.soloGames : games.flexGames)
     .filter((game) => !isAram(game))
-    .sort((a, b) => String(b.titleTime ?? "").localeCompare(String(a.titleTime ?? "")))
-    .slice(0, 10);
+    .slice(0, 20);
 }
 
 function getRankedQueueChampionStats(games: LzyumiRecentGame[]) {
@@ -824,6 +831,37 @@ export default function PlayerProfileView({
           ? "Recent champion data is unavailable."
           : ""
         : "";
+  const rankedRefreshActive = viewerRefreshActive || refreshingStats;
+  const rankedRefreshOnCooldown = viewerCooldownActive || manualCooldownActive;
+  const rankedRefreshStatusLabel = rankedRefreshActive
+    ? "Refreshing ranked snapshot..."
+    : rankedRefreshOnCooldown
+      ? "Refresh on cooldown"
+      : viewerRefreshResult?.status === "unavailable"
+        ? "Refresh unavailable"
+        : viewerRefreshResult?.status === "failure" || statRefreshError
+          ? "Update failed"
+          : viewerRefreshResult?.status === "success" || statRefreshSucceeded
+            ? "Ranked snapshot updated"
+            : `Updated ${lastUpdatedLabel}`;
+  const showRankedRefreshAction = isOwnerProfileRoute || Boolean(viewerRefreshResult);
+  const rankedRefreshDisabled = isOwnerProfileRoute
+    ? refreshingStats || !manualRefreshNeeded || manualCooldownActive
+    : viewerRefreshActive ||
+      viewerCooldownActive ||
+      viewerRefreshResult?.status === "unavailable" ||
+      viewerRefreshResult?.status === "success";
+  const rankedRefreshButtonLabel = rankedRefreshActive
+    ? "Refreshing..."
+    : rankedRefreshOnCooldown
+      ? "Cooldown"
+      : isOwnerProfileRoute && !manualRefreshNeeded
+        ? "Up to date"
+        : viewerRefreshResult?.status === "success"
+          ? "Updated"
+          : viewerRefreshResult?.status === "unavailable"
+            ? "Unavailable"
+            : "Refresh Riot stats";
 
   const soloRank = formatSharedLzyumiRank(ranks.solo);
   const flexRank = formatSharedLzyumiRank(ranks.flex);
@@ -832,7 +870,7 @@ export default function PlayerProfileView({
   const selectedRankedGames = hasValidatedRankedSnapshot
     ? getRankedQueueGames(profile.lzyumiRankedGames, rankedQueue)
     : [];
-  const selectedRankedChampions = getRankedQueueChampionStats(selectedRankedGames);
+  const selectedRankedChampions = getRankedQueueChampionStats(selectedRankedGames.slice(0, 10));
   const selectedRank = rankedQueue === "solo" ? soloRank : flexRank;
   const selectedRankRow = rankedQueue === "solo" ? ranks.solo : ranks.flex;
   const selectedSeasonStats = rankedQueue === "solo" ? seasonStats.solo : seasonStats.flex;
@@ -946,36 +984,40 @@ export default function PlayerProfileView({
           />
         )}
 
-        <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_24px_70px_rgba(0,0,0,0.42)]">
-          <div className="relative h-40 sm:h-48 lg:h-52">
+        <section className="@container overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_24px_70px_rgba(0,0,0,0.42)]">
+          <div className="relative h-[clamp(13rem,22vw,22rem)]">
             {safeBannerUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={safeBannerUrl}
-                alt=""
-                className="h-full w-full object-cover"
-                style={{ objectPosition: `50% ${bannerPositionY}%` }}
-              />
+              <ProfileImagePreview src={safeBannerUrl} label={`cover photo for ${profile.displayName}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={safeBannerUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  style={{ objectPosition: `50% ${bannerPositionY}%` }}
+                />
+              </ProfileImagePreview>
             ) : (
               <div className="h-full bg-[radial-gradient(circle_at_80%_15%,rgba(72,240,223,0.32),transparent_28%),linear-gradient(135deg,#252b64,#10131f_58%,#07090f)]" />
             )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#191a1f] to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#191a1f] to-transparent" />
           </div>
 
-          <div className="px-5 pb-6 sm:px-7 sm:pb-7">
-            <div className="-mt-10 flex min-w-0 max-w-2xl items-start gap-4 sm:-mt-12 sm:gap-5">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.45rem] bg-[#24262d] text-3xl font-black text-white ring-4 ring-[#191a1f] sm:h-28 sm:w-28">
+          <div className="grid items-start gap-y-4 px-4 pb-5 @md:px-6 @min-[54rem]:grid-cols-[fit-content(42%)_minmax(0,1fr)] @min-[54rem]:gap-x-8 @min-[72rem]:gap-x-12">
+            <div className="flex min-w-0 items-start gap-3 @md:gap-5">
+              <div className="relative z-10 -mt-8 flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[1.4rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] @md:-mt-10 @md:size-36 @md:rounded-[1.65rem] @md:text-4xl">
                 {safeAvatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={safeAvatarUrl} alt="" className="h-full w-full object-cover" />
+                  <ProfileImagePreview src={safeAvatarUrl} label={`profile photo for ${profile.displayName}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
+                  </ProfileImagePreview>
                 ) : (
                   initials
                 )}
               </div>
 
-              <div className="min-w-0 pt-11 sm:pt-12">
+              <div className="min-w-0 pt-3 @md:pt-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
+                  <h1 className="min-w-0 text-2xl leading-tight font-black text-white [overflow-wrap:anywhere] @md:text-3xl">
                     {profile.displayName}
                   </h1>
                   {isKookVerified && (
@@ -999,19 +1041,60 @@ export default function PlayerProfileView({
                   )}
                 </div>
                 {showRiotId && (
-                  <p className="mt-1.5 break-words text-sm font-bold text-[#aeb5da]">
+                  <p className="mt-1 text-xs font-semibold text-[#aeb5da] [overflow-wrap:anywhere] @md:text-sm">
                     {profile.riotName}#{profile.riotTag}
                     {chinaServerName ? ` · ${chinaServerName}` : ""}
                   </p>
                 )}
-                <div className="mt-4 flex flex-wrap items-center gap-4">
-                  {profile.primaryRole && (
-                    <RoleBadge role={profile.primaryRole} label="Primary" />
-                  )}
-                  {profile.secondaryRole && (
-                    <RoleBadge role={profile.secondaryRole} label="Secondary" />
-                  )}
-                </div>
+                {(profile.primaryRole || profile.secondaryRole) && (
+                  <dl className="mt-2.5 flex flex-wrap gap-1.5">
+                    {profile.primaryRole && <ProfileHeroRole role={profile.primaryRole} label="Primary" />}
+                    {profile.secondaryRole && <ProfileHeroRole role={profile.secondaryRole} label="Secondary" />}
+                  </dl>
+                )}
+              </div>
+            </div>
+
+            <div className="min-w-0 border-t border-white/10 pt-4 @min-[54rem]:mt-4 @min-[54rem]:border-t-0 @min-[54rem]:border-l @min-[54rem]:pt-0 @min-[54rem]:pl-7 @min-[72rem]:flex @min-[72rem]:items-center @min-[72rem]:gap-x-6">
+              <dl aria-label="Player ranks" className="grid min-w-0 gap-y-2.5 @min-[24rem]:grid-cols-3 @min-[24rem]:divide-x @min-[24rem]:divide-white/10 @min-[72rem]:flex-1">
+                <HeroRankSummary
+                  label="ECL Rank"
+                  value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "Unranked"}
+                  meta={inhouseLoading ? "Loading rating" : `${inhouse?.elo ?? 800} ELO`}
+                  accent="text-white"
+                />
+                <HeroRankSummary
+                  label="Solo/Duo"
+                  value={soloRank.label}
+                  meta={soloRank.lp === null ? "No LP" : `${soloRank.lp} LP`}
+                  accent={getSharedLzyumiTierColor(ranks.solo?.tier)}
+                />
+                <HeroRankSummary
+                  label="Flex"
+                  value={flexRank.label}
+                  meta={flexRank.lp === null ? "No LP" : `${flexRank.lp} LP`}
+                  accent={getSharedLzyumiTierColor(ranks.flex?.tier)}
+                />
+              </dl>
+
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 @min-[72rem]:mt-0 @min-[72rem]:max-w-44 @min-[72rem]:flex-col @min-[72rem]:items-end">
+                <p
+                  className="text-right text-[11px] leading-snug font-medium text-[#aeb5c8]"
+                  title={snapshotStatusMessage || undefined}
+                >
+                  Riot · {rankedRefreshStatusLabel}
+                </p>
+                {showRankedRefreshAction && (
+                  <button
+                    type="button"
+                    onClick={isOwnerProfileRoute ? manuallyRefreshLeagueData : refreshViewedLeagueData}
+                    disabled={rankedRefreshDisabled}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f66d8] px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
+                  >
+                    <RefreshCw aria-hidden="true" className={`h-3 w-3 ${rankedRefreshActive ? "animate-spin" : ""}`} />
+                    {rankedRefreshButtonLabel}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1054,8 +1137,8 @@ export default function PlayerProfileView({
           aria-labelledby={`profile-data-${profileDataContext}-tab`}
           className="space-y-5"
         >
-          <div className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-5 shadow-[0_18px_54px_rgba(0,0,0,0.34)] sm:p-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-4 shadow-[0_18px_54px_rgba(0,0,0,0.34)] sm:p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#8f97b5]">
                   {profileDataContext === "inhouse" ? "Community matches · ECL rating" : `Riot ranked · ${profileDataContext === "solo" ? "Solo/Duo" : "Flex"}`}
@@ -1067,87 +1150,35 @@ export default function PlayerProfileView({
               <p className={`text-xs font-black ${profileDataContext === "inhouse" ? "text-[#c9c2ff]" : "text-[#48f0df]"}`}>
                 {profileDataContext === "inhouse"
                   ? inhouseLoading ? "Loading recorded games..." : `${inhouse?.games ?? 0} recorded games`
-                  : viewerRefreshActive || refreshingStats
-                    ? "Refreshing ranked snapshot..."
-                    : viewerCooldownActive || manualCooldownActive
-                      ? "Refresh on cooldown"
-                      : viewerRefreshResult?.status === "unavailable"
-                        ? "Refresh unavailable"
-                        : viewerRefreshResult?.status === "failure" || statRefreshError
-                          ? "Update failed"
-                          : viewerRefreshResult?.status === "success" || statRefreshSucceeded
-                            ? "Ranked snapshot updated"
-                            : `Updated ${lastUpdatedLabel}`}
+                  : rankedRefreshStatusLabel}
               </p>
             </div>
 
             {profileDataContext === "inhouse" ? (
-              <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <ProfileSummaryMetric label="ELO" value={inhouseLoading ? "..." : String(inhouse?.elo ?? 800)} accent="text-[#ffd84d]" />
-                <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} accent="text-[#ff1728]" />
-                <ProfileSummaryMetric label="W / L" value={inhouseLoading ? "..." : `${inhouse?.wins ?? 0}-${inhouse?.losses ?? 0}`} />
+                <ProfileSummaryMetric label="Rank" value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "-"} />
+                <ProfileSummaryMetric
+                  label="W / L"
+                  value={inhouseLoading ? "..." : (
+                    <>
+                      <span className="text-[#48f0df]">{inhouse?.wins ?? 0}</span>
+                      <span className="text-[#8f97b5]">–</span>
+                      <span className="text-[#ff5060]">{inhouse?.losses ?? 0}</span>
+                    </>
+                  )}
+                />
                 <ProfileSummaryMetric label="Avg KDA" value={inhouseLoading ? "..." : (inhouse?.averageKda ?? 0).toFixed(2)} />
               </div>
             ) : (
               <>
-                <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
                   <ProfileSummaryMetric label="Tier" value={selectedRank.label} accent={getSharedLzyumiTierColor(selectedRankRow?.tier)} />
                   <ProfileSummaryMetric label="LP" value={selectedRank.lp === null ? "-" : String(selectedRank.lp)} accent="text-[#ffd84d]" />
                   <ProfileSummaryMetric label="Win rate" value={selectedSeasonStats ? `${selectedSeasonStats.rate.toFixed(1)}%` : "-"} accent="text-[#48f0df]" />
                   <ProfileSummaryMetric label="Games" value={selectedSeasonStats ? String(selectedSeasonStats.total) : "-"} />
                 </div>
 
-                <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    {snapshotStatusMessage && (
-                      <p className="text-[11px] font-semibold leading-4 text-[#8f97b5]">
-                        {snapshotStatusMessage}
-                      </p>
-                    )}
-                  </div>
-
-                  {isOwnerProfileRoute && (
-                    <button
-                      type="button"
-                      onClick={manuallyRefreshLeagueData}
-                      disabled={refreshingStats || !manualRefreshNeeded || manualCooldownActive}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
-                    >
-                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${refreshingStats ? "animate-spin" : ""}`} />
-                      {refreshingStats
-                        ? "Refreshing..."
-                        : manualCooldownActive
-                          ? "Cooldown"
-                          : manualRefreshNeeded
-                            ? "Refresh ranked"
-                            : "Up to date"}
-                    </button>
-                  )}
-                  {!isOwnerProfileRoute && viewerRefreshResult && (
-                    <button
-                      type="button"
-                      onClick={refreshViewedLeagueData}
-                      disabled={
-                        viewerRefreshActive ||
-                        viewerCooldownActive ||
-                        viewerRefreshResult.status === "unavailable" ||
-                        viewerRefreshResult.status === "success"
-                      }
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
-                    >
-                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${viewerRefreshActive ? "animate-spin" : ""}`} />
-                      {viewerRefreshActive
-                        ? "Refreshing..."
-                        : viewerCooldownActive
-                          ? "Cooldown"
-                          : viewerRefreshResult.status === "success"
-                            ? "Updated"
-                            : viewerRefreshResult.status === "unavailable"
-                              ? "Unavailable"
-                              : "Refresh ranked"}
-                    </button>
-                  )}
-                </div>
               </>
             )}
           </div>
@@ -1428,19 +1459,52 @@ export default function PlayerProfileView({
   );
 }
 
+function ProfileHeroRole({ role, label }: { role: string; label: string }) {
+  const normalized = normalizeHubRole(role);
+  return (
+    <div className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-[#424653] bg-[#2a2d37] px-2 py-1 text-xs leading-4">
+      <dt className="text-[11px] font-medium text-[#b9c0d3]">{label}</dt>
+      <dd className="inline-flex min-w-0 items-center gap-1 font-bold text-[#f0f2f7] [overflow-wrap:anywhere]">
+        {normalized && <Image src={HUB_ROLE_ICONS[normalized]} alt="" width={14} height={14} className="brightness-0 invert" />}
+        {normalized ? hubRoleLabel(normalized) : role}
+      </dd>
+    </div>
+  );
+}
+
+function HeroRankSummary({
+  label,
+  value,
+  meta,
+  accent,
+}: {
+  label: string;
+  value: string;
+  meta: string;
+  accent: string;
+}) {
+  return (
+    <div className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2 @min-[24rem]:block @min-[24rem]:px-3 @min-[24rem]:first:pl-0 @min-[24rem]:last:pr-0 @min-[54rem]:px-5">
+      <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#a2a9be]">{label}</dt>
+      <dd className={`text-base leading-tight font-black [overflow-wrap:anywhere] @min-[24rem]:mt-1 @md:text-xl ${accent}`}>{value}</dd>
+      <dd className="text-xs font-medium text-[#abb1c3] @min-[24rem]:mt-0.5">{meta}</dd>
+    </div>
+  );
+}
+
 function ProfileSummaryMetric({
   label,
   value,
   accent = "text-white",
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   accent?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2.5 ring-1 ring-white/[0.06]">
+    <div className="min-w-0 rounded-xl bg-white/[0.055] px-3 py-2 ring-1 ring-white/[0.06]">
       <p className="text-[9px] font-black uppercase tracking-[0.13em] text-[#aeb5da]">{label}</p>
-      <p className={`mt-1 truncate text-xl font-black leading-none ${accent}`}>{value}</p>
+      <p className={`mt-1 flex items-baseline gap-1 truncate text-xl font-black leading-none ${accent}`}>{value}</p>
     </div>
   );
 }
@@ -1483,6 +1547,38 @@ function HighlightsPanel({
   );
 }
 
+const inhouseDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+
+function MatchHistorySection({
+  title,
+  seasonTrend,
+  inhouse = false,
+  children,
+}: {
+  title: string;
+  seasonTrend?: ReactNode;
+  inhouse?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="min-w-0 overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] px-5 py-5 sm:px-6">
+        <div className="flex items-center gap-3">
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${inhouse ? "bg-[#8b7cff]/14 text-[#c9c2ff]" : "bg-[#36d7ff]/10 text-[#36d7ff]"}`}>
+            <Gamepad2 size={22} aria-hidden="true" />
+          </span>
+          <div>
+            {inhouse && <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Active ranked-inhouse season</p>}
+            <h3 className="text-xl font-black text-white">{title}</h3>
+          </div>
+        </div>
+        {seasonTrend}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 function InhouseMatchHistory({
   data,
   loading,
@@ -1490,34 +1586,33 @@ function InhouseMatchHistory({
   data: InhouseProfileData | null;
   loading: boolean;
 }) {
-  const [showAllMatches, setShowAllMatches] = useState(false);
   const ledger = data?.lpLedger ?? null;
-  const gamesById = new Map((data?.games ?? []).map((game) => [game.id, game]));
-  const allEntries = (ledger?.entries ?? []).map((entry) => ({
-    ...entry,
-    role: gamesById.get(entry.id)?.role ?? null,
-    championId: gamesById.get(entry.id)?.championId ?? null,
-  }));
-  const visibleEntries = showAllMatches ? allEntries : allEntries.slice(0, 6);
-
-  const dateLabel = (iso: string) => new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-  }).format(new Date(iso));
+  const gamesById = new Map((data?.games ?? []).map(game => [game.id, game]));
+  const entries: ProfileMatchHistoryEntry[] = (ledger?.entries ?? []).map(game => {
+    const recorded = gamesById.get(game.id);
+    return {
+      id: game.id,
+      isWin: game.isWin,
+      championId: recorded?.championId,
+      role: recorded?.role,
+      dateLabel: inhouseDate.format(new Date(game.date)),
+      gameLabel: game.gameLabel,
+      href: inhouseMatchHref({ id: game.gameLabel, routeId: game.matchId }),
+      award: game.isMVP ? "MVP" : game.isSVP ? "SVP" : null,
+      kda: `${game.kills}/${game.deaths}/${game.assists}`,
+      items: game.items,
+      lpChange: game.lpChange,
+      eloBefore: game.eloBefore,
+      eloAfter: game.eloAfter,
+    };
+  });
 
   return (
-    <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-      <div className="flex flex-col gap-4 border-b border-white/[0.08] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#8b7cff]/14 text-[#c9c2ff]">
-            <Gamepad2 size={22} />
-          </span>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Active ranked-inhouse season</p>
-            <h3 className="text-xl font-black text-white">Inhouse Match History</h3>
-          </div>
-        </div>
-        {!loading && ledger && (
+    <MatchHistorySection
+      title="Inhouse Match History"
+      inhouse
+      seasonTrend={
+        !loading && ledger && (
           <div className="rounded-xl bg-black/20 px-4 py-2.5 ring-1 ring-white/[0.08]">
             <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#8f97b5]">LP trend</p>
             <p className="mt-0.5 text-sm font-black text-white">
@@ -1526,8 +1621,9 @@ function InhouseMatchHistory({
               {ledger.inactivityDecay > 0 && <span className="ml-2 text-xs text-[#ff6b6b]">−{ledger.inactivityDecay} inactivity</span>}
             </p>
           </div>
-        )}
-      </div>
+        )
+      }
+    >
 
       {loading ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#ffd84d]">
@@ -1535,76 +1631,12 @@ function InhouseMatchHistory({
         </div>
       ) : !ledger ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No active season match history is available.</div>
-      ) : visibleEntries.length === 0 ? (
+      ) : entries.length === 0 ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No inhouse matches recorded this season.</div>
       ) : (
-        <>
-          <div
-            className="overflow-x-auto px-3 sm:px-5"
-            tabIndex={0}
-            aria-label="Recent inhouse matches and LP changes"
-          >
-            <table className="w-full min-w-[58rem] text-sm">
-              <thead>
-                <tr className="border-b border-white/[0.08]">
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Game</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Date</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Champion / role</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Result</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">KDA</th>
-                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">LP</th>
-                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Rating</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {visibleEntries.map((game) => (
-                  <tr key={game.id} className="transition hover:bg-white/[0.03]">
-                    <td className="px-3 py-3.5 font-black text-[#d7dcff]">
-                      <Link className="underline decoration-white/20 underline-offset-4 hover:text-white" href={inhouseMatchHref({ id: game.gameLabel, routeId: game.matchId })}>
-                        {game.gameLabel}
-                      </Link>
-                      {game.isMVP && <span className="ml-2 rounded-full bg-[#ffd84d] px-1.5 py-0.5 text-[9px] font-black text-black">MVP</span>}
-                      {game.isSVP && <span className="ml-2 rounded-full bg-[#aeb5da] px-1.5 py-0.5 text-[9px] font-black text-black">SVP</span>}
-                    </td>
-                    <td className="px-3 py-3.5 text-[#8f97b5]">{dateLabel(game.date)}</td>
-                    <td className="px-3 py-3.5">
-                      <div className="flex items-center gap-2">
-                        {game.championId ? <ChampionIcon id={game.championId} size={32} /> : <span className="h-8 w-8 rounded-full bg-white/[0.06]" />}
-                        {game.role ? <RoleIcon role={game.role} size={17} /> : <span className="text-xs text-[#6b7280]">—</span>}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${game.isWin ? "bg-[#48f0df]/10 text-[#48f0df]" : "bg-[#ff1728]/10 text-[#ff1728]"}`}>
-                        {game.isWin ? "WIN" : "LOSS"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3.5 font-bold text-[#c6ccd8]">{game.kills}/{game.deaths}/{game.assists}</td>
-                    <td className={`px-3 py-3.5 text-right font-black ${game.lpChange >= 0 ? "text-[#19d27f]" : "text-[#ff6b6b]"}`}>
-                      {game.lpChange >= 0 ? "+" : ""}{game.lpChange}
-                    </td>
-                    <td className="px-3 py-3.5 text-right font-black text-[#ffd84d]">
-                      {typeof game.eloBefore === "number" && typeof game.eloAfter === "number" ? `${game.eloBefore} → ${game.eloAfter}` : "Unavailable"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {allEntries.length > 6 && (
-            <div className="border-t border-white/[0.08] p-4 sm:p-5">
-              <button
-                type="button"
-                aria-expanded={showAllMatches}
-                onClick={() => setShowAllMatches((current) => !current)}
-                className="flex w-full items-center justify-center rounded-xl bg-[#0f66d8] px-4 py-3 text-sm font-black text-white transition hover:bg-[#247cf0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
-              >
-                {showAllMatches ? "Show latest 6 matches" : `View all inhouse matches (${allEntries.length})`}
-              </button>
-            </div>
-          )}
-        </>
+        <ProfileMatchHistoryList entries={entries} label="Inhouse match history" inhouse />
       )}
-    </section>
+    </MatchHistorySection>
   );
 }
 
@@ -1620,68 +1652,38 @@ function RankedQueuePanel({
   const queueLabel = queue === "solo" ? "Solo/Duo" : "Flex";
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-          <div className="flex items-center gap-3">
-            <Sparkles className="text-[#36D7FF]" size={20} />
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
-              <h3 className="text-lg font-black text-white">Recent Champions</h3>
-            </div>
-          </div>
-          {champions.length === 0 ? (
-            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} champion data found.</p>
-          ) : (
-            <div className="mt-6 flex flex-wrap gap-4">
-              {champions.map((champion) => (
-                <div key={champion.id} className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 ring-1 ring-white/[0.06]">
-                  <ChampionIcon id={champion.id} size={42} />
-                  <div>
-                    <p className="text-sm font-black text-white">{champion.plays}G</p>
-                    <p className="text-[10px] font-bold text-[#8f97b5]">{champion.wins}W</p>
-                  </div>
+    <>
+      {champions.length > 0 && (
+        <section className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] px-5 py-4 sm:px-6">
+          <h3 className="flex items-center gap-2 text-base font-black text-white">
+            <Sparkles className="text-[#36d7ff]" size={18} aria-hidden="true" />
+            Recent Champions
+          </h3>
+          <ul className="flex flex-wrap gap-2">
+            {champions.map((champion) => (
+              <li key={champion.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-1.5 ring-1 ring-white/[0.06]">
+                <ChampionIcon id={champion.id} size={32} />
+                <div>
+                  <p className="text-xs font-black text-white">{champion.plays}G</p>
+                  <p className="text-[10px] font-bold text-[#aeb5da]">{champion.wins}W</p>
                 </div>
-              ))}
-            </div>
-          )}
+              </li>
+            ))}
+          </ul>
         </section>
-
-        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-          <div className="flex items-center gap-3">
-            <BarChart3 className="text-[#36D7FF]" size={20} />
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
-              <h3 className="text-lg font-black text-white">Ranked Games</h3>
-            </div>
-          </div>
-          {games.length === 0 ? (
-            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} games found.</p>
-          ) : (
-            <div className="mt-6 flex flex-wrap gap-3">
-              {games.map((game, index) => {
-                const championId = game.championId ?? "0";
-                const isWin = game.isWin === 1;
-                const role = parseRecentGameRole(game.titleTime) ?? parseRoleFromTitleTime(game.titleTime);
-                return (
-                  <div key={`${championId}-${game.titleTime ?? index}`} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2 ring-1 ring-white/[0.06]">
-                    <div className="relative">
-                      <ChampionIcon id={championId} size={38} />
-                      <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#191a1f] ${isWin ? "bg-[#48f0df]" : "bg-[#ff1728]"}`} />
-                    </div>
-                    <div>
-                      <p className={`text-[10px] font-black ${isWin ? "text-[#48f0df]" : "text-[#ff6b6b]"}`}>{isWin ? "WIN" : "LOSS"}</p>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        {role && <RoleIcon role={role} size={13} />}
-                        <span className="text-[9px] font-bold text-[#8f97b5]">{queueLabel}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-    </div>
+      )}
+      <MatchHistorySection title={`${queueLabel} Match History`}>
+        {games.length === 0 ? (
+          <p className="px-6 py-10 text-center text-sm font-semibold text-[#aeb5da]">No recent {queueLabel} games found.</p>
+        ) : (
+          <ProfileMatchHistoryList
+            key={queue}
+            entries={games.map(rankedHistoryEntry)}
+            label={`${queueLabel} match history`}
+          />
+        )}
+      </MatchHistorySection>
+    </>
   );
 }
 
