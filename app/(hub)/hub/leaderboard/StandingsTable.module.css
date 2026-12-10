@@ -1,0 +1,76 @@
+.panel {
+  container-type: inline-size;
+  border: 1px solid rgb(54 215 255 / 18%);
+  border-radius: .5rem;
+  overflow: hidden;
+  background: rgb(6 28 74 / 82%);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  color: #eaf6ff;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.table th {
+  padding: .65rem .75rem;
+  background: rgb(50 130 214 / 12%);
+  color: #83d4ff;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.table th:first-child { width: 8%; }
+.table th:nth-child(2) { width: 26%; }
+.table th:last-child { width: 15%; }
+.table td { padding: .65rem .75rem; vertical-align: middle; }
+.table tbody tr { border-top: 1px solid rgb(54 215 255 / 12%); }
+.table tbody tr:hover, .table tbody tr:focus-within { background: rgb(7 151 242 / 9%); }
+.table th:nth-child(n+3):nth-child(-n+7), .peak, .elo, .record, .winRate, .streak { text-align: right; }
+.rank { color: #acc8df; font-weight: 650; }
+.peak { color: #c6d8e8; font-weight: 600; }
+.player { overflow-wrap: anywhere; line-height: 1.25; }
+.player strong, .player a { color: #f4f8ff; font-size: .94rem; font-weight: 700; }
+.player a:hover { color: #77cfff; text-decoration: underline; }
+.player a:focus-visible { outline: 2px solid #36d7ff; outline-offset: 2px; }
+.riotId { display: block; margin-top: .15rem; color: #b5cfe2; font-size: .75rem; }
+.elo { color: #91dbff; font-size: 1rem; font-weight: 750; }
+.record, .winRate, .streak { font-weight: 600; }
+.win { color: #71e9a6; }
+.loss { color: #ff99a6; }
+.dash { margin-inline: .15em; color: #90a9bf; }
+.role { color: #c9dfeb; font-size: .8rem; }
+.roleValue { display: inline-flex; align-items: center; gap: .3rem; }
+.roleValue img { flex: none; }
+.mobileLabel { display: none; }
+
+@container (max-width: 43rem) {
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: center;
+    gap: .6rem 0;
+    padding: .7rem .8rem;
+  }
+  .table tbody tr:first-child { border-top: 0; }
+  .table td { padding: 0; }
+  .rank { grid-column: span 2; }
+  .player { grid-column: span 5; }
+  .peak { grid-column: span 2; }
+  .elo { grid-column: span 3; }
+  .record, .winRate, .streak, .role { grid-column: span 3; text-align: left; }
+  .mobileLabel {
+    display: block;
+    color: #a8c9de;
+    font-size: .65rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .roleValue { gap: .2rem; }
+  .roleValue img { width: .8rem; height: .8rem; }
+}

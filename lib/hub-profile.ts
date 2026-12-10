@@ -1,5 +1,11 @@
 export type HubRole = "TOP" | "JNG" | "MID" | "ADC" | "SUPP" | "FILL";
 
+export function playerInitials(name: string) {
+  const words = name.trim().split(/\s+/u);
+  if (words.length > 1) return (Array.from(words[0])[0] + Array.from(words[words.length - 1])[0]).toUpperCase();
+  return Array.from(words[0]).slice(0, 2).join("").toUpperCase() || "·";
+}
+
 export const HUB_ROLE_ICONS: Record<HubRole, string> = {
   TOP: "/lol/roles/top.png",
   JNG: "/lol/roles/jungle.png",

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   getInhouseLeaderboardRows,
+  getInhouseLeaderboardRowsWithPeaks,
   getStoredPlayerLeaderboardRows,
 } from "../lib/inhouse-leaderboard";
 
@@ -164,6 +165,29 @@ test("database query aggregates ranked rows and applies the season boundary insi
   assert.match(query.sql ?? "", /ROW_NUMBER\(\) OVER/);
   assert.match(query.sql ?? "", /"createdAt" >= .*::timestamptz/);
   assert.equal(query.values?.filter((value: unknown) => value instanceof Date).length, 2);
+  assert.doesNotMatch(query.sql ?? "", /seasonResults/);
+});
+
+test("Hub peak ranks come from the same query as the current standings and are scoped to an active season", async () => {
+  const at = aggregateRows[0].lastPlayedAt!.getTime();
+  const data = [
+    { ...aggregateRows[0], gamesPlayed: 1, wins: 1, firstRankedAt: new Date(at), seasonResults: [["g1", at, 45]] },
+    { ...aggregateRows[1], firstRankedAt: new Date("2026-01-01"), seasonResults: null },
+  ];
+  const queries: string[] = [];
+  const database = { $queryRaw: async (query: { sql: string }) => {
+    queries.push(query.sql);
+    return data;
+  }} as never;
+  const now = new Date(at);
+  const rows = await getInhouseLeaderboardRowsWithPeaks(season, database, now);
+  assert.deepEqual(rows.map(row => row.peakRank), [1, null]);
+  assert.equal(queries.length, 1);
+  assert.match(queries[0], /"matchGameId"/);
+  assert.match(queries[0], /"seasonResults"/);
+  const legacy = await getInhouseLeaderboardRowsWithPeaks(null, database, now);
+  assert.ok(legacy.every(row => row.peakRank === null));
+  assert.doesNotMatch(queries[1], /"seasonResults"/);
 });
 
 test("public stats aggregate preserves stored ELO and all-stat totals without loading stat rows", async () => {

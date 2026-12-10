@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { HUB_ROLE_ICONS, hubRoleLabel, type HubRole } from "@/lib/hub-profile";
+import { HUB_ROLE_ICONS, hubRoleLabel, playerInitials, type HubRole } from "@/lib/hub-profile";
 import { sortDirectoryPlayers, type DirectorySortKey, type SortDirection } from "./directory-sort";
 import { useDirectoryAvatars } from "./use-directory-avatars";
 import styles from "./PlayerDirectory.module.css";
@@ -115,12 +115,6 @@ function PlayerRoles({ primary, secondary }: { primary: HubRole | null; secondar
   );
 }
 
-function initials(name: string) {
-  const words = name.trim().split(/\s+/u);
-  if (words.length > 1) return (Array.from(words[0])[0] + Array.from(words[words.length - 1])[0]).toUpperCase();
-  return Array.from(words[0]).slice(0, 2).join("").toUpperCase() || "·";
-}
-
 function Metric({ label, value, detail }: {
   label: string;
   value?: string | number;
@@ -154,7 +148,7 @@ function PlayerRow({ player, avatarUrl }: { player: DirectoryPlayer; avatarUrl?:
           {avatarUrl && avatarUrl !== failedAvatar ? (
             <Image src={avatarUrl} alt="" width={36} height={36} unoptimized
               onError={() => setFailedAvatar(avatarUrl)} />
-          ) : initials(player.name)}
+          ) : playerInitials(player.name)}
         </span>
         <span className={styles.identityText}>
           <strong>{player.name}</strong>
