@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { HUB_ROLE_ICONS, hubRoleLabel } from "@/lib/hub-profile";
+import { DecayStatus } from "./DecayStatus";
 import { peakRankDescription, type LadderRow } from "./ladder-types";
 import styles from "./StandingsTable.module.css";
 
@@ -41,6 +42,7 @@ export function StandingsTable({ rows }: { rows: LadderRow[] }) {
               <td role="cell" className={styles.elo}>
                 <span className={styles.mobileLabel} aria-hidden="true">ELO</span>
                 {row.elo}
+                <DecayStatus status={row.inactivity} />
               </td>
               <td role="cell" className={styles.record}>
                 <span className={styles.mobileLabel} aria-hidden="true">Record</span>

@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { chinaDayBounds, INACTIVITY_GRACE_DAYS, INACTIVITY_LP_FLOOR, INACTIVITY_LP_LOSS_PER_DAY } from "@/lib/elo";
 import { getInhouseLeaderboardRowsWithPeaks } from "@/lib/inhouse-leaderboard";
 import { normalizeHubRole } from "@/lib/hub-profile";
 import { HubShell } from "../_components/HubShell";
@@ -16,6 +17,7 @@ import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 
 import { RankedPodium } from "./RankedPodium";
 import { StandingsTable } from "./StandingsTable";
+import { LadderDayRefresh } from "./LadderDayRefresh";
 import type { LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
@@ -23,7 +25,8 @@ export const dynamic = "force-dynamic";
 
 async function loadLadderData() {
   // Privacy matching also includes non-public profiles so a stored opt-out cannot be bypassed.
-  const season = getRankedSeason();
+  const now = new Date();
+  const season = getRankedSeason(undefined, now);
   const [profiles, standings] = await Promise.all([
     prisma.accountProfile.findMany({
       select: {
@@ -37,10 +40,10 @@ async function loadLadderData() {
         accountStatus: true,
       },
     }),
-    getInhouseLeaderboardRowsWithPeaks(season),
+    getInhouseLeaderboardRowsWithPeaks(season, undefined, now),
   ]);
 
-  return { profiles, standings, season };
+  return { profiles, standings, season, dayEndsAt: chinaDayBounds(now).end.getTime() };
 }
 
 export default async function RankedLadderPage() {
@@ -96,6 +99,7 @@ export default async function RankedLadderPage() {
           displayName: profile?.displayName ?? p.name,
           riotId: publicRiotId(p),
           elo: p.elo,
+          inactivity: p.inactivity,
           wins: p.wins,
           losses: p.losses,
           winRate: gamesPlayed === 0 ? "-" : `${Math.round((p.wins / gamesPlayed) * 100)}%`,
@@ -116,9 +120,18 @@ export default async function RankedLadderPage() {
             <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
             <h1>Ranked Ladder</h1>
             <p className={styles.description}>{description}</p>
+            {ladderRows.length > 0 && (
+              <details className={styles.decayRules}>
+                <summary>How inactivity decay works</summary>
+                <p>The first {INACTIVITY_GRACE_DAYS} midnights in China (UTC+8) after a ranked inhouse game are
+                  penalty-free. Starting the following midnight, you lose up to {INACTIVITY_LP_LOSS_PER_DAY} LP
+                  each day until you reach {INACTIVITY_LP_FLOOR} ELO. Your next ranked inhouse game resets the timer.</p>
+              </details>
+            )}
           </header>
           {ladderRows.length > 0 ? (
             <>
+              <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
               <RankedPodium rows={ladderRows.slice(0, 3)} />
               {ladderRows.length > 3 && (
                 <section className={styles.standings} aria-labelledby="ladder-standings">

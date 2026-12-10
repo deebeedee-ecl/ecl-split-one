@@ -50,6 +50,22 @@ export function inactivityPenalty(lastPlayedAt?: Date | string | null, now = new
   return penaltyDays * INACTIVITY_LP_LOSS_PER_DAY;
 }
 
+export type InactivityStatus =
+  | { kind: "unplayed" }
+  | { kind: "floor" }
+  | { kind: "pending"; daysUntil: number }
+  | { kind: "active" };
+
+/** Uses the displayed rating, including any inactivity loss already applied today. */
+export function getInactivityStatus(displayElo: number, lastPlayedAt: Date | null, now: Date): InactivityStatus {
+  if (!lastPlayedAt) return { kind: "unplayed" };
+  if (displayElo <= INACTIVITY_LP_FLOOR) return { kind: "floor" };
+
+  const inactiveDays = chinaDayNumber(now) - chinaDayNumber(lastPlayedAt);
+  const daysUntil = INACTIVITY_GRACE_DAYS + 1 - inactiveDays;
+  return daysUntil > 0 ? { kind: "pending", daysUntil } : { kind: "active" };
+}
+
 export function applyInactivityDecay(
   elo: number,
   lastPlayedAt?: Date | string | null,

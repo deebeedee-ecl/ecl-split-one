@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { Prisma } from "@prisma/client";
-import { STARTING_ELO, applyInactivityDecay } from "@/lib/elo";
+import { STARTING_ELO, applyInactivityDecay, getInactivityStatus } from "@/lib/elo";
 import { prisma } from "@/lib/prisma";
 import { recordActiveDatabaseQuery } from "@/lib/performance-timing";
 import { getRankedSeason, type RankedSeason } from "@/lib/ranked-season";
@@ -232,6 +232,7 @@ export async function getInhouseLeaderboardRowsWithPeaks(
   // Current placements and their replay must see the same version of the match ledger.
   const aggregates = await loadInhouseLeaderboardAggregates(season, database, season !== null);
   const standings = rankInhouseLeaderboardRows(aggregates, season, now);
+  const lastGameByPlayer = new Map(aggregates.map(row => [row.playerId, row.lastPlayedAt]));
   const peaks = season ? seasonPeakRanks(aggregates.map(row => ({
     playerId: row.playerId,
     name: row.name,
@@ -240,6 +241,7 @@ export async function getInhouseLeaderboardRowsWithPeaks(
   })), now) : new Map<string, number>();
   return standings.map(row => ({
     ...row,
+    inactivity: getInactivityStatus(row.elo, lastGameByPlayer.get(row.playerId) ?? null, now),
     peakRank: season && row.gamesPlayed > 0
       ? Math.min(row.rank, peaks.get(row.playerId) ?? row.rank)
       : null,
