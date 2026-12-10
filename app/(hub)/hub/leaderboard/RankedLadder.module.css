@@ -143,9 +143,11 @@
 }
 .score, .form { display: flex; align-items: baseline; justify-content: space-between; gap: .45rem; }
 .score { font-variant-numeric: tabular-nums; }
+.position { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
+.peak { color: #c6d8e8; font-size: .72rem; font-weight: 600; white-space: nowrap; }
 .rank { color: var(--metal); font-size: 2.15rem; font-weight: 800; letter-spacing: -.06em; line-height: 1; }
 .rank > span { margin-right: .04em; font-size: .58em; }
-.score strong { color: #f5f8fc; font-size: 1.4rem; font-weight: 750; line-height: 1; }
+.score strong { color: #f5f8fc; font-size: 1.4rem; font-weight: 750; line-height: 1; white-space: nowrap; }
 .score small { color: #c4d5e4; font-size: .6rem; letter-spacing: .08em; }
 .form {
   flex-wrap: wrap;
@@ -192,8 +194,11 @@
   .medallion { box-shadow: 0 0 0 2px #0b1c36; }
   .identity h3, .place[data-rank="1"] .identity h3 { font-size: 1rem; }
   .plinth { padding: 0; border: 0; background: transparent; }
+  .score { display: grid; grid-template-columns: auto 1fr; gap: .15rem .25rem; }
+  .position { display: contents; }
+  .peak { grid-column: 1 / -1; grid-row: 2; font-size: .65rem; }
   .rank { font-size: 1.35rem; }
-  .score strong { font-size: 1rem; }
+  .score strong { grid-column: 2; grid-row: 1; text-align: right; font-size: 1rem; }
   .score small { font-size: .5rem; }
   .form { gap: .15rem .35rem; margin-top: .3rem; font-size: .65rem; }
   .streak { padding-left: .3rem; }

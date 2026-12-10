@@ -6,7 +6,7 @@ import { Crown, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HUB_ROLE_ICONS, hubRoleLabel, playerInitials } from "@/lib/hub-profile";
 import { useDirectoryAvatars } from "../players/use-directory-avatars";
-import type { LadderRow } from "./ladder-types";
+import { peakRankDescription, type LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
 function PodiumPlace({ row, avatar }: { row: LadderRow; avatar?: string }) {
@@ -39,7 +39,14 @@ function PodiumPlace({ row, avatar }: { row: LadderRow; avatar?: string }) {
       </div>
       <div className={styles.plinth}>
         <div className={styles.score}>
-          <span className={styles.rank}><span>#</span>{row.rank}</span>
+          <div className={styles.position}>
+            <span className={styles.rank}><span>#</span>{row.rank}</span>
+            {row.peakRank != null && (
+              <span className={styles.peak} title={peakRankDescription}>
+                Peak<span className="sr-only"> rank this season</span> #{row.peakRank}
+              </span>
+            )}
+          </div>
           <strong>{row.elo} <small>ELO</small></strong>
         </div>
         <div className={styles.form}>

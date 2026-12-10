@@ -4,6 +4,7 @@ import { STARTING_ELO, applyInactivityDecay } from "@/lib/elo";
 import { prisma } from "@/lib/prisma";
 import { recordActiveDatabaseQuery } from "@/lib/performance-timing";
 import { getRankedSeason, type RankedSeason } from "@/lib/ranked-season";
+import { compareLadderPositions, seasonPeakRanks, type SeasonRankHistory } from "@/lib/season-peak-ranks";
 
 export type InhouseLeaderboardRow = {
   rank: number;
@@ -54,6 +55,8 @@ type InhouseLeaderboardAggregate = {
   lastPlayedAt: Date | null;
   firstResult: boolean | null;
   streakLength: number | bigint | null;
+  firstRankedAt?: Date;
+  seasonResults?: SeasonRankHistory["seasonResults"];
 };
 
 type StoredPlayerLeaderboardAggregate = {
@@ -92,6 +95,7 @@ function formatStreak(firstResult: boolean | null, streakLength: number) {
 async function loadInhouseLeaderboardAggregates(
   season: RankedSeason | null,
   database: LeaderboardDatabase,
+  withSeasonHistory = false,
 ) {
   const seasonStart = season?.startedAt ?? null;
   const startedAt = performance.now();
@@ -101,6 +105,7 @@ async function loadInhouseLeaderboardAggregates(
         SELECT
           stat."id",
           stat."playerId",
+          ${withSeasonHistory ? Prisma.sql`stat."matchGameId",` : Prisma.empty}
           stat."createdAt",
           stat."isWin",
           stat."isMVP",
@@ -139,6 +144,11 @@ async function loadInhouseLeaderboardAggregates(
       current_aggregate AS (
         SELECT
           ordered_current."playerId",
+          ${withSeasonHistory ? Prisma.sql`JSONB_AGG(JSONB_BUILD_ARRAY(
+            ordered_current."matchGameId",
+            (EXTRACT(EPOCH FROM ordered_current."createdAt") * 1000)::bigint,
+            ordered_current."lpChange"
+          )) AS "seasonResults",` : Prisma.empty}
           COUNT(*)::int AS "gamesPlayed",
           COUNT(*) FILTER (WHERE ordered_current."isWin")::int AS "wins",
           COALESCE(SUM(ordered_current."kills"), 0)::int AS "totalKills",
@@ -168,12 +178,15 @@ async function loadInhouseLeaderboardAggregates(
         GROUP BY ordered_current."playerId"
       ),
       historical_players AS (
-        SELECT DISTINCT ranked_stats."playerId"
+        SELECT ranked_stats."playerId"
+          ${withSeasonHistory ? Prisma.sql`, MIN(ranked_stats."createdAt") AS "firstRankedAt"` : Prisma.empty}
         FROM ranked_stats
+        GROUP BY ranked_stats."playerId"
       )
       SELECT
         player."id" AS "playerId",
         player."name",
+        ${withSeasonHistory ? Prisma.sql`historical_players."firstRankedAt", aggregate."seasonResults",` : Prisma.empty}
         player."riotName",
         player."riotTag",
         team."name" AS "teamName",
@@ -208,6 +221,36 @@ export async function getInhouseLeaderboardRows(
   now = new Date(),
 ) {
   const aggregates = await loadInhouseLeaderboardAggregates(season, database);
+  return rankInhouseLeaderboardRows(aggregates, season, now);
+}
+
+export async function getInhouseLeaderboardRowsWithPeaks(
+  season = getRankedSeason(),
+  database: LeaderboardDatabase = prisma,
+  now = new Date(),
+) {
+  // Current placements and their replay must see the same version of the match ledger.
+  const aggregates = await loadInhouseLeaderboardAggregates(season, database, season !== null);
+  const standings = rankInhouseLeaderboardRows(aggregates, season, now);
+  const peaks = season ? seasonPeakRanks(aggregates.map(row => ({
+    playerId: row.playerId,
+    name: row.name,
+    playedBeforeSeason: Boolean(row.firstRankedAt && row.firstRankedAt < season.startedAt),
+    seasonResults: row.seasonResults ?? null,
+  })), now) : new Map<string, number>();
+  return standings.map(row => ({
+    ...row,
+    peakRank: season && row.gamesPlayed > 0
+      ? Math.min(row.rank, peaks.get(row.playerId) ?? row.rank)
+      : null,
+  }));
+}
+
+function rankInhouseLeaderboardRows(
+  aggregates: InhouseLeaderboardAggregate[],
+  season: RankedSeason | null,
+  now: Date,
+) {
 
   return aggregates
     .map((aggregate) => {
@@ -240,11 +283,7 @@ export async function getInhouseLeaderboardRows(
         mvpCount: integer(aggregate.mvpCount),
       };
     })
-    .sort((a, b) => {
-      if (b.elo !== a.elo) return b.elo - a.elo;
-      if (b.gamesPlayed !== a.gamesPlayed) return b.gamesPlayed - a.gamesPlayed;
-      return a.name.localeCompare(b.name);
-    })
+    .sort(compareLadderPositions)
     .map((row, index): InhouseLeaderboardRow => ({
       ...row,
       rank: index + 1,

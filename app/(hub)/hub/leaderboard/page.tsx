@@ -2,9 +2,7 @@ import { headers } from "next/headers";
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import {
-  getFrozenInhouseLeaderboardRows,
-} from "@/lib/inhouse-leaderboard";
+import { getInhouseLeaderboardRowsWithPeaks } from "@/lib/inhouse-leaderboard";
 import { normalizeHubRole } from "@/lib/hub-profile";
 import { HubShell } from "../_components/HubShell";
 import { riotIdKey } from "@/lib/riot-id";
@@ -39,7 +37,7 @@ async function loadLadderData() {
         accountStatus: true,
       },
     }),
-    getFrozenInhouseLeaderboardRows(season),
+    getInhouseLeaderboardRowsWithPeaks(season),
   ]);
 
   return { profiles, standings, season };
@@ -94,6 +92,7 @@ export default async function RankedLadderPage() {
         return {
           profileId: profile?.id ?? null,
           rank: index + 1,
+          peakRank: p.peakRank,
           displayName: profile?.displayName ?? p.name,
           riotId: publicRiotId(p),
           elo: p.elo,

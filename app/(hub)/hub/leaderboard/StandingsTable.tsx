@@ -1,10 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { HUB_ROLE_ICONS, hubRoleLabel } from "@/lib/hub-profile";
-import type { LadderRow } from "./ladder-types";
+import { peakRankDescription, type LadderRow } from "./ladder-types";
 import styles from "./StandingsTable.module.css";
 
-const columns = ["Rank", "Player", "ELO", "Record", "Win %", "Streak", "Role"];
+const columns = ["Rank", "Player", "Peak rank", "ELO", "Record", "Win %", "Streak", "Role"];
 
 export function StandingsTable({ rows }: { rows: LadderRow[] }) {
   if (!rows.length) return null;
@@ -15,7 +15,11 @@ export function StandingsTable({ rows }: { rows: LadderRow[] }) {
         <caption className="sr-only">Ranked inhouse standings</caption>
         <thead role="rowgroup">
           <tr role="row">
-            {columns.map(label => <th key={label} scope="col" role="columnheader">{label}</th>)}
+            {columns.map(label => (
+              <th key={label} scope="col" role="columnheader" title={label === "Peak rank" ? peakRankDescription : undefined}>
+                {label}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -29,6 +33,10 @@ export function StandingsTable({ rows }: { rows: LadderRow[] }) {
                   </Link>
                 ) : <strong>{row.displayName}</strong>}
                 {row.riotId && <span className={styles.riotId}>{row.riotId}</span>}
+              </td>
+              <td role="cell" className={styles.peak}>
+                <span className={styles.mobileLabel} aria-hidden="true">Peak rank</span>
+                {row.peakRank == null ? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></> : `#${row.peakRank}`}
               </td>
               <td role="cell" className={styles.elo}>
                 <span className={styles.mobileLabel} aria-hidden="true">ELO</span>

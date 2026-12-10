@@ -24,13 +24,14 @@
   text-transform: uppercase;
 }
 .table th:first-child { width: 8%; }
-.table th:nth-child(2) { width: 31%; }
-.table th:last-child { width: 16%; }
+.table th:nth-child(2) { width: 26%; }
+.table th:last-child { width: 15%; }
 .table td { padding: .65rem .75rem; vertical-align: middle; }
 .table tbody tr { border-top: 1px solid rgb(54 215 255 / 12%); }
 .table tbody tr:hover, .table tbody tr:focus-within { background: rgb(7 151 242 / 9%); }
-.table th:nth-child(n+3):nth-child(-n+6), .elo, .record, .winRate, .streak { text-align: right; }
+.table th:nth-child(n+3):nth-child(-n+7), .peak, .elo, .record, .winRate, .streak { text-align: right; }
 .rank { color: #acc8df; font-weight: 650; }
+.peak { color: #c6d8e8; font-weight: 600; }
 .player { overflow-wrap: anywhere; line-height: 1.25; }
 .player strong, .player a { color: #f4f8ff; font-size: .94rem; font-weight: 700; }
 .player a:hover { color: #77cfff; text-decoration: underline; }
@@ -59,7 +60,8 @@
   .table tbody tr:first-child { border-top: 0; }
   .table td { padding: 0; }
   .rank { grid-column: span 2; }
-  .player { grid-column: span 7; }
+  .player { grid-column: span 5; }
+  .peak { grid-column: span 2; }
   .elo { grid-column: span 3; }
   .record, .winRate, .streak, .role { grid-column: span 3; text-align: left; }
   .mobileLabel {
