@@ -117,8 +117,9 @@
 .checkFilter[data-filter="played"] { grid-area: played; }
 .checkFilter input { width: 1rem; height: 1rem; flex: none; accent-color: #0755c9; cursor: inherit; }
 .checkFilter:has(:checked) { color: white; }
-.checkFilter:has(:disabled), .clearFilters:disabled { color: #91a5bf; cursor: default; }
+.checkFilter:has(:disabled) { color: #91a5bf; cursor: default; }
 .clearFilters { grid-area: clear; justify-self: end; color: var(--link); cursor: pointer; }
+.clearFilters:disabled { visibility: hidden; }
 .clearFilters:enabled:hover { text-decoration: underline; }
 .clearFilters:focus-visible, .checkFilter input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 

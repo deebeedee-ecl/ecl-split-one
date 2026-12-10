@@ -29,7 +29,7 @@ export default function PlayersLoading() {
                 <span className="size-4 shrink-0 rounded-sm bg-white/10" />
                 <span className="h-3 w-28 max-w-full rounded-sm bg-white/10" />
               </div>
-              <div className={styles.clearFilters}><span className="inline-block h-3 w-16 rounded-sm bg-white/10" /></div>
+              <span className={`${styles.clearFilters} invisible`}>Clear filters</span>
             </div>
             <div className={styles.results}>
               <div className={styles.mobileSort}>

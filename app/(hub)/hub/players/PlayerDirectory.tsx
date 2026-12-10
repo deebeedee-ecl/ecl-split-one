@@ -45,6 +45,7 @@ const sortColumns: Record<DirectorySortKey, { label: string; initial: SortDirect
 };
 const sortKeys = Object.keys(sortColumns) as DirectorySortKey[];
 type DirectoryOrder = { key: DirectorySortKey; direction: SortDirection };
+const defaultOrder: DirectoryOrder = { key: "player", direction: "asc" };
 
 function SortControls({ order, onSort }: { order: DirectoryOrder; onSort: (key: DirectorySortKey) => void }) {
   const ascending = order.direction === "asc";
@@ -167,13 +168,14 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
   const [role, setRole] = useState("");
   const [primaryOnly, setPrimaryOnly] = useState(false);
   const [played, setPlayed] = useState(false);
-  const [order, setOrder] = useState<DirectoryOrder>({ key: "player", direction: "asc" });
+  const [order, setOrder] = useState<DirectoryOrder>(defaultOrder);
   const [page, setPage] = useState(1);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
 
   const term = query.trim().toLowerCase();
   const hasFilters = Boolean(term || role || played);
+  const canClear = hasFilters || order.key !== defaultOrder.key || order.direction !== defaultOrder.direction;
   const filtered = useMemo(() => {
     const matches = players.filter((player) =>
       (!role || player.primaryRole === role || (!primaryOnly && player.secondaryRole === role)) &&
@@ -192,6 +194,7 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
     setRole("");
     setPrimaryOnly(false);
     setPlayed(false);
+    setOrder(defaultOrder);
     setPage(1);
     search.current?.focus();
   }
@@ -243,7 +246,7 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
                 onChange={(event) => { setPlayed(event.target.checked); setPage(1); }} />
               Played inhouse this season
             </label>
-            <button type="button" className={styles.clearFilters} disabled={!hasFilters && !query} onClick={clearFilters}>
+            <button type="button" className={styles.clearFilters} disabled={!canClear} onClick={clearFilters}>
               Clear filters
             </button>
           </div>
