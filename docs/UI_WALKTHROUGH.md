@@ -183,13 +183,20 @@ cover and initials have no image action.
 V2 presents the active ranked-inhouse ledger as **Inhouse Match History** rather
 than making LP the purpose of the section. A compact trend states the season
 baseline, recorded game LP, inactivity deduction, and displayed rating. The
-initial view shows six recent season matches with champion/role, final items, result, KDA,
-LP change, exact `before → after` rating, and immutable match link. `View all`
-expands the complete personal season ledger. Each recorded build shows the player's six
-inventory slots and separate trinket, with item names on hover. A missing build reads
-`Not recorded`. The table is displayed on the same page without a nested
-vertical scroller. The projection remains read-only, respects Riot ID privacy,
+initial view shows six matches. Each row groups result and date, champion and
+role, KDA, final items, LP change, and ending ELO. On narrow screens the build
+moves below the champion. Opening a row reveals the full item names, exact
+before/after rating and immutable match link. Six inventory slots and a separate
+trinket preserve the recorded build; a missing build reads `Not recorded`.
+`View all` expands the complete personal season ledger in place.
+The projection remains read-only, respects Riot ID privacy,
 and provides no write or recalculation action.
+
+Solo/Duo and Flex each show the six latest matches in their saved queue snapshot.
+The list expands to the available snapshot and shows the result, champion,
+reported role, date, duration and awards when available. Expanding a row reveals
+the recorded match time when present. Per-match items, KDA and LP are absent
+from these snapshots. Recent Champions summarizes the latest ten queue games.
 
 ### Champions
 

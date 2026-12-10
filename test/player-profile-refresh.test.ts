@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import Module, { createRequire } from "node:module";
 import test from "node:test";
 
 import {
@@ -82,8 +83,17 @@ test("the owner refresh card uses concise player-facing copy", async () => {
   assert.doesNotMatch(source, /This sends a fixed ECL\.GG request/);
 });
 
-test("the owner route passes the server-side permit flag to the profile view", async () => {
+test("the owner route passes the server-side permit flag to the profile view", async (t) => {
   const previous = process.env.LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED;
+  // The route test runs directly in Node, outside Next's CSS module loader.
+  const loader = createRequire(import.meta.url);
+  const css = loader.resolve("../components/account/ProfileMatchHistoryList.module.css");
+  const previousCss = loader.cache[css];
+  loader.cache[css] = new Module(css);
+  t.after(() => {
+    if (previousCss) loader.cache[css] = previousCss;
+    else delete loader.cache[css];
+  });
   const { default: MyProfilePage } = await import("../app/(hub)/hub/me/page");
 
   try {

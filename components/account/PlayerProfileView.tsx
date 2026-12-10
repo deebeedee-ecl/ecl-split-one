@@ -21,7 +21,7 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { ProfileImagePreview } from "./ProfileImagePreview";
-import { ScoreboardItem } from "@/components/ScoreboardItem";
+import { ProfileMatchHistoryList, type ProfileMatchHistoryEntry } from "./ProfileMatchHistoryList";
 import type { FinalBuildItem } from "@/lib/final-item-slots";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
 import {
@@ -37,6 +37,7 @@ import type { ViewerLzyumiRefreshResult } from "./viewer-lzyumi-refresh";
 import { profileLoadErrorMessage } from "./profile-request";
 import type { PlayerProfileDto } from "@/lib/account-profile-dto";
 import { inhouseMatchHref } from "@/lib/inhouse-match-route";
+import { rankedHistoryEntry } from "@/lib/ranked-history-display";
 
 const ProfilePerformanceRadar = dynamic(
   () => import("./ProfilePerformanceRadar"),
@@ -114,7 +115,7 @@ type LzyumiRankRow = {
 };
 
 type LzyumiRecentGame = {
-  championId?: string;
+  championId?: string | number;
   isWin?: number; // 1 = win, 2 = loss
   title?: string;
   titleTime?: string;
@@ -187,10 +188,10 @@ function getRankedQueueGames(
   queue: RankedQueue,
 ): LzyumiRecentGame[] {
   const games = getRankedGames(rankedGamesRaw);
+  // Stored rows retain newest-first source order even when the yearless dates cross New Year.
   return (queue === "solo" ? games.soloGames : games.flexGames)
     .filter((game) => !isAram(game))
-    .sort((a, b) => String(b.titleTime ?? "").localeCompare(String(a.titleTime ?? "")))
-    .slice(0, 10);
+    .slice(0, 20);
 }
 
 function getRankedQueueChampionStats(games: LzyumiRecentGame[]) {
@@ -869,7 +870,7 @@ export default function PlayerProfileView({
   const selectedRankedGames = hasValidatedRankedSnapshot
     ? getRankedQueueGames(profile.lzyumiRankedGames, rankedQueue)
     : [];
-  const selectedRankedChampions = getRankedQueueChampionStats(selectedRankedGames);
+  const selectedRankedChampions = getRankedQueueChampionStats(selectedRankedGames.slice(0, 10));
   const selectedRank = rankedQueue === "solo" ? soloRank : flexRank;
   const selectedRankRow = rankedQueue === "solo" ? ranks.solo : ranks.flex;
   const selectedSeasonStats = rankedQueue === "solo" ? seasonStats.solo : seasonStats.flex;
@@ -1546,6 +1547,8 @@ function HighlightsPanel({
   );
 }
 
+const inhouseDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+
 function InhouseMatchHistory({
   data,
   loading,
@@ -1553,20 +1556,26 @@ function InhouseMatchHistory({
   data: InhouseProfileData | null;
   loading: boolean;
 }) {
-  const [showAllMatches, setShowAllMatches] = useState(false);
   const ledger = data?.lpLedger ?? null;
-  const gamesById = new Map((data?.games ?? []).map((game) => [game.id, game]));
-  const allEntries = (ledger?.entries ?? []).map((entry) => ({
-    ...entry,
-    role: gamesById.get(entry.id)?.role ?? null,
-    championId: gamesById.get(entry.id)?.championId ?? null,
-  }));
-  const visibleEntries = showAllMatches ? allEntries : allEntries.slice(0, 6);
-
-  const dateLabel = (iso: string) => new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-  }).format(new Date(iso));
+  const gamesById = new Map((data?.games ?? []).map(game => [game.id, game]));
+  const entries: ProfileMatchHistoryEntry[] = (ledger?.entries ?? []).map(game => {
+    const recorded = gamesById.get(game.id);
+    return {
+      id: game.id,
+      isWin: game.isWin,
+      championId: recorded?.championId,
+      role: recorded?.role,
+      dateLabel: inhouseDate.format(new Date(game.date)),
+      gameLabel: game.gameLabel,
+      href: inhouseMatchHref({ id: game.gameLabel, routeId: game.matchId }),
+      award: game.isMVP ? "MVP" : game.isSVP ? "SVP" : null,
+      kda: `${game.kills}/${game.deaths}/${game.assists}`,
+      items: game.items,
+      lpChange: game.lpChange,
+      eloBefore: game.eloBefore,
+      eloAfter: game.eloAfter,
+    };
+  });
 
   return (
     <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
@@ -1598,86 +1607,10 @@ function InhouseMatchHistory({
         </div>
       ) : !ledger ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No active season match history is available.</div>
-      ) : visibleEntries.length === 0 ? (
+      ) : entries.length === 0 ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No inhouse matches recorded this season.</div>
       ) : (
-        <>
-          <div
-            className="overflow-x-auto px-3 sm:px-5"
-            tabIndex={0}
-            aria-label="Recent inhouse matches and LP changes"
-          >
-            <table className="w-full min-w-[58rem] text-sm">
-              <thead>
-                <tr className="border-b border-white/[0.08]">
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Game</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Date</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Champion / role</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Items</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Result</th>
-                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">KDA</th>
-                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">LP</th>
-                  <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Rating</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {visibleEntries.map((game) => (
-                  <tr key={game.id} className="transition hover:bg-white/[0.03]">
-                    <td className="px-3 py-3.5 font-black text-[#d7dcff]">
-                      <Link className="underline decoration-white/20 underline-offset-4 hover:text-white" href={inhouseMatchHref({ id: game.gameLabel, routeId: game.matchId })}>
-                        {game.gameLabel}
-                      </Link>
-                      {game.isMVP && <span className="ml-2 rounded-full bg-[#ffd84d] px-1.5 py-0.5 text-[9px] font-black text-black">MVP</span>}
-                      {game.isSVP && <span className="ml-2 rounded-full bg-[#aeb5da] px-1.5 py-0.5 text-[9px] font-black text-black">SVP</span>}
-                    </td>
-                    <td className="px-3 py-3.5 text-[#8f97b5]">{dateLabel(game.date)}</td>
-                    <td className="px-3 py-3.5">
-                      <div className="flex items-center gap-2">
-                        {game.championId ? <ChampionIcon id={game.championId} size={32} /> : <span className="h-8 w-8 rounded-full bg-white/[0.06]" />}
-                        {game.role ? <RoleIcon role={game.role} size={17} /> : <span className="text-xs text-[#6b7280]">—</span>}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3.5">
-                      {game.items ? (
-                        <div className="flex items-center gap-1" role="group" aria-label="Final items">
-                          {game.items.map((item, slot) => (
-                            <span key={`${slot}-${item?.id ?? "empty"}`} className={slot === 6 ? "ml-1 flex border-l border-white/15 pl-2" : "flex"}>
-                              <ScoreboardItem itemId={item?.id ?? null} name={item?.name} slot={slot + 1} />
-                            </span>
-                          ))}
-                        </div>
-                      ) : <span className="text-xs text-[#8f97b5]">Not recorded</span>}
-                    </td>
-                    <td className="px-3 py-3.5">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${game.isWin ? "bg-[#48f0df]/10 text-[#48f0df]" : "bg-[#ff1728]/10 text-[#ff1728]"}`}>
-                        {game.isWin ? "WIN" : "LOSS"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3.5 font-bold text-[#c6ccd8]">{game.kills}/{game.deaths}/{game.assists}</td>
-                    <td className={`px-3 py-3.5 text-right font-black ${game.lpChange >= 0 ? "text-[#19d27f]" : "text-[#ff6b6b]"}`}>
-                      {game.lpChange >= 0 ? "+" : ""}{game.lpChange}
-                    </td>
-                    <td className="px-3 py-3.5 text-right font-black text-[#ffd84d]">
-                      {typeof game.eloBefore === "number" && typeof game.eloAfter === "number" ? `${game.eloBefore} → ${game.eloAfter}` : "Unavailable"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {allEntries.length > 6 && (
-            <div className="border-t border-white/[0.08] p-4 sm:p-5">
-              <button
-                type="button"
-                aria-expanded={showAllMatches}
-                onClick={() => setShowAllMatches((current) => !current)}
-                className="flex w-full items-center justify-center rounded-xl bg-[#0f66d8] px-4 py-3 text-sm font-black text-white transition hover:bg-[#247cf0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
-              >
-                {showAllMatches ? "Show latest 6 matches" : `View all inhouse matches (${allEntries.length})`}
-              </button>
-            </div>
-          )}
-        </>
+        <ProfileMatchHistoryList entries={entries} label="Inhouse match history" inhouse />
       )}
     </section>
   );
@@ -1695,7 +1628,7 @@ function RankedQueuePanel({
   const queueLabel = queue === "solo" ? "Solo/Duo" : "Flex";
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]">
         <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
           <div className="flex items-center gap-3">
             <Sparkles className="text-[#36D7FF]" size={20} />
@@ -1721,39 +1654,19 @@ function RankedQueuePanel({
           )}
         </section>
 
-        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-          <div className="flex items-center gap-3">
-            <BarChart3 className="text-[#36D7FF]" size={20} />
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
-              <h3 className="text-lg font-black text-white">Ranked Games</h3>
-            </div>
-          </div>
+        <section className="min-w-0 overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+          <header className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
+            <BarChart3 className="text-[#36D7FF]" size={20} aria-hidden />
+            <h3 className="text-lg font-black text-white">{queueLabel} Match History</h3>
+          </header>
           {games.length === 0 ? (
-            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} games found.</p>
+            <p className="px-4 pb-5 text-sm font-semibold text-[#aeb5da] sm:px-6">No recent {queueLabel} games found.</p>
           ) : (
-            <div className="mt-6 flex flex-wrap gap-3">
-              {games.map((game, index) => {
-                const championId = game.championId ?? "0";
-                const isWin = game.isWin === 1;
-                const role = parseRecentGameRole(game.titleTime) ?? parseRoleFromTitleTime(game.titleTime);
-                return (
-                  <div key={`${championId}-${game.titleTime ?? index}`} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2 ring-1 ring-white/[0.06]">
-                    <div className="relative">
-                      <ChampionIcon id={championId} size={38} />
-                      <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#191a1f] ${isWin ? "bg-[#48f0df]" : "bg-[#ff1728]"}`} />
-                    </div>
-                    <div>
-                      <p className={`text-[10px] font-black ${isWin ? "text-[#48f0df]" : "text-[#ff6b6b]"}`}>{isWin ? "WIN" : "LOSS"}</p>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        {role && <RoleIcon role={role} size={13} />}
-                        <span className="text-[9px] font-bold text-[#8f97b5]">{queueLabel}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <ProfileMatchHistoryList
+              key={queue}
+              entries={games.map(rankedHistoryEntry)}
+              label={`${queueLabel} match history`}
+            />
           )}
         </section>
     </div>

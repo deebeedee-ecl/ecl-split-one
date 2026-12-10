@@ -37,8 +37,13 @@ test("V2 switches the complete profile data context without replacing the legacy
   assert.match(profile, /profileDataContext === "inhouse" \? \(/);
   assert.doesNotMatch(profile, /onQueueChange/);
   assert.match(profile, /<InhouseMatchHistory/);
-  assert.match(profile, /slice\(0, 6\)/);
-  assert.match(profile, /View all inhouse matches/);
+  const history = await readFile("components/account/ProfileMatchHistoryList.tsx", "utf8");
+  assert.match(profile, /<ProfileMatchHistoryList entries=\{entries\} label="Inhouse match history" inhouse/);
+  assert.match(history, /slice\(0, 6\)/);
+  assert.match(history, /View all inhouse matches/);
+  assert.match(history, /<details>/);
+  assert.match(history, /<Link href=\{game.href\}/);
+  assert.match(history, /aria-label="Final items"/);
   assert.match(profile, /function ProfileMatchHistoryPreview\(/);
   assert.match(profile, /<ChampionsPanel/);
 });

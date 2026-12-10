@@ -57,6 +57,9 @@ test("profile and settings cards allow narrow content to shrink and wrap", async
   assert.match(profile, /Solo\/Duo/);
   assert.match(profile, /\["flex", "Flex"\]/);
   assert.match(profile, /Inhouse Match History/);
-  assert.match(profile, /View all inhouse matches/);
+  const historyStyles = await source("components/account/ProfileMatchHistoryList.module.css");
+  assert.match(historyStyles, /container-type: inline-size/);
+  assert.match(historyStyles, /@container \(max-width: 40rem\)/);
+  assert.match(historyStyles, /\.items \{ grid-row: 2/);
   assert.match(profile, /aria-label="Player statistics"/);
 });
