@@ -164,8 +164,11 @@ eagerly requesting every profile.
 
 The own and public player profiles default to the reversible V2 presentation.
 The generic Hub page title is hidden for V2, the player banner spans the profile
-hero, and the identity appears once beside compact ECL and Riot summaries. The
-body then separates ECL inhouse analytics from Riot-ranked Solo/Duo and Flex
+hero. The avatar, name, visible Riot ID and inline role preferences form one
+group. A shared strip compares ECL, Solo/Duo and Flex ranks beside it on wide
+profiles and below it on narrower profiles. Phone-width profiles show a row
+per rank. The Riot update status and available refresh action sit together at
+the end of the strip. The body separates ECL inhouse analytics from Solo/Duo and Flex
 snapshots. `PLAYER_PROFILE_LAYOUT_V2_ENABLED=false` restores the legacy profile
 presentation while both versions consume the same profile, refresh, and
 inhouse-history contracts. The static blue `Hub` label was removed from the
