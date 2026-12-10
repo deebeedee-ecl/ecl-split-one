@@ -35,6 +35,7 @@ export default function PlayersLoading() {
               <div className={styles.mobileSort}>
                 <div className={styles.sortSelect}><span className="h-3 w-20 rounded-sm bg-white/10" /></div>
                 <div className={styles.sortDirection}><span className="size-4 rounded-sm bg-white/10" /></div>
+                <span className={styles.mobileRoleKey}><span className="inline-block h-2 w-24 rounded-sm bg-white/10" /></span>
               </div>
               <div className={styles.columns}>
                 {["Player", "Roles", "ECL rank", "Games", "Solo/Duo", "Flex"].map(label => (

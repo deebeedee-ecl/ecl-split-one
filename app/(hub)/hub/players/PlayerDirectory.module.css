@@ -199,21 +199,12 @@
 .identityText strong { font-size: .95rem; line-height: 1.25; font-weight: 700; }
 .identityText > span { color: var(--muted); font-size: .77rem; line-height: 1.35; }
 
-.roles { display: grid; align-content: center; gap: .2rem; }
-.role { display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: center; gap: .35rem; }
-.roleLabel { color: var(--muted); font-size: .7rem; }
-.roleValue { display: inline-flex; align-items: center; gap: .28rem; min-width: 0; justify-self: start; }
-.roleValue {
-  border-radius: .375rem;
-  background: var(--badge);
-  box-shadow: inset 0 0 0 1px var(--control-line);
-  color: #edf7ff;
-  padding: .1rem .35rem;
-  font-size: .74rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
-.roleValue img { width: .9rem; height: .9rem; object-fit: contain; filter: brightness(1.45); }
+.roles { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .35rem; font-size: .78rem; line-height: 1.4; }
+.primaryRole, .secondaryRole { display: inline-flex; align-items: center; gap: .24rem; white-space: nowrap; }
+.primaryRole { color: #edf7ff; font-weight: 600; }
+.secondaryRole { color: var(--muted); }
+.roleDivider { margin-inline-end: .1rem; color: #90a9bf; }
+.roles img { flex: none; width: .875rem; height: .875rem; object-fit: contain; filter: brightness(1.45); }
 .metric { display: grid; align-content: center; min-width: 0; gap: .08rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric b { font-size: .875rem; font-weight: 700; line-height: 1.25; }
 .metricDetail { font-size: .74rem; color: var(--muted); }
@@ -259,14 +250,15 @@
 @container (max-width: 46rem) {
   .columns { display: none; }
   .mobileSort {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    justify-content: space-between;
-    gap: .5rem;
+    column-gap: .5rem;
     padding: 0 .85rem;
     background: rgb(255 255 255 / 3.5%);
     border-bottom: 1px solid var(--line);
   }
+  .mobileRoleKey { grid-column: 1 / -1; padding-bottom: .4rem; font-size: .7rem; color: var(--muted); }
   .sortSelect, .sortDirection {
     display: inline-flex;
     align-items: center;
@@ -287,9 +279,7 @@
   }
   .identity { grid-area: identity; }
   .ecl { grid-area: ecl; text-align: right; }
-  .roles { grid-area: roles; display: flex; flex-wrap: wrap; gap: .25rem .65rem; }
-  .role { display: inline-flex; gap: .3rem; }
-  .roleLabel { min-width: 0; }
+  .roles { grid-area: roles; }
   .toggle {
     display: inline-flex;
     position: relative;
@@ -329,10 +319,5 @@
     padding: .5rem .5rem 0;
   }
   .checkFilter, .clearFilters { font-size: .73rem; }
-  .roles { display: grid; gap: .2rem; }
-  .role { display: grid; }
-  .roleLabel { font-size: .72rem; }
-  .roleValue { padding: .08rem .3rem; font-size: .72rem; }
-  .roleValue img { width: .85rem; height: .85rem; }
   .filterSummary, .paging { padding-inline: .8rem; }
 }

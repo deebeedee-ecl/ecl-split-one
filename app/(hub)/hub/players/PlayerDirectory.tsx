@@ -44,6 +44,7 @@ const sortColumns: Record<DirectorySortKey, { label: string; initial: SortDirect
   flex: { label: "Flex", initial: "desc" },
 };
 const sortKeys = Object.keys(sortColumns) as DirectorySortKey[];
+const roleOrderLabel = "Primary / Secondary";
 type DirectoryOrder = { key: DirectorySortKey; direction: SortDirection };
 const defaultOrder: DirectoryOrder = { key: "player", direction: "asc" };
 
@@ -65,7 +66,11 @@ function SortControls({ order, onSort }: { order: DirectoryOrder; onSort: (key: 
             <button key={key} type="button" data-active={selected} aria-label={`Sort by ${label}`}
               aria-describedby={selected ? "directory-sort-status" : undefined}
               onClick={() => onSort(key)}>
-              <span>{label}{key === "games" && <small>This season</small>}</span>
+              <span>
+                {label}
+                {key === "roles" && <small>{roleOrderLabel}</small>}
+                {key === "games" && <small>This season</small>}
+              </span>
               <Icon size={13} aria-hidden="true" />
             </button>
           );
@@ -82,21 +87,29 @@ function SortControls({ order, onSort }: { order: DirectoryOrder; onSort: (key: 
           aria-describedby="directory-sort-status" onClick={() => onSort(order.key)}>
           <DirectionIcon size={14} aria-hidden="true" /> {directionLabel}
         </button>
+        <span className={styles.mobileRoleKey}>Roles · {roleOrderLabel}</span>
       </div>
     </>
   );
 }
 
-function Role({ role, label }: { role: HubRole | null; label: string }) {
+function PlayerRoles({ primary, secondary }: { primary: HubRole | null; secondary: HubRole | null }) {
+  const primaryName = primary && hubRoleLabel(primary);
+  const secondaryName = secondary && hubRoleLabel(secondary);
   return (
-    <span className={styles.role}>
-      <span className={styles.roleLabel}>{label}</span>
-      {role ? (
-        <span className={styles.roleValue}>
-          <Image src={HUB_ROLE_ICONS[role]} alt="" width={17} height={17} unoptimized />
-          {hubRoleLabel(role)}
+    <span className={styles.roles} role="group"
+      aria-label={`Primary role: ${primaryName ?? "Not set"}. Secondary role: ${secondaryName ?? "Not set"}.`}>
+      <span className={styles.primaryRole} aria-hidden="true">
+        {primary && <Image src={HUB_ROLE_ICONS[primary]} alt="" width={14} height={14} unoptimized />}
+        {primaryName ?? "—"}
+      </span>
+      {secondary && (
+        <span className={styles.secondaryRole} aria-hidden="true">
+          <span className={styles.roleDivider}>/</span>
+          <Image src={HUB_ROLE_ICONS[secondary]} alt="" width={14} height={14} unoptimized />
+          {secondaryName}
         </span>
-      ) : <span className={styles.missing}>Not set</span>}
+      )}
     </span>
   );
 }
@@ -141,10 +154,7 @@ function PlayerRow({ player }: { player: DirectoryPlayer }) {
           <span>{player.riotId ?? "Riot ID hidden"}</span>
         </span>
       </Link>
-      <span className={styles.roles}>
-        <Role label="Primary" role={player.primaryRole} />
-        <Role label="Secondary" role={player.secondaryRole} />
-      </span>
+      <PlayerRoles primary={player.primaryRole} secondary={player.secondaryRole} />
       <span className={styles.ecl}>
         <Metric label="ECL rank" value={inhouse ? `#${inhouse.rank}` : undefined}
           detail={inhouse ? `${inhouse.elo} ELO` : undefined} />
