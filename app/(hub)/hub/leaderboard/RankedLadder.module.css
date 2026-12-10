@@ -218,8 +218,8 @@
   display: grid;
   gap: .35rem;
 }
-.rewardList > div { display: grid; grid-template-columns: 4rem 1fr; gap: .4rem; }
-.rewardList dt { color: #edb794; font-weight: 650; }
+.rewardList > div { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: .4rem; }
+.rewardList dt { color: #edb794; font-weight: 650; white-space: nowrap; }
 .rewardList > div:first-child dt { color: #ffdf90; }
 .rewardList > div:nth-child(2) dt { color: #c3d8ee; }
 .rewardList dd { color: #f2f7fd; }
