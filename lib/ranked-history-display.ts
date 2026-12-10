@@ -41,8 +41,8 @@ export function rankedHistoryEntry(game: SnapshotGame, index: number) {
   const championId = String(game.championId ?? "").trim();
   // An unlabeled clock in titleTime is the local match time, not the match duration.
   const duration = game.title?.match(/用时\s*(\d+)\s*分(?:\s*([0-5]?\d)\s*秒)?/);
-  let gameLabel = null;
-  if (duration) gameLabel = duration[2] ? `${duration[1]}m ${duration[2]}s` : `${duration[1]}m`;
+  let durationLabel = null;
+  if (duration) durationLabel = duration[2] ? `${duration[1]}m ${duration[2]}s` : `${duration[1]}m`;
   const isMvp = ["mvp", "1"].includes(game.wasMvp?.toLowerCase() ?? "");
   const isSvp = ["svp", "1"].includes(game.wasSvp?.toLowerCase() ?? "");
   const award: "MVP" | "SVP" | null = isMvp ? "MVP" : isSvp ? "SVP" : null;
@@ -54,6 +54,6 @@ export function rankedHistoryEntry(game: SnapshotGame, index: number) {
     dateLabel: time?.dateLabel,
     detail: time?.detail,
     award,
-    gameLabel,
+    durationLabel,
   };
 }

@@ -48,6 +48,7 @@
 .items > span { display: inline-flex; }
 .trinket { border-left: 1px solid #46474f; padding-left: .32rem; margin-left: .1rem; }
 .kda { white-space: nowrap; font-weight: 700; }
+.duration { white-space: nowrap; font-weight: 600; }
 .mobileLabel { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .rating { text-align: right; white-space: nowrap; }
 .rating strong[data-change="1"] { color: #84ebaf; }
@@ -81,6 +82,10 @@
   .kda { grid-row: 2; grid-column: 3 / -1; justify-self: end; }
   .mobileLabel { position: static; width: auto; height: auto; clip-path: none; color: #aaadc0; font-size: .65rem; }
   .grid:not(:has(.rating)) .outcome { grid-column: 2 / 4; }
+  .grid:has(.duration):not(:has(.rating)) .outcome { grid-column: 3; }
+  .duration { grid-column: 1 / -1; }
+  .grid:not(:has(.rating)) .duration { grid-row: 1; grid-column: 2; }
+  .duration .mobileLabel { display: block; }
   .grid:not(:has(.items)) .kda { grid-column: 1 / -1; justify-self: start; }
 }
 

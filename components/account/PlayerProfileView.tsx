@@ -1549,6 +1549,36 @@ function HighlightsPanel({
 
 const inhouseDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 
+function MatchHistorySection({
+  title,
+  seasonTrend,
+  inhouse = false,
+  children,
+}: {
+  title: string;
+  seasonTrend?: ReactNode;
+  inhouse?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="min-w-0 overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] px-5 py-5 sm:px-6">
+        <div className="flex items-center gap-3">
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${inhouse ? "bg-[#8b7cff]/14 text-[#c9c2ff]" : "bg-[#36d7ff]/10 text-[#36d7ff]"}`}>
+            <Gamepad2 size={22} aria-hidden="true" />
+          </span>
+          <div>
+            {inhouse && <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Active ranked-inhouse season</p>}
+            <h3 className="text-xl font-black text-white">{title}</h3>
+          </div>
+        </div>
+        {seasonTrend}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 function InhouseMatchHistory({
   data,
   loading,
@@ -1578,18 +1608,11 @@ function InhouseMatchHistory({
   });
 
   return (
-    <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-      <div className="flex flex-col gap-4 border-b border-white/[0.08] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#8b7cff]/14 text-[#c9c2ff]">
-            <Gamepad2 size={22} />
-          </span>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">Active ranked-inhouse season</p>
-            <h3 className="text-xl font-black text-white">Inhouse Match History</h3>
-          </div>
-        </div>
-        {!loading && ledger && (
+    <MatchHistorySection
+      title="Inhouse Match History"
+      inhouse
+      seasonTrend={
+        !loading && ledger && (
           <div className="rounded-xl bg-black/20 px-4 py-2.5 ring-1 ring-white/[0.08]">
             <p className="text-[9px] font-black uppercase tracking-[0.14em] text-[#8f97b5]">LP trend</p>
             <p className="mt-0.5 text-sm font-black text-white">
@@ -1598,8 +1621,9 @@ function InhouseMatchHistory({
               {ledger.inactivityDecay > 0 && <span className="ml-2 text-xs text-[#ff6b6b]">−{ledger.inactivityDecay} inactivity</span>}
             </p>
           </div>
-        )}
-      </div>
+        )
+      }
+    >
 
       {loading ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#ffd84d]">
@@ -1612,7 +1636,7 @@ function InhouseMatchHistory({
       ) : (
         <ProfileMatchHistoryList entries={entries} label="Inhouse match history" inhouse />
       )}
-    </section>
+    </MatchHistorySection>
   );
 }
 
@@ -1628,48 +1652,38 @@ function RankedQueuePanel({
   const queueLabel = queue === "solo" ? "Solo/Duo" : "Flex";
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]">
-        <section className="rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] p-6 shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-          <div className="flex items-center gap-3">
-            <Sparkles className="text-[#36D7FF]" size={20} />
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#6b7280]">{queueLabel} snapshot</p>
-              <h3 className="text-lg font-black text-white">Recent Champions</h3>
-            </div>
-          </div>
-          {champions.length === 0 ? (
-            <p className="mt-6 text-sm font-semibold text-[#6b7280]">No recent {queueLabel} champion data found.</p>
-          ) : (
-            <div className="mt-6 flex flex-wrap gap-4">
-              {champions.map((champion) => (
-                <div key={champion.id} className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 ring-1 ring-white/[0.06]">
-                  <ChampionIcon id={champion.id} size={42} />
-                  <div>
-                    <p className="text-sm font-black text-white">{champion.plays}G</p>
-                    <p className="text-[10px] font-bold text-[#8f97b5]">{champion.wins}W</p>
-                  </div>
+    <>
+      {champions.length > 0 && (
+        <section className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] px-5 py-4 sm:px-6">
+          <h3 className="flex items-center gap-2 text-base font-black text-white">
+            <Sparkles className="text-[#36d7ff]" size={18} aria-hidden="true" />
+            Recent Champions
+          </h3>
+          <ul className="flex flex-wrap gap-2">
+            {champions.map((champion) => (
+              <li key={champion.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-1.5 ring-1 ring-white/[0.06]">
+                <ChampionIcon id={champion.id} size={32} />
+                <div>
+                  <p className="text-xs font-black text-white">{champion.plays}G</p>
+                  <p className="text-[10px] font-bold text-[#aeb5da]">{champion.wins}W</p>
                 </div>
-              ))}
-            </div>
-          )}
+              </li>
+            ))}
+          </ul>
         </section>
-
-        <section className="min-w-0 overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_18px_54px_rgba(0,0,0,0.34)]">
-          <header className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
-            <BarChart3 className="text-[#36D7FF]" size={20} aria-hidden />
-            <h3 className="text-lg font-black text-white">{queueLabel} Match History</h3>
-          </header>
-          {games.length === 0 ? (
-            <p className="px-4 pb-5 text-sm font-semibold text-[#aeb5da] sm:px-6">No recent {queueLabel} games found.</p>
-          ) : (
-            <ProfileMatchHistoryList
-              key={queue}
-              entries={games.map(rankedHistoryEntry)}
-              label={`${queueLabel} match history`}
-            />
-          )}
-        </section>
-    </div>
+      )}
+      <MatchHistorySection title={`${queueLabel} Match History`}>
+        {games.length === 0 ? (
+          <p className="px-6 py-10 text-center text-sm font-semibold text-[#aeb5da]">No recent {queueLabel} games found.</p>
+        ) : (
+          <ProfileMatchHistoryList
+            key={queue}
+            entries={games.map(rankedHistoryEntry)}
+            label={`${queueLabel} match history`}
+          />
+        )}
+      </MatchHistorySection>
+    </>
   );
 }
 

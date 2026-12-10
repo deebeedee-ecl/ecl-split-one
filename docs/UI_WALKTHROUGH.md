@@ -193,11 +193,12 @@ trinket preserve the recorded build; a missing build reads `Not recorded`.
 The projection remains read-only, respects Riot ID privacy,
 and provides no write or recalculation action.
 
-Solo/Duo and Flex each show the six latest matches in their saved queue snapshot.
-The list expands to the available snapshot and shows the result, champion,
-reported role, date, duration and awards when available. Expanding a row reveals
-the recorded match time when present. Per-match items, KDA and LP are absent
-from these snapshots. Recent Champions summarizes the latest ten queue games.
+Solo/Duo and Flex use the same full-width history card as ECL. A compact Recent
+Champions strip above the card summarizes the latest ten games in the selected
+queue. Each list initially shows six matches and expands to the available saved
+history. Rows show result, date, champion, reported role and any award. Duration
+has its own column when recorded. Opening a row reveals the saved match time
+when available. Ranked snapshots do not include per-match items, KDA or LP.
 
 ### Champions
 

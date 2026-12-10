@@ -15,9 +15,9 @@ test("ranked history shows reported queue metadata and separates elapsed and loc
   assert.equal(entry.isWin, false);
   assert.equal(entry.award, "SVP");
   assert.equal(entry.dateLabel, "Nov 30");
-  assert.equal(entry.gameLabel, "30m 15s");
+  assert.equal(entry.durationLabel, "30m 15s");
   assert.equal(entry.detail, "Nov 30 at 08:45 (China time)");
-  for (const missing of ["items", "lpChange", "eloAfter", "kda", "href"]) {
+  for (const missing of ["items", "lpChange", "eloAfter", "kda", "href", "gameLabel"]) {
     assert.equal(missing in entry, false);
   }
 });
@@ -33,6 +33,6 @@ test("incomplete snapshots keep unknown results and the local clock never suppli
   assert.equal(entry.award, null);
   assert.equal(entry.role, "Jungle");
   assert.equal(entry.dateLabel, "Feb 29");
-  assert.equal(entry.gameLabel, null);
+  assert.equal(entry.durationLabel, null);
   assert.equal(rankedHistoryEntry({ titleTime: "2025-02-29 08:00" }, 1).dateLabel, undefined);
 });

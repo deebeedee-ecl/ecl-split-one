@@ -18,6 +18,7 @@ export type ProfileMatchHistoryEntry = {
   role?: string | null;
   dateLabel?: string | null;
   gameLabel?: string | null;
+  durationLabel?: string | null;
   href?: string;
   award?: "MVP" | "SVP" | null;
   kda?: string | null;
@@ -73,18 +74,22 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
 }) {
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? entries : entries.slice(0, 6);
+  const showDuration = entries.some(game => game.durationLabel != null);
   const showKda = inhouse || entries.some(game => game.kda != null);
   const showItems = inhouse || entries.some(game => game.items != null);
   const showRating = inhouse || entries.some(game => game.lpChange != null || game.eloAfter != null);
   const columns = [
-    "minmax(4.25rem, 0.65fr)", "minmax(0, 1.65fr)",
+    inhouse ? "minmax(4.25rem, 0.65fr)" : "clamp(5rem, 13cqw, 13rem)",
+    "minmax(0, 1.65fr)",
+    showDuration && "minmax(5rem, 0.8fr)",
     showKda && "minmax(4.4rem, 0.8fr)", showItems && "minmax(11.5rem, 1.3fr)",
     showRating && "minmax(4.4rem, 0.7fr)", "1rem",
   ].filter(Boolean).join(" ");
   return (
     <div className={styles.history} style={{ "--history-columns": columns } as CSSProperties} data-match-history={inhouse ? "inhouse" : "ranked"}>
       <div aria-hidden="true" className={`${styles.grid} ${styles.headings}`}>
-        <span>Result</span><span>Champion / Match</span>
+        <span>Result</span><span>{inhouse ? "Champion / Match" : "Champion / Role"}</span>
+        {showDuration && <span>Duration</span>}
         {showKda && <span>KDA</span>}
         {showItems && <span>Final items</span>}
         {showRating && <span className={styles.right}>LP / Rating</span>}
@@ -115,6 +120,9 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
                   {game.award && <span className={styles.award} data-award={game.award}>{game.award}</span>}
                 </span>
               </span>
+              {showDuration && <span className={styles.duration}>
+                <span className={styles.mobileLabel}>Duration </span>{game.durationLabel ?? "—"}
+              </span>}
               {showKda && <span className={styles.kda}><span className={styles.mobileLabel}>KDA </span>{game.kda ?? "—"}</span>}
               {showItems && <span className={styles.items} role="group" aria-label="Final items">
                 {game.items ? game.items.map((item, slot) => (
