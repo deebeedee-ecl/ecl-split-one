@@ -62,6 +62,17 @@ test("V2 keeps the identity hero compact while detailed summaries live in the ac
   );
 });
 
+test("V2 keeps Riot refresh visible beside the hero ranks without duplicating the action in ranked tabs", async () => {
+  const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
+
+  assert.match(
+    profile,
+    /label="Flex"[\s\S]*onClick=\{isOwnerProfileRoute \? manuallyRefreshLeagueData : refreshViewedLeagueData\}[\s\S]*role="tablist"/,
+  );
+  assert.equal(profile.match(/Refresh Riot stats/g)?.length, 1);
+  assert.doesNotMatch(profile, /id="profile-data-panel"[\s\S]*Refresh ranked/);
+});
+
 test("V2 gives cover and avatar media enough responsive space", async () => {
   const profile = await readFile("components/account/PlayerProfileView.tsx", "utf8");
 

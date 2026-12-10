@@ -824,6 +824,37 @@ export default function PlayerProfileView({
           ? "Recent champion data is unavailable."
           : ""
         : "";
+  const rankedRefreshActive = viewerRefreshActive || refreshingStats;
+  const rankedRefreshOnCooldown = viewerCooldownActive || manualCooldownActive;
+  const rankedRefreshStatusLabel = rankedRefreshActive
+    ? "Refreshing ranked snapshot..."
+    : rankedRefreshOnCooldown
+      ? "Refresh on cooldown"
+      : viewerRefreshResult?.status === "unavailable"
+        ? "Refresh unavailable"
+        : viewerRefreshResult?.status === "failure" || statRefreshError
+          ? "Update failed"
+          : viewerRefreshResult?.status === "success" || statRefreshSucceeded
+            ? "Ranked snapshot updated"
+            : `Updated ${lastUpdatedLabel}`;
+  const showRankedRefreshAction = isOwnerProfileRoute || Boolean(viewerRefreshResult);
+  const rankedRefreshDisabled = isOwnerProfileRoute
+    ? refreshingStats || !manualRefreshNeeded || manualCooldownActive
+    : viewerRefreshActive ||
+      viewerCooldownActive ||
+      viewerRefreshResult?.status === "unavailable" ||
+      viewerRefreshResult?.status === "success";
+  const rankedRefreshButtonLabel = rankedRefreshActive
+    ? "Refreshing..."
+    : rankedRefreshOnCooldown
+      ? "Cooldown"
+      : isOwnerProfileRoute && !manualRefreshNeeded
+        ? "Up to date"
+        : viewerRefreshResult?.status === "success"
+          ? "Updated"
+          : viewerRefreshResult?.status === "unavailable"
+            ? "Unavailable"
+            : "Refresh Riot stats";
 
   const soloRank = formatSharedLzyumiRank(ranks.solo);
   const flexRank = formatSharedLzyumiRank(ranks.flex);
@@ -1016,25 +1047,47 @@ export default function PlayerProfileView({
                 </div>
               </div>
 
-              <div className="grid min-w-0 grid-cols-3 gap-2.5 min-[1120px]:pb-1">
-                <HeroRankSummary
-                  label="ECL Rank"
-                  value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "Unranked"}
-                  meta={inhouseLoading ? "Loading rating" : `${inhouse?.elo ?? 800} ELO`}
-                  accent="text-[#ff5060]"
-                />
-                <HeroRankSummary
-                  label="Solo/Duo"
-                  value={soloRank.label}
-                  meta={soloRank.lp === null ? "No LP" : `${soloRank.lp} LP`}
-                  accent={getSharedLzyumiTierColor(ranks.solo?.tier)}
-                />
-                <HeroRankSummary
-                  label="Flex"
-                  value={flexRank.label}
-                  meta={flexRank.lp === null ? "No LP" : `${flexRank.lp} LP`}
-                  accent={getSharedLzyumiTierColor(ranks.flex?.tier)}
-                />
+              <div className="min-w-0 space-y-2.5 min-[1120px]:pb-1">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <HeroRankSummary
+                    label="ECL Rank"
+                    value={inhouseLoading ? "..." : inhouse?.rank ? `#${inhouse.rank}` : "Unranked"}
+                    meta={inhouseLoading ? "Loading rating" : `${inhouse?.elo ?? 800} ELO`}
+                    accent="text-[#ff5060]"
+                  />
+                  <HeroRankSummary
+                    label="Solo/Duo"
+                    value={soloRank.label}
+                    meta={soloRank.lp === null ? "No LP" : `${soloRank.lp} LP`}
+                    accent={getSharedLzyumiTierColor(ranks.solo?.tier)}
+                  />
+                  <HeroRankSummary
+                    label="Flex"
+                    value={flexRank.label}
+                    meta={flexRank.lp === null ? "No LP" : `${flexRank.lp} LP`}
+                    accent={getSharedLzyumiTierColor(ranks.flex?.tier)}
+                  />
+                </div>
+
+                <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 px-1">
+                  <p
+                    className="min-w-0 text-[10px] font-bold text-[#8f97b5]"
+                    title={snapshotStatusMessage || undefined}
+                  >
+                    {rankedRefreshStatusLabel}
+                  </p>
+                  {showRankedRefreshAction && (
+                    <button
+                      type="button"
+                      onClick={isOwnerProfileRoute ? manuallyRefreshLeagueData : refreshViewedLeagueData}
+                      disabled={rankedRefreshDisabled}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0f66d8] px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.08em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
+                    >
+                      <RefreshCw aria-hidden="true" className={`h-3 w-3 ${rankedRefreshActive ? "animate-spin" : ""}`} />
+                      {rankedRefreshButtonLabel}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1090,17 +1143,7 @@ export default function PlayerProfileView({
               <p className={`text-xs font-black ${profileDataContext === "inhouse" ? "text-[#c9c2ff]" : "text-[#48f0df]"}`}>
                 {profileDataContext === "inhouse"
                   ? inhouseLoading ? "Loading recorded games..." : `${inhouse?.games ?? 0} recorded games`
-                  : viewerRefreshActive || refreshingStats
-                    ? "Refreshing ranked snapshot..."
-                    : viewerCooldownActive || manualCooldownActive
-                      ? "Refresh on cooldown"
-                      : viewerRefreshResult?.status === "unavailable"
-                        ? "Refresh unavailable"
-                        : viewerRefreshResult?.status === "failure" || statRefreshError
-                          ? "Update failed"
-                          : viewerRefreshResult?.status === "success" || statRefreshSucceeded
-                            ? "Ranked snapshot updated"
-                            : `Updated ${lastUpdatedLabel}`}
+                  : rankedRefreshStatusLabel}
               </p>
             </div>
 
@@ -1120,57 +1163,6 @@ export default function PlayerProfileView({
                   <ProfileSummaryMetric label="Games" value={selectedSeasonStats ? String(selectedSeasonStats.total) : "-"} />
                 </div>
 
-                <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    {snapshotStatusMessage && (
-                      <p className="text-[11px] font-semibold leading-4 text-[#8f97b5]">
-                        {snapshotStatusMessage}
-                      </p>
-                    )}
-                  </div>
-
-                  {isOwnerProfileRoute && (
-                    <button
-                      type="button"
-                      onClick={manuallyRefreshLeagueData}
-                      disabled={refreshingStats || !manualRefreshNeeded || manualCooldownActive}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
-                    >
-                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${refreshingStats ? "animate-spin" : ""}`} />
-                      {refreshingStats
-                        ? "Refreshing..."
-                        : manualCooldownActive
-                          ? "Cooldown"
-                          : manualRefreshNeeded
-                            ? "Refresh ranked"
-                            : "Up to date"}
-                    </button>
-                  )}
-                  {!isOwnerProfileRoute && viewerRefreshResult && (
-                    <button
-                      type="button"
-                      onClick={refreshViewedLeagueData}
-                      disabled={
-                        viewerRefreshActive ||
-                        viewerCooldownActive ||
-                        viewerRefreshResult.status === "unavailable" ||
-                        viewerRefreshResult.status === "success"
-                      }
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0f66d8] px-3.5 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#247cf0] disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-[#6b7280]"
-                    >
-                      <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${viewerRefreshActive ? "animate-spin" : ""}`} />
-                      {viewerRefreshActive
-                        ? "Refreshing..."
-                        : viewerCooldownActive
-                          ? "Cooldown"
-                          : viewerRefreshResult.status === "success"
-                            ? "Updated"
-                            : viewerRefreshResult.status === "unavailable"
-                              ? "Unavailable"
-                              : "Refresh ranked"}
-                    </button>
-                  )}
-                </div>
               </>
             )}
           </div>
