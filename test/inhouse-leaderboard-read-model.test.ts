@@ -182,12 +182,27 @@ test("Hub peak ranks come from the same query as the current standings and are s
   const now = new Date(at);
   const rows = await getInhouseLeaderboardRowsWithPeaks(season, database, now);
   assert.deepEqual(rows.map(row => row.peakRank), [1, null]);
+  assert.deepEqual(rows.map(row => row.inactivity), [{ kind: "pending", daysUntil: 8 }, { kind: "unplayed" }]);
   assert.equal(queries.length, 1);
   assert.match(queries[0], /"matchGameId"/);
   assert.match(queries[0], /"seasonResults"/);
   const legacy = await getInhouseLeaderboardRowsWithPeaks(null, database, now);
   assert.ok(legacy.every(row => row.peakRank === null));
   assert.doesNotMatch(queries[1], /"seasonResults"/);
+});
+
+test("Hub inactivity status follows the effective rating even when decay changes the order", async () => {
+  const playedAt = new Date("2026-10-18T15:59:00Z");
+  const now = new Date("2026-10-25T16:00:00Z");
+  const data = [
+    { ...aggregateRows[0], totalLpChange: -195, lastPlayedAt: playedAt },
+    { ...aggregateRows[2], totalLpChange: 10, lastPlayedAt: playedAt },
+  ];
+  const rows = await getInhouseLeaderboardRowsWithPeaks(season, databaseReturning(data), now);
+  assert.deepEqual(rows.map(row => [row.playerId, row.elo, row.inactivity.kind]), [
+    ["gamma", 800, "active"],
+    ["alpha", 600, "floor"],
+  ]);
 });
 
 test("public stats aggregate preserves stored ELO and all-stat totals without loading stat rows", async () => {

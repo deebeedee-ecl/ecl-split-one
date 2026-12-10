@@ -6,6 +6,7 @@ import { Crown, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HUB_ROLE_ICONS, hubRoleLabel, playerInitials } from "@/lib/hub-profile";
 import { useDirectoryAvatars } from "../players/use-directory-avatars";
+import { DecayStatus } from "./DecayStatus";
 import { peakRankDescription, type LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
@@ -47,7 +48,10 @@ function PodiumPlace({ row, avatar }: { row: LadderRow; avatar?: string }) {
               </span>
             )}
           </div>
-          <strong>{row.elo} <small>ELO</small></strong>
+          <div className={styles.rating}>
+            <strong>{row.elo} <small>ELO</small></strong>
+            <DecayStatus status={row.inactivity} />
+          </div>
         </div>
         <div className={styles.form}>
           <span className={styles.record}><b className={styles.win}>{row.wins}W</b> <b className={styles.loss}>{row.losses}L</b></span>

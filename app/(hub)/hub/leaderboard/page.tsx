@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { chinaDayBounds } from "@/lib/elo";
 import { getInhouseLeaderboardRowsWithPeaks } from "@/lib/inhouse-leaderboard";
 import { normalizeHubRole } from "@/lib/hub-profile";
 import { HubShell } from "../_components/HubShell";
@@ -16,6 +17,8 @@ import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 
 import { RankedPodium } from "./RankedPodium";
 import { StandingsTable } from "./StandingsTable";
+import { LadderDayRefresh } from "./LadderDayRefresh";
+import { SeasonInfo } from "./SeasonInfo";
 import type { LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
@@ -23,7 +26,8 @@ export const dynamic = "force-dynamic";
 
 async function loadLadderData() {
   // Privacy matching also includes non-public profiles so a stored opt-out cannot be bypassed.
-  const season = getRankedSeason();
+  const now = new Date();
+  const season = getRankedSeason(undefined, now);
   const [profiles, standings] = await Promise.all([
     prisma.accountProfile.findMany({
       select: {
@@ -37,10 +41,10 @@ async function loadLadderData() {
         accountStatus: true,
       },
     }),
-    getInhouseLeaderboardRowsWithPeaks(season),
+    getInhouseLeaderboardRowsWithPeaks(season, undefined, now),
   ]);
 
-  return { profiles, standings, season };
+  return { profiles, standings, season, dayEndsAt: chinaDayBounds(now).end.getTime() };
 }
 
 export default async function RankedLadderPage() {
@@ -96,6 +100,7 @@ export default async function RankedLadderPage() {
           displayName: profile?.displayName ?? p.name,
           riotId: publicRiotId(p),
           elo: p.elo,
+          inactivity: p.inactivity,
           wins: p.wins,
           losses: p.losses,
           winRate: gamesPlayed === 0 ? "-" : `${Math.round((p.wins / gamesPlayed) * 100)}%`,
@@ -105,33 +110,30 @@ export default async function RankedLadderPage() {
       }),
     );
 
-    const description = season
-      ? "Everyone starts at 800 LP. Scoring begins with the first game, and previous matches stay in history."
-      : "ECL ranked inhouse standings, updated after each reported game.";
-
     return (
-      <HubShell active="ladder" eyebrow="Ranked Inhouse" title="Ranked Ladder" description={description} hideHeader>
+      <HubShell active="ladder" eyebrow="Ranked Inhouse" title="Ranked Ladder" description="ECL ranked inhouse standings." hideHeader>
         <div className={styles.ladder}>
           <header className={styles.heading}>
             <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
             <h1>Ranked Ladder</h1>
-            <p className={styles.description}>{description}</p>
+            {(season || ladderRows.length > 0) && <SeasonInfo seasonId={season?.id} />}
           </header>
           {ladderRows.length > 0 ? (
             <>
+              <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
               <RankedPodium rows={ladderRows.slice(0, 3)} />
-              {ladderRows.length > 3 && (
-                <section className={styles.standings} aria-labelledby="ladder-standings">
-                  <header className={styles.standingsHeading}>
-                    <h2 id="ladder-standings">Standings</h2>
-                    <span>Updated after reports</span>
-                  </header>
-                  <StandingsTable rows={ladderRows.slice(3)} />
-                </section>
-              )}
             </>
           ) : (
             <p className={styles.empty}>The ranked ladder will populate once inhouse games are reported.</p>
+          )}
+          {ladderRows.length > 3 && (
+            <section className={styles.standings} aria-labelledby="ladder-standings">
+              <header className={styles.standingsHeading}>
+                <h2 id="ladder-standings">Standings</h2>
+                <span>Updated after reports</span>
+              </header>
+              <StandingsTable rows={ladderRows.slice(3)} />
+            </section>
           )}
         </div>
       </HubShell>

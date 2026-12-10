@@ -18,7 +18,6 @@
   line-height: 1.1;
   letter-spacing: -.045em;
 }
-.description { color: #b2c5db; font-size: .875rem; line-height: 1.55; }
 .arena {
   padding: 1rem clamp(.85rem, 3cqi, 3rem) 0;
   overflow: hidden;
@@ -143,6 +142,16 @@
 }
 .score, .form { display: flex; align-items: baseline; justify-content: space-between; gap: .45rem; }
 .score { font-variant-numeric: tabular-nums; }
+.rating { display: grid; justify-items: end; text-align: right; }
+.decayStatus {
+  display: block;
+  margin-top: .16rem;
+  color: #b1c6dc;
+  font-size: .68rem;
+  font-weight: 550;
+  line-height: 1.25;
+}
+.decayStatus[data-state="active"] { color: #ffce7b; font-weight: 650; }
 .position { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
 .peak { color: #c6d8e8; font-size: .72rem; font-weight: 600; white-space: nowrap; }
 .rank { color: var(--metal); font-size: 2.15rem; font-weight: 800; letter-spacing: -.06em; line-height: 1; }
@@ -166,6 +175,60 @@
 .standingsHeading { margin-bottom: .65rem; }
 .standingsHeading > span { color: #abc2d9; font-size: .75rem; }
 .empty { padding: 1.25rem; border: 1px solid #254468; border-radius: .5rem; background: #091e3f; color: #c4d8ed; }
+.seasonInfo {
+  margin-top: .75rem;
+  border: 1px solid #284c77;
+  border-radius: .65rem;
+  background: #0b203d;
+}
+.seasonInfo summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .45rem 1rem;
+  color: #d4e9ff;
+  font-size: .84rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.seasonInfo summary::-webkit-details-marker { display: none; }
+.seasonInfo summary:hover { color: white; }
+.seasonInfo summary:focus-visible { outline: 2px solid #59dbff; outline-offset: -3px; border-radius: .65rem; }
+.seasonInfo summary svg:first-child { color: #91d5ff; }
+.seasonInfo summary svg:last-child { margin-left: auto; }
+.seasonInfo[open] summary svg:last-child { transform: rotate(180deg); }
+.seasonSections {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border-top: 1px solid #284c77;
+  color: #c0d2e5;
+  font-size: .85rem;
+  line-height: 1.5;
+}
+.seasonSections h2 { color: #f3f8ff; font-size: .95rem; font-weight: 750; }
+.seasonSections section > * + * { margin-top: .45rem; }
+.seasonSections p, .seasonSections ul { max-width: 62ch; }
+.seasonSections ul { list-style: disc; padding-inline-start: 1.1rem; }
+.seasonSections li + li { margin-top: .2rem; }
+.dateRange time { color: #a7dcff; font-weight: 650; white-space: nowrap; }
+.rewardList {
+  display: grid;
+  gap: .35rem;
+}
+.rewardList > div { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: .4rem; }
+.rewardList dt { color: #edb794; font-weight: 650; white-space: nowrap; }
+.rewardList > div:first-child dt { color: #ffdf90; }
+.rewardList > div:nth-child(2) dt { color: #c3d8ee; }
+.rewardList dd { color: #f2f7fd; }
+.rewardList small { color: #bdd1e5; font-weight: 400; font-size: .78rem; }
+
+@container (min-width: 48rem) {
+  .seasonSections { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .seasonSections section + section { border-inline-start: 1px solid #284c77; padding-inline-start: 1rem; }
+}
 
 @container (max-width: 41rem) {
   .arena { padding: .8rem; }
@@ -195,10 +258,11 @@
   .identity h3, .place[data-rank="1"] .identity h3 { font-size: 1rem; }
   .plinth { padding: 0; border: 0; background: transparent; }
   .score { display: grid; grid-template-columns: auto 1fr; gap: .15rem .25rem; }
-  .position { display: contents; }
+  .position, .rating { display: contents; }
   .peak { grid-column: 1 / -1; grid-row: 2; font-size: .65rem; }
   .rank { font-size: 1.35rem; }
   .score strong { grid-column: 2; grid-row: 1; text-align: right; font-size: 1rem; }
+  .score .decayStatus { grid-column: 1 / -1; grid-row: 3; text-align: right; margin-top: 0; }
   .score small { font-size: .5rem; }
   .form { gap: .15rem .35rem; margin-top: .3rem; font-size: .65rem; }
   .streak { padding-left: .3rem; }
