@@ -51,7 +51,7 @@ function ExpandedBuild({ items }: { items: (FinalBuildItem | null)[] }) {
                   aria-label={item.name}
                   onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slot); }}
                   onPointerLeave={() => setHovered(null)}
-                  onFocus={() => setFocused(slot)}
+                  onFocus={() => { setHovered(null); setFocused(slot); }}
                   onBlur={() => setFocused(null)}
                   onClick={event => event.currentTarget.focus()}
                 >
