@@ -164,7 +164,7 @@ eagerly requesting every profile.
 
 The own and public player profiles default to the reversible V2 presentation.
 The generic Hub page title is hidden for V2, the player banner spans the profile
-hero. The avatar, name, visible Riot ID and inline role preferences form one
+hero. The avatar, name, visible Riot ID and compact Primary and Secondary role badges form one
 group. A shared strip compares ECL, Solo/Duo and Flex ranks beside it on wide
 profiles and below it on narrower profiles. Phone-width profiles show a row
 per rank. The Riot update status and available refresh action sit together at

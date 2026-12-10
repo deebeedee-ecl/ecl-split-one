@@ -1044,7 +1044,7 @@ export default function PlayerProfileView({
                   </p>
                 )}
                 {(profile.primaryRole || profile.secondaryRole) && (
-                  <dl className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                  <dl className="mt-2.5 flex flex-wrap gap-1.5">
                     {profile.primaryRole && <ProfileHeroRole role={profile.primaryRole} label="Primary" />}
                     {profile.secondaryRole && <ProfileHeroRole role={profile.secondaryRole} label="Secondary" />}
                   </dl>
@@ -1459,9 +1459,9 @@ export default function PlayerProfileView({
 function ProfileHeroRole({ role, label }: { role: string; label: string }) {
   const normalized = normalizeHubRole(role);
   return (
-    <div className="inline-flex items-center gap-1.5 text-xs leading-tight">
-      <dt className="text-[#a2a9be]">{label}</dt>
-      <dd className="inline-flex items-center gap-1 font-semibold text-[#e6e8f1]">
+    <div className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-[#424653] bg-[#2a2d37] px-2 py-1 text-xs leading-4">
+      <dt className="text-[11px] font-medium text-[#b9c0d3]">{label}</dt>
+      <dd className="inline-flex min-w-0 items-center gap-1 font-bold text-[#f0f2f7] [overflow-wrap:anywhere]">
         {normalized && <Image src={HUB_ROLE_ICONS[normalized]} alt="" width={14} height={14} className="brightness-0 invert" />}
         {normalized ? hubRoleLabel(normalized) : role}
       </dd>
