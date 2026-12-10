@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, ChevronDown, ChevronLeft, 
 import { useMemo, useRef, useState } from "react";
 import { HUB_ROLE_ICONS, hubRoleLabel, type HubRole } from "@/lib/hub-profile";
 import { sortDirectoryPlayers, type DirectorySortKey, type SortDirection } from "./directory-sort";
+import { useDirectoryAvatars } from "./use-directory-avatars";
 import styles from "./PlayerDirectory.module.css";
 
 export type DirectoryPlayer = {
@@ -140,15 +141,21 @@ function QueueRank({ label, rank }: { label: string; rank: DirectoryPlayer["solo
   return <Metric label={label} value={rank?.tier} detail={rank?.lp != null ? `${rank.lp} LP` : undefined} />;
 }
 
-function PlayerRow({ player }: { player: DirectoryPlayer }) {
+function PlayerRow({ player, avatarUrl }: { player: DirectoryPlayer; avatarUrl?: string }) {
   const [expanded, setExpanded] = useState(false);
+  const [failedAvatar, setFailedAvatar] = useState<string>();
   const { inhouse, solo, flex } = player;
   const statsId = `directory-stats-${player.id}`;
 
   return (
     <li className={styles.row} data-expanded={expanded}>
       <Link href={`/hub/players/${player.id}`} prefetch={false} className={styles.identity}>
-        <span aria-hidden="true" className={styles.monogram}>{initials(player.name)}</span>
+        <span aria-hidden="true" className={styles.monogram}>
+          {avatarUrl && avatarUrl !== failedAvatar ? (
+            <Image src={avatarUrl} alt="" width={36} height={36} unoptimized
+              onError={() => setFailedAvatar(avatarUrl)} />
+          ) : initials(player.name)}
+        </span>
         <span className={styles.identityText}>
           <strong>{player.name}</strong>
           <span>{player.riotId ?? "Riot ID hidden"}</span>
@@ -197,7 +204,8 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const start = (currentPage - 1) * pageSize;
-  const visible = filtered.slice(start, start + pageSize);
+  const visible = useMemo(() => filtered.slice(start, start + pageSize), [filtered, start]);
+  const avatars = useDirectoryAvatars(visible);
 
   function clearFilters() {
     setQuery("");
@@ -271,7 +279,7 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
             <>
               <SortControls order={order} onSort={changeOrder} />
               <ul className={styles.list}>
-                {visible.map((player) => <PlayerRow key={player.id} player={player} />)}
+                {visible.map((player) => <PlayerRow key={player.id} player={player} avatarUrl={avatars?.[player.id]} />)}
               </ul>
             </>
           ) : (
