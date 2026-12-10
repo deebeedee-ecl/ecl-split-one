@@ -1,0 +1,162 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { BadgeCheck, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { HUB_ROLE_ICONS, hubRoleLabel, type HubRole } from "@/lib/hub-profile";
+import styles from "./PlayerDirectory.module.css";
+
+export type DirectoryPlayer = {
+  id: string;
+  name: string;
+  riotId: string | null;
+  primaryRole: HubRole | null;
+  secondaryRole: HubRole | null;
+};
+
+const pageSize = 24;
+const roles: HubRole[] = ["TOP", "JNG", "MID", "ADC", "SUPP", "FILL"];
+
+function RoleFilter({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className={styles.roleFilter}>
+      <span>{label}</span>
+      <select aria-label={label + " role"} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">All roles</option>
+        {roles.map((role) => <option key={role} value={role}>{hubRoleLabel(role)}</option>)}
+      </select>
+      <ChevronDown size={15} aria-hidden="true" />
+    </label>
+  );
+}
+
+function Role({ role, label }: { role: HubRole | null; label: string }) {
+  return (
+    <span className={styles.role}>
+      <span className={styles.roleLabel}>{label}</span>
+      {role ? (
+        <span className={styles.roleValue}>
+          <Image src={HUB_ROLE_ICONS[role]} alt="" width={17} height={17} unoptimized />
+          {hubRoleLabel(role)}
+        </span>
+      ) : <span className={styles.missing}>Not set</span>}
+    </span>
+  );
+}
+
+function initials(name: string) {
+  const words = name.trim().split(/\s+/u);
+  if (words.length > 1) return (Array.from(words[0])[0] + Array.from(words[words.length - 1])[0]).toUpperCase();
+  return Array.from(words[0]).slice(0, 2).join("").toUpperCase() || "·";
+}
+
+export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
+  const [query, setQuery] = useState("");
+  const [primary, setPrimary] = useState("");
+  const [secondary, setSecondary] = useState("");
+  const [page, setPage] = useState(1);
+  const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+
+  const term = query.trim().toLowerCase();
+  const hasFilters = Boolean(term || primary || secondary);
+  const filtered = useMemo(() => players.filter((player) =>
+    (!primary || player.primaryRole === primary) &&
+    (!secondary || player.secondaryRole === secondary) &&
+    (!term || player.name.toLowerCase().includes(term) || player.riotId?.toLowerCase().includes(term))
+  ), [players, primary, secondary, term]);
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const start = (currentPage - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
+
+  function clearFilters() {
+    setQuery("");
+    setPrimary("");
+    setSecondary("");
+    setPage(1);
+    search.current?.focus();
+  }
+
+  function changePage(next: number) {
+    setPage(next);
+    results.current?.focus({ preventScroll: true });
+    results.current?.scrollIntoView({ block: "start" });
+  }
+
+  return (
+    <section className={styles.directory} aria-labelledby="player-directory-title">
+      <header className={styles.heading}>
+        <h1 id="player-directory-title">Players</h1>
+        <span className={styles.verified}>
+          <BadgeCheck size={16} aria-hidden="true" />
+          {players.length} verified {players.length === 1 ? "player" : "players"}
+        </span>
+      </header>
+      {players.length > 0 && (
+        <div className={styles.filters} role="search" aria-label="Player directory">
+          <label className={styles.search}>
+            <Search size={18} aria-hidden="true" />
+            <input ref={search} type="search" aria-label="Search by player name or Riot ID"
+              placeholder="Search by name or Riot ID" value={query}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
+          </label>
+          <RoleFilter label="Primary" value={primary} onChange={(role) => { setPrimary(role); setPage(1); }} />
+          <RoleFilter label="Secondary" value={secondary} onChange={(role) => { setSecondary(role); setPage(1); }} />
+        </div>
+      )}
+      <div ref={results} tabIndex={-1} role="region" aria-label="Player results" className={styles.panel}>
+        {hasFilters && (
+          <div className={styles.filterSummary}>
+            <span role="status">{filtered.length} of {players.length} players</span>
+            <button type="button" onClick={clearFilters}>Clear filters</button>
+          </div>
+        )}
+        {visible.length > 0 ? (
+          <>
+            <div aria-hidden="true" className={styles.columns}>
+              <span>Player</span><span>Primary role</span><span>Secondary role</span>
+            </div>
+            <ul className={styles.list}>
+              {visible.map((player) => (
+                <li key={player.id}>
+                  <Link href={`/hub/players/${player.id}`} prefetch={false} className={styles.row}>
+                    <span className={styles.identity}>
+                      <span aria-hidden="true" className={styles.monogram}>{initials(player.name)}</span>
+                      <span className={styles.identityText}>
+                        <strong>{player.name}</strong>
+                        <span>{player.riotId ?? "Riot ID hidden"}</span>
+                      </span>
+                    </span>
+                    <Role label="Primary" role={player.primaryRole} />
+                    <Role label="Secondary" role={player.secondaryRole} />
+                    <ChevronRight size={17} aria-hidden="true" className={styles.arrow} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className={styles.empty}>{players.length ? "No players match your filters." : "No verified players yet."}</p>
+        )}
+        {pages > 1 && (
+          <nav className={styles.paging} aria-label="Player results pages">
+            <span role="status">{start + 1}–{start + visible.length} of {filtered.length} players</span>
+            <div>
+              <button type="button" aria-label="Previous page" disabled={currentPage === 1}
+                onClick={() => changePage(currentPage - 1)}><ChevronLeft size={17} /></button>
+              <span>{currentPage} / {pages}</span>
+              <button type="button" aria-label="Next page" disabled={currentPage === pages}
+                onClick={() => changePage(currentPage + 1)}><ChevronRight size={17} /></button>
+            </div>
+          </nav>
+        )}
+      </div>
+    </section>
+  );
+}

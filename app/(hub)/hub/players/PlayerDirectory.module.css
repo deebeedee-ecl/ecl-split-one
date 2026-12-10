@@ -1,0 +1,218 @@
+.directory {
+  --line: #32343e;
+  --muted: #acb0c1;
+  --accent: #c5baff;
+  --row-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr)) 1rem;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  color: #f3f3f6;
+  color-scheme: dark;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem 1rem;
+  margin-block: .25rem 1.25rem;
+}
+
+.heading h1 {
+  font-size: clamp(2rem, 4cqi, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.1;
+}
+
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .65rem;
+  border: 1px solid #3d394d;
+  border-radius: 2rem;
+  background: #272432;
+  color: #d2c9f4;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 11.25rem));
+  gap: .5rem;
+  margin-bottom: .85rem;
+}
+
+.search, .roleFilter {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: .6rem;
+  min-width: 0;
+  min-height: 2.8rem;
+  padding-inline: .85rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: #1b1c22;
+  color: var(--muted);
+}
+
+.search svg, .roleFilter svg, .verified svg { flex: none; }
+.search input, .roleFilter select {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #f2f2f6;
+  font: inherit;
+  font-size: .875rem;
+}
+
+.search input { flex: 1; min-height: 2.65rem; }
+.search input::placeholder { color: var(--muted); opacity: 1; }
+.search:focus-within, .roleFilter:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.search input:focus-visible, .roleFilter select:focus-visible { outline: none; }
+
+.roleFilter { gap: .45rem; }
+.roleFilter > span { font-size: .72rem; font-weight: 600; pointer-events: none; }
+.roleFilter select {
+  flex: 1;
+  align-self: stretch;
+  appearance: none;
+  cursor: pointer;
+  padding-right: 1rem;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.roleFilter select option { color: #f3f3f6; background: #22232a; }
+.roleFilter svg { position: absolute; right: .65rem; pointer-events: none; }
+
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: #191a20;
+  scroll-margin-top: 4.5rem;
+}
+.panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.columns, .row {
+  display: grid;
+  grid-template-columns: var(--row-columns);
+  align-items: center;
+  column-gap: 1rem;
+  padding-inline: 1.15rem;
+}
+.columns {
+  min-height: 2.35rem;
+  border-bottom: 1px solid var(--line);
+  background: #22232c;
+  color: #bdbfd3;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.list { list-style: none; padding: 0; margin: 0; }
+.list li + li { border-top: 1px solid #2b2d36; }
+.row { min-height: 3.65rem; padding-block: .5rem; color: inherit; text-decoration: none; }
+.row:hover, .row:focus-visible { background: #24232f; }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.row:hover .arrow, .row:focus-visible .arrow { color: var(--accent); }
+
+.identity { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.monogram {
+  display: grid;
+  flex: 0 0 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: .65rem;
+  border: 1px solid #494455;
+  background: #302d3c;
+  color: #d8cff3;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.identityText { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.identityText strong { font-size: .95rem; line-height: 1.25; font-weight: 700; }
+.identityText > span { color: var(--muted); font-size: .77rem; line-height: 1.35; }
+
+.role, .roleValue { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+.roleValue {
+  border: 1px solid #3a3c48;
+  border-radius: .45rem;
+  background: #25262f;
+  color: #dedfed;
+  padding: .18rem .5rem;
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.roleValue img { width: 1rem; height: 1rem; object-fit: contain; }
+.roleLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.missing { color: var(--muted); font-size: .78rem; }
+.arrow { color: #999bab; justify-self: end; }
+
+.filterSummary, .paging, .paging > div { display: flex; align-items: center; gap: .55rem; }
+.filterSummary, .paging { justify-content: space-between; padding: .45rem 1.15rem; color: var(--muted); font-size: .78rem; }
+.filterSummary { border-bottom: 1px solid var(--line); }
+.filterSummary button { padding: .6rem .15rem; font-weight: 600; color: var(--accent); }
+.empty { padding: 2rem 1.15rem; color: var(--muted); font-size: .875rem; }
+.paging { border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.paging button {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: .5rem;
+  border: 1px solid #434550;
+  color: #e4e1f2;
+}
+.paging button:disabled { opacity: .35; }
+.paging button:enabled:hover, .filterSummary button:hover { background: #2c2b36; }
+.paging button:focus-visible, .filterSummary button:focus-visible { outline: 2px solid var(--accent); }
+
+@container (max-width: 42rem) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search { grid-column: 1 / -1; }
+  .roleFilter { min-height: 2.75rem; }
+}
+
+@container (max-width: 33rem) {
+  .heading { margin-block: .25rem 1rem; }
+  .roleFilter { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+  .roleFilter > span { position: absolute; top: .25rem; left: .7rem; font-size: .65rem; }
+  .roleFilter select { width: 100%; padding: .95rem 1.7rem .12rem .7rem; }
+  .columns { display: none; }
+  .row {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) 1rem;
+    gap: .45rem .6rem;
+    padding: .7rem .85rem;
+  }
+  .identity { grid-column: 1 / 3; }
+  .arrow { grid-column: 3; grid-row: 1 / 3; }
+  .role { flex-wrap: wrap; gap: .15rem .3rem; }
+  .roleLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--muted);
+    font-size: .66rem;
+  }
+  .roleValue { padding: .08rem .3rem; font-size: .72rem; }
+  .roleValue img { width: .85rem; height: .85rem; }
+  .filterSummary, .paging { padding-inline: .8rem; }
+}
