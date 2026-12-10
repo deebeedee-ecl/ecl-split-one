@@ -20,7 +20,7 @@ const {
 } = require("./lzyumi-client.cjs");
 const { startChinaStatsBrokerServer } = require("./china-stats-broker-server.cjs");
 const { ChinaStatsBrokerError, createChinaStatsBroker } = require("./china-stats-broker.cjs");
-const { processViewerRefreshJob } = require("./viewer-refresh-worker.cjs");
+const { processViewerRefreshJob, viewerRefreshPreviewHeaders } = require("./viewer-refresh-worker.cjs");
 const {
   mapWithConcurrency,
   retryProviderCode,
@@ -63,7 +63,9 @@ const {
   selectGameFinderCandidates,
 } = require("./backfill-discovery.cjs");
 
-const SITE_URL = process.env.ECL_SITE_URL || "https://eclchina.lol";
+const VIEWER_REFRESH_ONLY = process.argv.includes("--viewer-refresh-only");
+const configuredSiteUrl = process.env.ECL_SITE_URL || "https://eclchina.lol";
+const SITE_URL = VIEWER_REFRESH_ONLY ? configuredSiteUrl.replace(/\/+$/, "") : configuredSiteUrl;
 const REPORT_ENGINE_SECRET = process.env.ECL_REPORT_ENGINE_SECRET || process.env.ECL_JOB_SECRET || process.env.ECL_KOOK_BOT_SECRET;
 const KOOK_BOT_TOKEN = process.env.KOOK_BOT_TOKEN;
 const WORKER_ID = process.env.REPORT_ENGINE_WORKER_ID || "ecl-report-engine";
@@ -334,11 +336,12 @@ function debugLzyumi(label, detail) {
   console.log(`[lzyumi-debug] ${label} ${JSON.stringify(detail)}`);
 }
 
-async function lzyumiFetchDirect(url) {
+async function lzyumiFetchDirect(url, signal) {
   const agent = nodeProxyAgent();
   const response = await axios.get(url, {
     headers: LZYUMI_HEADERS,
     timeout: LZYUMI_TIMEOUT_MS,
+    signal,
     httpAgent: agent,
     httpsAgent: agent,
     proxy: false,
@@ -459,7 +462,14 @@ async function resetBrowserSession(reason) {
   return browserSessionGate.runExclusive(() => resetBrowserSessionNow(reason));
 }
 
-async function lzyumiFetchBrowserOnce(url) {
+function remainingLzyumiTimeout(deadline) {
+  if (deadline == null) return LZYUMI_TIMEOUT_MS;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error("Ranked detail deadline exceeded");
+  return Math.min(remaining, LZYUMI_TIMEOUT_MS);
+}
+
+async function lzyumiFetchBrowserOnce(url, deadline) {
   return browserSessionGate.runShared(async () => {
     const page = await getBrowserPage();
     return page.evaluate(
@@ -483,7 +493,7 @@ async function lzyumiFetchBrowserOnce(url) {
           clearTimeout(timeout);
         }
       },
-      { requestUrl: url, timeoutMs: LZYUMI_TIMEOUT_MS },
+      { requestUrl: url, timeoutMs: remainingLzyumiTimeout(deadline) },
     );
   });
 }
@@ -543,12 +553,13 @@ async function lzyumiFetchPageFlow(input) {
     browserSessionGate.runShared(() => lzyumiFetchPageFlowOnce(input)));
 }
 
-async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId }) {
+async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId, deadline }) {
+  remainingLzyumiTimeout(deadline);
   const page = await getBrowserPage();
   await page.waitForFunction(
     () => typeof window.findOrderDetailInfoAll === "function",
     null,
-    { timeout: LZYUMI_TIMEOUT_MS },
+    { timeout: remainingLzyumiTimeout(deadline) },
   );
 
   const responsePromise = page.waitForResponse(
@@ -557,16 +568,21 @@ async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId }) {
       try {
         const url = new URL(response.url());
         return url.pathname.endsWith("/findOrderDetailInfoAll") &&
+          (deadline == null || (
+            url.searchParams.get("openId") === openId &&
+            url.searchParams.get("areaId") === String(areaId)
+          )) &&
           url.searchParams.get("gameId") === String(gameId);
       } catch {
         return false;
       }
     },
-    { timeout: LZYUMI_TIMEOUT_MS },
+    { timeout: remainingLzyumiTimeout(deadline) },
   );
 
-  await page.evaluate(
-    ({ openIdValue, gameIdValue, areaIdValue }) => {
+  const trigger = page.evaluate(
+    ({ openIdValue, gameIdValue, areaIdValue, expiresAt }) => {
+      if (expiresAt != null && Date.now() >= expiresAt) return;
       window.findOrderDetailInfoAll(
         openIdValue,
         gameIdValue,
@@ -579,10 +595,11 @@ async function lzyumiDetailPageFlowOnce({ openId, gameId, areaId }) {
       openIdValue: clean(openId),
       gameIdValue: clean(gameId),
       areaIdValue: areaId || 1,
+      expiresAt: deadline,
     },
   );
 
-  const response = await responsePromise;
+  const [response] = await Promise.all([responsePromise, trigger]);
   const text = await response.text();
   if (!response.ok()) {
     throw new Error(`HTTP ${response.status()}: ${text.slice(0, 200)}`);
@@ -2606,10 +2623,23 @@ async function findMatchingGame(job) {
   return findMatchingGameLegacy(job);
 }
 
+function siteHeaders(pathname) {
+  return {
+    "x-ecl-report-engine-secret": REPORT_ENGINE_SECRET,
+    ...viewerRefreshPreviewHeaders({
+      viewerOnly: VIEWER_REFRESH_ONLY,
+      siteUrl: SITE_URL,
+      pathname,
+      automationSecret: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+    }),
+  };
+}
+
 async function siteGet(pathname) {
   const response = await axios.get(`${SITE_URL}${pathname}`, {
-    headers: { "x-ecl-report-engine-secret": REPORT_ENGINE_SECRET },
+    headers: siteHeaders(pathname),
     timeout: 15000,
+    ...(VIEWER_REFRESH_ONLY ? { maxRedirects: 0 } : {}),
   });
   return response.data;
 }
@@ -2618,9 +2648,10 @@ async function sitePost(pathname, body, timeout = 15000) {
   const response = await axios.post(`${SITE_URL}${pathname}`, body, {
     headers: {
       "Content-Type": "application/json",
-      "x-ecl-report-engine-secret": REPORT_ENGINE_SECRET,
+      ...siteHeaders(pathname),
     },
     timeout,
+    ...(VIEWER_REFRESH_ONLY ? { maxRedirects: 0 } : {}),
   });
   return response.data;
 }
@@ -2741,6 +2772,17 @@ async function processNextJob() {
   return true;
 }
 
+// Enrichment gets one attempt per match using the worker's configured transport.
+// Keep session recovery and provider retries out of this optional refresh step.
+async function fetchViewerRankedDetail({ areaId, openId, gameId, deadline, signal }) {
+  const input = { areaId, openId, gameId };
+  if (FETCH_MODE === "direct") {
+    return lzyumiFetchDirect(lzyumiDetailUrl(input), signal);
+  }
+  if (LZYUMI_TOKENSTR) return lzyumiFetchBrowserOnce(lzyumiDetailUrl(input), deadline);
+  return lzyumiDetailPageFlow({ ...input, deadline });
+}
+
 async function processNextViewerRefreshJob() {
   if (!lzyumiViewerRefreshEnabled()) return false;
   const { job } = await siteGet("/api/jobs/lzyumi-viewer-refresh");
@@ -2749,6 +2791,7 @@ async function processNextViewerRefreshJob() {
   const result = await processViewerRefreshJob({
     job,
     lookupProvider: chinaStatsBrokerLookupProvider,
+    fetchDetail: fetchViewerRankedDetail,
     finalize: async (input) => {
       const response = await sitePost(
         "/api/jobs/lzyumi-viewer-refresh",
@@ -2908,8 +2951,32 @@ async function main() {
   }
 }
 
+async function runViewerRefreshOnly() {
+  if (!clean(process.env.ECL_SITE_URL) || !REPORT_ENGINE_SECRET) {
+    throw new Error("Viewer-refresh-only requires ECL_SITE_URL and an ECL report-engine secret.");
+  }
+  if (FETCH_MODE === "direct" && !LZYUMI_TOKENSTR) {
+    throw new Error("Direct viewer refresh requires REPORT_ENGINE_LZYUMI_TOKENSTR.");
+  }
+  if (process.argv.includes("--once")) {
+    await processNextViewerRefreshJob();
+    return;
+  }
+  for (;;) {
+    try {
+      await processNextViewerRefreshJob();
+    } catch (error) {
+      console.error("Viewer refresh poll failed", error.response?.status ?? "unavailable");
+    }
+    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  }
+}
+
 async function dispatch() {
   await initializeFeatureFlagProvider();
+  if (VIEWER_REFRESH_ONLY) {
+    return runViewerRefreshOnly().finally(() => resetBrowserSession("viewer-refresh-only-exit"));
+  }
   if (process.argv.includes("--probe-network")) return debugProbeNetwork();
   if (process.argv.includes("--lzyumi-token-status")) return debugConfiguredLzyumiTokenStatus();
   if (process.argv.includes("--page-check-player")) {

@@ -158,6 +158,7 @@ async function nextQueuedProfiles(limit: number) {
           openId: true,
           chinaServerId: true,
           lzyumiLastLookupAt: true,
+          lzyumiRankedGames: true,
         },
       },
     },

@@ -186,7 +186,11 @@ async function resolveLzyumiIdentity(body: ProfilePayload) {
   }
 }
 
-function lzyumiData(body: ProfilePayload, result: Awaited<ReturnType<typeof resolveLzyumiIdentity>>) {
+function lzyumiData(
+  body: ProfilePayload,
+  result: Awaited<ReturnType<typeof resolveLzyumiIdentity>>,
+  previousRankedGames: unknown,
+) {
   const server = getChinaServer(cleanNumber(body.chinaServerId), clean(body.chinaServerName));
   const now = new Date();
   const identity = result?.identity ?? null;
@@ -206,6 +210,9 @@ function lzyumiData(body: ProfilePayload, result: Awaited<ReturnType<typeof reso
     normalizedRankedGames = normalizeLzyumiRankedGames(
       rankedGames?.soloGames,
       rankedGames?.flexGames,
+      identity?.status === "matched"
+        ? { areaId: identity.areaId, openId: identity.openId, previous: previousRankedGames }
+        : undefined,
     );
   } catch {
     normalizedRankedGames = null;
@@ -331,14 +338,14 @@ export async function POST(request: Request) {
 
   const expectedSnapshotTarget = await prisma.accountProfile.findUnique({
     where: { userId: account.id },
-    select: lzyumiSnapshotWriteTargetSelect,
+    select: { ...lzyumiSnapshotWriteTargetSelect, lzyumiRankedGames: true },
   });
 
   const identity = await resolveLzyumiIdentity(normalizedBody);
   let lzyumi;
 
   try {
-    lzyumi = lzyumiData(normalizedBody, identity);
+    lzyumi = lzyumiData(normalizedBody, identity, expectedSnapshotTarget?.lzyumiRankedGames);
   } catch (error) {
     return NextResponse.json(
       { message: error instanceof Error ? error.message : "ecl.gg identity mismatch." },
@@ -555,7 +562,7 @@ export async function PATCH(request: Request) {
   let lzyumi: ReturnType<typeof lzyumiData> | null = null;
 
   try {
-    lzyumi = shouldResolveLzyumi ? lzyumiData(mergedForLookup, identity) : null;
+    lzyumi = shouldResolveLzyumi ? lzyumiData(mergedForLookup, identity, existing?.lzyumiRankedGames) : null;
   } catch (error) {
     return NextResponse.json(
       { message: error instanceof Error ? error.message : "ecl.gg identity mismatch." },

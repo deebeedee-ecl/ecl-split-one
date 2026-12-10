@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { describeFinalBuild } from "./final-build-display";
 import { readRankedMatchDetail } from "./ranked-match-detail";
-import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot";
+import { isValidatedLzyumiSnapshot } from "@/lib/lzyumi-snapshot-freshness";
 import { formatRiotId, riotIdKey } from "@/lib/riot-id";
 import { isRiotIdPrivacyEnabled } from "@/lib/riot-id-publication";
 

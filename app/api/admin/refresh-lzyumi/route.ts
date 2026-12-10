@@ -57,6 +57,7 @@ export async function POST(request: Request) {
       openId: true,
       chinaServerId: true,
       lzyumiLastLookupAt: true,
+      lzyumiRankedGames: true,
     },
   });
 

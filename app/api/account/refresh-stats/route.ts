@@ -19,6 +19,7 @@ export async function POST(request: Request) {
       riotName: true,
       riotTag: true,
       lzyumiLastLookupAt: true,
+      lzyumiRankedGames: true,
     },
   });
 

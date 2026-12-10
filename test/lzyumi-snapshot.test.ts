@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { knownRankedDetailKeys, rankedMatchKey } from "../lib/lzyumi-ranked-detail-cache";
 
 import {
   isValidatedLzyumiSnapshot,
@@ -266,10 +267,73 @@ test("accepts a complete core snapshot while marking optional recent stats unava
   assert.equal(result.recentStatStatus, "unavailable");
   assert.equal(result.recentStat, null);
   assert.deepEqual(result.rankedGames.soloGames, [{
+    _eclMatchKey: rankedMatchKey({ areaId: 1, openId: "synthetic-open-id" }, "solo", {
+      gameId: "synthetic-solo-game", championId: "1",
+    }),
     championId: "1",
     isWin: 1,
     title: "Synthetic ranked game",
   }]);
   assert.doesNotMatch(JSON.stringify(result.rankedGames), /gameId|providerInternal/);
   assert.equal(result.rawProfile._eclFetchedAt, "2026-11-10T10:00:00.000Z");
+});
+
+test("keeps verified ranked fields on the same match across refreshes and a rolling-window gap", () => {
+  const scope = { areaId: 1, openId: "example-open" };
+  const original = { gameId: "same-game", championId: "11", isWin: 1 };
+  const items = ["1001", null, null, null, null, null, "3340"];
+  const partial = normalizeLzyumiRankedGames(
+    [{ ...original, rankedDetail: { kda: "4/2/9", private: "drop" } }], [],
+    { ...scope, previous: null, source: "verified-worker" },
+  );
+  assert.deepEqual(knownRankedDetailKeys(partial), []);
+  const verified = normalizeLzyumiRankedGames([
+    { ...original, rankedDetail: { kda: "invalid", itemIds: items } },
+  ], [], { ...scope, previous: partial, source: "verified-worker" });
+  const key = rankedMatchKey(scope, "solo", original);
+  assert.deepEqual(knownRankedDetailKeys(verified), [key]);
+  const missing = normalizeLzyumiRankedGames([], [], { ...scope, previous: verified });
+  assert.deepEqual(missing.soloGames, []);
+  assert.deepEqual(knownRankedDetailKeys(missing), [key]);
+
+  const restored = normalizeLzyumiRankedGames([
+    { ...original, gameId: "different-game", _eclMatchKey: key, rankedDetail: { kda: "9/9/9" } },
+    { ...original, rankedDetail: { kda: "9/9/9", itemIds: Array(7).fill("1234") } },
+  ], [original], { ...scope, previous: missing });
+  assert.equal(restored.soloGames[0].rankedDetail, undefined);
+  assert.equal(restored.flexGames[0].rankedDetail, undefined);
+  assert.deepEqual(restored.soloGames[1].rankedDetail, { kda: "4/2/9", itemIds: items });
+  assert.doesNotMatch(JSON.stringify(restored), /same-game|different-game|example-open|9\/9\/9|private/);
+
+  for (const other of [{ ...scope, openId: "new-open" }, { ...scope, areaId: 2 }]) {
+    const changed = normalizeLzyumiRankedGames([original], [], { ...other, previous: verified });
+    assert.equal(changed.soloGames[0].rankedDetail, undefined);
+    assert.deepEqual(knownRankedDetailKeys(changed), []);
+  }
+  const otherChampion = normalizeLzyumiRankedGames([{ ...original, championId: 13 }], [], {
+    ...scope, previous: verified,
+  });
+  assert.equal(otherChampion.soloGames[0].rankedDetail, undefined);
+});
+
+test("bounds displaced matches and ignores unsafely correlated legacy details", () => {
+  const scope = { areaId: 1, openId: "example-open" };
+  let previous: unknown = null;
+  const page = (offset: number) => Array.from({ length: 20 }, (_, index) => ({
+    gameId: String(offset + index), championId: 11,
+    rankedDetail: { kda: "0/0/0", itemIds: Array(7).fill(null) },
+  }));
+  for (const start of [0, 40, 80]) {
+    previous = normalizeLzyumiRankedGames(page(start), page(start + 20), {
+      ...scope, previous, source: "verified-worker",
+    });
+  }
+  const keys = knownRankedDetailKeys(previous);
+  assert.equal(keys.length, 80);
+  assert.ok(!keys.includes(rankedMatchKey(scope, "solo", page(0)[0])!));
+  assert.ok(keys.includes(rankedMatchKey(scope, "solo", page(40)[0])!));
+  const legacy = { _eclSnapshotVersion: 2, soloGames: [page(80)[0]] };
+  const sanitized = normalizeLzyumiRankedGames(page(80), [], { ...scope, previous: legacy });
+  assert.equal(sanitized.soloGames[0].rankedDetail, undefined);
+  assert.deepEqual(knownRankedDetailKeys(sanitized), []);
 });

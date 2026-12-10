@@ -2,7 +2,7 @@ import {
   formatLzyumiRank,
   getLzyumiRankRows,
 } from "@/lib/hub-profile";
-import { LZYUMI_SNAPSHOT_VERSION } from "@/lib/lzyumi-snapshot";
+import { LZYUMI_SNAPSHOT_VERSION } from "@/lib/lzyumi-snapshot-freshness";
 import {
   fetchLzyumiBrowserResponse,
   unavailableLzyumiRecentStat,

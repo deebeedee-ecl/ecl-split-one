@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { processViewerRefreshJob } from "../report-engine/viewer-refresh-worker.cjs";
+import { toPublicPlayerProfileDto, type displayLzyumiRankedGames } from "../lib/account-profile-dto";
 
 import {
   evaluateLzyumiViewerRefreshRequest,
@@ -18,6 +20,7 @@ import {
 import {
   claimNextLzyumiViewerRefreshJob,
   finalizeLzyumiViewerRefreshJob,
+  type LzyumiViewerRefreshFinalizeInput,
   readLzyumiViewerRefreshLeaseMs,
   readLzyumiViewerRefreshWorkerPolicy,
 } from "../lib/lzyumi-viewer-refresh-worker-runtime";
@@ -677,11 +680,96 @@ function viewerWorkerSnapshot() {
       },
       data: [{ gameId: "profile-game", championId: 1, isWin: 1 }],
     },
-    soloResponse: { code: 1, data: [{ gameId: "solo-game", championId: 1, isWin: 1 }] },
+    soloResponse: { code: 1, data: [{
+      gameId: "solo-game", championId: 1, isWin: 1, rankedDetail: { kda: "6/2/7" },
+    }] },
     flexResponse: { code: 1, data: [{ gameId: "flex-game", championId: 2, isWin: 0 }] },
     recentStat: { status: "unavailable", reason: "network-rejected" },
   };
 }
+
+test("two real worker/finalizer cycles refill partial ranked matches and reuse complete Solo and Flex builds", async () => {
+  const database = new ViewerWorkerFakeDatabase();
+  const started = Date.now();
+  const pending = { ...database.jobs[0] };
+  const game = (queue: "solo" | "flex", age: "complete" | "partial" | "new", championId: number) => ({
+    gameId: `private-match-${queue}-${age}`, championId, isWin: 1,
+  });
+  const solo = [game("solo", "complete", 29), game("solo", "partial", 19)];
+  const flex = [game("flex", "complete", 32), game("flex", "partial", 57)];
+  const partials = [solo[1].gameId, flex[1].gameId];
+  const profile = {
+    displayName: "Test", chinaServerName: null, primaryRole: null, secondaryRole: null, nationality: null,
+    timezone: null, bio: null, avatarStyle: null, avatarUrl: null, bannerUrl: null, dashboardTheme: null,
+    championPool: null, privacySettings: null,
+  };
+
+  for (const cycle of [0, 1]) {
+    const at = new Date(started + cycle * day);
+    if (cycle === 1) {
+      database.jobs.push({ ...pending, id: "00000000-0000-4000-8000-000000000011", requestedAt: at });
+      solo.unshift(game("solo", "new", 17));
+      flex.unshift(game("flex", "new", 12));
+    }
+    const claim = await claimNextLzyumiViewerRefreshJob({
+      now: at, leaseMs: 5 * minute, maxConcurrentJobs: 1, database: database as never,
+    });
+    assert.ok(claim);
+    assert.equal(claim.knownRankedDetails.length, cycle === 0 ? 0 : 2);
+    const detailCalls: string[] = [];
+    const queue = (rows: typeof solo) => ({ status: "available", value: { code: 1, data: rows } });
+    const result = await processViewerRefreshJob({
+      job: claim,
+      lookupProvider: async () => ({
+        resolvedRiotId: "SyntheticTarget#T100", areaId: 1, openId: claim.target.openId,
+        profile: { battleInfo: { mapOneInfoList: [] }, data: [] },
+        queues: { SOLO_DUO: queue(solo), FLEX: queue(flex) },
+      }),
+      fetchDetail: async ({ gameId }: { gameId: string }) => {
+        detailCalls.push(gameId);
+        const row = [...solo, ...flex].find(entry => entry.gameId === gameId);
+        assert.ok(row);
+        const partial = partials.includes(gameId);
+        const player = {
+          openIdNow: claim.target.openId, translateAreaId: 1, detailChampionId: row.championId,
+          scoreInfo: partial && cycle === 1 ? "" : `${row.championId}/2/9`,
+          zhuangbei1: 1001, zhuangbei2: 0, zhuangbei3: 0, zhuangbei4: 0,
+          zhuangbei5: 0, zhuangbei6: 0, zhuangbei7: partial && cycle === 0 ? undefined : 3340,
+        };
+        return { code: 1, data: {
+          gameId, queueId: solo.includes(row) ? 420 : 440, gameType: "MATCHED_GAME", areaId: 1,
+          wgBattleDetailInfo: [player, ...Array.from({ length: 9 }, (_, i) => ({ openIdNow: `other-${i}` }))],
+        } };
+      },
+      finalize: (input: LzyumiViewerRefreshFinalizeInput) => finalizeLzyumiViewerRefreshJob({
+        input, now: new Date(at.getTime() + minute), database: database as never,
+      }),
+    });
+    assert.equal(result.terminalCode, "SNAPSHOT_REPLACED");
+    const requested = cycle === 0 ? [...solo, ...flex].map(row => row.gameId)
+      : [solo[0].gameId, flex[0].gameId, ...partials];
+    assert.deepEqual(detailCalls.sort(), requested.sort());
+
+    const dto = toPublicPlayerProfileDto({ ...profile, ...database.profile }, true);
+    const json = JSON.stringify(dto);
+    assert.doesNotMatch(json, /private-match-|synthetic-open-id|gameId|_eclMatchKey|_eclRankedDetail|\b[a-f0-9]{64}\b/);
+    const history = dto.lzyumiRankedGames as ReturnType<typeof displayLzyumiRankedGames>;
+    assert.ok(history);
+    for (const [rows, visible] of [[solo, history.soloGames], [flex, history.flexGames]] as const) {
+      assert.equal(visible.length, rows.length);
+      for (const [index, row] of rows.entries()) {
+        assert.equal(visible[index].kda, `${row.championId}/2/9`);
+        if (cycle === 0 && partials.includes(row.gameId)) {
+          assert.equal(visible[index].items, undefined);
+        } else {
+          assert.equal(visible[index].items?.[0]?.id, "1001");
+          assert.equal(visible[index].items?.[1], null);
+          assert.equal(visible[index].items?.[6]?.id, "3340");
+        }
+      }
+    }
+  }
+});
 
 test("worker claim is single-attempt and success atomically replaces the snapshot", async () => {
   const database = new ViewerWorkerFakeDatabase();
@@ -694,6 +782,7 @@ test("worker claim is single-attempt and success atomically replaces the snapsho
   assert.ok(claim);
   assert.equal(database.jobs[0].status, "PROCESSING");
   assert.equal(database.jobs[0].attemptCount, 1);
+  assert.deepEqual(claim.knownRankedDetails, []);
   database.jobs.push({
     ...database.jobs[0],
     id: "00000000-0000-4000-8000-000000000011",
@@ -735,6 +824,8 @@ test("worker claim is single-attempt and success atomically replaces the snapsho
   assert.equal(database.jobs[0].status, "COMPLETED");
   assert.equal(database.profile.lzyumiLastLookupAt?.toISOString(), "2026-12-03T00:01:00.000Z");
   assert.equal(database.profile.currentRank, "EMERALD II");
+  const ranked = database.profile.lzyumiRankedGames as { soloGames: Array<{ rankedDetail?: unknown }> };
+  assert.deepEqual(ranked.soloGames[0]?.rankedDetail, { kda: "6/2/7" });
 
   const replay = await finalizeLzyumiViewerRefreshJob({
     now: new Date(now.getTime() + 2 * minute),

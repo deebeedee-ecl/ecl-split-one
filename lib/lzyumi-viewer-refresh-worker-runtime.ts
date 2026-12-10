@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { resolveBooleanFeatureFlag } from "@/lib/feature-flags";
 import { formatLzyumiRank, getLzyumiRankRows } from "@/lib/hub-profile";
+import { knownRankedDetailKeys } from "./lzyumi-ranked-detail-cache";
 import { prisma } from "@/lib/prisma";
 import {
   resolveLzyumiSnapshotRefresh,
@@ -37,6 +38,7 @@ export type LzyumiViewerRefreshClaim = {
   id: string;
   leaseToken: string;
   leaseExpiresAt: string;
+  knownRankedDetails: string[];
   target: {
     profileId: string;
     riotName: string;
@@ -354,6 +356,7 @@ export async function claimNextLzyumiViewerRefreshJob({
         id: job.id,
         leaseToken,
         leaseExpiresAt: leaseExpiresAt.toISOString(),
+        knownRankedDetails: knownRankedDetailKeys(target!.lzyumiRankedGames),
         target: {
           profileId: target!.id,
           riotName: target!.riotName,
@@ -565,6 +568,7 @@ export async function finalizeLzyumiViewerRefreshJob({
         existingOpenId: target!.openId,
         fetchedAt: now,
       },
+      "verified-worker",
     );
     if (refresh.status === "rejected") {
       const identityFailure = [

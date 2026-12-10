@@ -19,7 +19,7 @@ import {
 import {
   isValidatedLzyumiSnapshot,
   shouldRefreshLzyumiSnapshots,
-} from "@/lib/lzyumi-snapshot";
+} from "@/lib/lzyumi-snapshot-freshness";
 import { ProfileImagePreview } from "./ProfileImagePreview";
 import { ProfileMatchHistoryList, type ProfileMatchHistoryEntry } from "./ProfileMatchHistoryList";
 import type { FinalBuildItem } from "@/lib/final-item-slots";

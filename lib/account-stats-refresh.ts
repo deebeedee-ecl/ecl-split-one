@@ -28,6 +28,7 @@ type RefreshableProfile = {
   riotName: string;
   riotTag: string;
   lzyumiLastLookupAt: Date | null;
+  lzyumiRankedGames?: unknown;
 };
 
 function hasRankRows(value: unknown) {
@@ -164,6 +165,7 @@ export async function refreshAccountProfileStats(profile: RefreshableProfile) {
     normalizedRankedGames = normalizeLzyumiRankedGames(
       rankedGames.value.soloGames,
       rankedGames.value.flexGames,
+      { areaId: profile.chinaServerId, openId: identity.openId, previous: profile.lzyumiRankedGames },
     );
   } catch (error) {
     return {

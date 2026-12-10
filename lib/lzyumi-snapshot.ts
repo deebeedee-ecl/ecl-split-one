@@ -6,8 +6,14 @@ import {
   validateLzyumiProfileResponse,
 } from "@/lib/lzyumi-browser-contract";
 
-export const LZYUMI_SNAPSHOT_VERSION = 2;
-export const LZYUMI_REFRESH_INTERVAL_MS = 1000 * 60 * 60 * 12;
+import { LZYUMI_SNAPSHOT_VERSION } from "./lzyumi-snapshot-freshness";
+import {
+  rankedMatchKey, rankedDetailScopeKey, savedRankedDetails,
+  type RankedMatchScope, type RankedQueue,
+} from "./lzyumi-ranked-detail-cache";
+import { readRankedMatchDetail } from "./ranked-match-detail";
+
+export * from "./lzyumi-snapshot-freshness";
 
 type SnapshotIdentityInput = {
   rawProfile: unknown;
@@ -253,32 +259,16 @@ export function toStoredLzyumiRecentStatSnapshot(value: unknown, fetchedAt = new
   };
 }
 
-export function isValidatedLzyumiSnapshot(value: unknown) {
-  const root = asRecord(value);
-  return root?._eclSnapshotVersion === LZYUMI_SNAPSHOT_VERSION;
-}
+type RankedSnapshotContext = RankedMatchScope & {
+  previous: unknown;
+  source?: "verified-worker";
+};
 
-export function shouldRefreshLzyumiSnapshots(
-  rawProfile: unknown,
-  rankedGames: unknown,
-  lastLookupAt: Date | string | null | undefined,
-  now = Date.now(),
+export function normalizeLzyumiRankedGames(
+  soloGames: unknown,
+  flexGames: unknown,
+  context?: RankedSnapshotContext,
 ) {
-  if (
-    !isValidatedLzyumiSnapshot(rawProfile) ||
-    !isValidatedLzyumiSnapshot(rankedGames)
-  ) return true;
-  if (!lastLookupAt) return true;
-
-  const timestamp = lastLookupAt instanceof Date
-    ? lastLookupAt.getTime()
-    : new Date(lastLookupAt).getTime();
-  if (!Number.isFinite(timestamp)) return true;
-
-  return now - timestamp >= LZYUMI_REFRESH_INTERVAL_MS;
-}
-
-export function normalizeLzyumiRankedGames(soloGames: unknown, flexGames: unknown) {
   if (!Array.isArray(soloGames) || !Array.isArray(flexGames)) {
     throw new LzyumiSnapshotValidationError(
       "The ECL.GG ranked-game snapshot is incomplete.",
@@ -295,10 +285,38 @@ export function normalizeLzyumiRankedGames(soloGames: unknown, flexGames: unknow
     );
   }
 
+  const cached = savedRankedDetails(context?.previous, context);
+  const visible = new Set<string>();
+  function storeQueue(entries: unknown[], queue: RankedQueue) {
+    return entries.flatMap(value => {
+      const input = asRecord(value);
+      const row = storedGame(value);
+      if (!row || !input) return [];
+      const key = context && rankedMatchKey(context, queue, input);
+      if (!key) return [row];
+      visible.add(key);
+      const previous = cached.get(key);
+      const fresh = context.source === "verified-worker" ? readRankedMatchDetail(input.rankedDetail) : null;
+      return [{
+        ...row,
+        _eclMatchKey: key,
+        ...(previous || fresh ? { rankedDetail: { ...previous, ...fresh } } : {}),
+      }];
+    });
+  }
+
+  const solo = storeQueue(soloGames, "solo");
+  const flex = storeQueue(flexGames, "flex");
+  const displaced = [...cached]
+    .filter(([key]) => !visible.has(key))
+    .slice(0, 40)
+    .map(([_eclMatchKey, rankedDetail]) => ({ _eclMatchKey, rankedDetail }));
   return {
     _eclSnapshotVersion: LZYUMI_SNAPSHOT_VERSION,
-    soloGames: storedGames(soloGames),
-    flexGames: storedGames(flexGames),
+    ...(context ? { _eclRankedDetailScope: rankedDetailScopeKey(context) } : {}),
+    ...(displaced.length ? { _eclRankedDetailCache: displaced } : {}),
+    soloGames: solo,
+    flexGames: flex,
   };
 }
 
@@ -315,6 +333,7 @@ export function resolveLzyumiSnapshotRefresh(
     existingOpenId,
     fetchedAt = new Date(),
   }: LzyumiSnapshotReplacementInput,
+  source?: "verified-worker",
 ): LzyumiSnapshotRefreshResult {
   try {
     const rawProfile = validateLzyumiProfileResponse(profileResponse);
@@ -327,7 +346,9 @@ export function resolveLzyumiSnapshotRefresh(
       areaId,
       existingOpenId,
     });
-    const rankedGames = normalizeLzyumiRankedGames(soloHistory.data, flexHistory.data);
+    const rankedGames = normalizeLzyumiRankedGames(soloHistory.data, flexHistory.data, {
+      areaId, openId: identity.openId, previous: previous.rankedGames, source,
+    });
     const optionalRecentStat = validateLzyumiOptionalRecentStat(recentStat);
 
     return {

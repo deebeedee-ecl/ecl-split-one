@@ -700,6 +700,12 @@ The endpoint accepts only the dedicated report-engine/job secret, a fixed operat
 - For a confirmation-flow release, deploy backward-compatible worker support before enabling web code that queues the new confirmation state.
 - Before production, run report-engine tests and a read-only known-player probe. Do not use a real `!yes` or shared-database mutation as the first smoke test.
 
+#### Isolated viewer refresh on a protected preview
+
+Set `ECL_SITE_URL` to the exact HTTPS branch deployment origin and configure its matching `ECL_REPORT_ENGINE_SECRET` in the viewer-only worker. A protected Vercel preview can also use the project's existing `VERCEL_AUTOMATION_BYPASS_SECRET`. The worker sends it as an HTTP header on claim and finalize requests to the configured `*.vercel.app` origin and stops at redirects. The preview's viewer-refresh flag, queue, and worker flag must be active for a job to run. [Vercel automation access](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
+
+From `report-engine/`, use `npm run start:viewer-refresh -- --once` for one authorized preview claim or `npm run start:viewer-refresh` to poll. Run `npm test` for the self-contained loopback smoke with synthetic credentials.
+
 #### China Stats read-only broker rollout
 
 The China Stats broker is a separate, disabled-by-default read path. It does

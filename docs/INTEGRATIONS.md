@@ -25,10 +25,11 @@ Lzyumi is ECL's primary external provider for China-server Riot identity, rank, 
 - `HISTORY_EMPTY` is valid only after identity resolution succeeded and the requested history endpoint returned a coherent empty array. Filter `1` may include localized custom-game history rows; `title` containing `新模式` is a discovery candidate only, and final custom-game acceptance still requires detail `gameType === CUSTOM_GAME` plus the normal server, identity, time, roster, and duplicate checks.
 - `getPlayerRecentStat`/champion recency is optional. It requires its own code-`1` object contract; failure must result in an explicit unavailable section, not retained stale champion data presented as fresh.
 
-The profile DTO can display verified details supplied with a Solo/Duo or Flex
-history row. It validates per-match K/D/A and the seven final item IDs
-independently. The server resolves item names from the local catalog before
-returning the build to the profile.
+An authenticated viewer-refresh worker collects ranked match details when its claim includes the list of previously completed matches. It considers all returned games, up to twenty per queue, alternating Solo/Duo and Flex for at most 45 seconds. Each detail call has a four-second limit, and the worker reserves fifteen seconds of the lease to save the result. Selection gives recent games priority and rotates older candidates across refreshes. A partial response or a detail lookup failure leaves the ranked history usable.
+
+The worker matches the saved account and server to a unique participant in the ten-player detail and verifies the champion. Where supplied, the response's match ID, queue, game type, server, and tagged Riot ID must agree. K/D/A and the seven final item slots are validated independently. A missing field can be filled on a later refresh. The public profile DTO resolves item names from the local catalog and returns the available fields in both queues.
+
+The website merges verified fields under a private digest of the server, account, queue, champion, and provider match ID. It keeps up to twenty visible games per queue plus verified details for up to forty recently displaced games on the same account and server. Subsequent worker claims skip matches with both fields. Owner and administrative refreshes preserve matching verified details and discard detail fields and digests supplied by the client. A legacy row gains a correlation key when a refresh receives its provider match ID.
 
 The admin-session-protected custom-game finder at `/admin/game-finder` is a separate
 read-only operator discovery surface. The legacy `/hub/search-engine` route only

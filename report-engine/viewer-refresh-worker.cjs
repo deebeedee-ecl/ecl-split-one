@@ -1,5 +1,7 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
+
 class ViewerRefreshWorkerError extends Error {
   constructor(message, terminalCode = "PROVIDER_UNAVAILABLE") {
     super(message);
@@ -10,6 +12,17 @@ class ViewerRefreshWorkerError extends Error {
 
 function clean(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function viewerRefreshPreviewHeaders({ viewerOnly, siteUrl, pathname, automationSecret }) {
+  if (!viewerOnly || !automationSecret || pathname !== "/api/jobs/lzyumi-viewer-refresh") return {};
+  if (!URL.canParse(siteUrl)) return {};
+  const site = new URL(siteUrl);
+  if (
+    site.protocol !== "https:" || !/^[a-z0-9-]+\.vercel\.app$/.test(site.hostname) ||
+    site.port || site.username || site.password || site.pathname !== "/" || site.search || site.hash
+  ) return {};
+  return { "x-vercel-protection-bypass": automationSecret };
 }
 
 function record(value) {
@@ -202,6 +215,109 @@ function projectViewerRefreshSnapshot(job, providerResult) {
   };
 }
 
+function rankedPlayerDetail(response, target, game, queue) {
+  const data = record(response?.data);
+  if (!data || !Array.isArray(data.wgBattleDetailInfo) || data.wgBattleDetailInfo.length !== 10) return null;
+  // Some responses echo the match ID; all calls are scoped to the exact queue-list ID.
+  if (data.gameId != null && String(data.gameId) !== game.gameId) return null;
+  if (data.gameType != null && clean(data.gameType).toUpperCase() !== "MATCHED_GAME") return null;
+  if (data.queueId != null && Number(data.queueId) !== (queue === "solo" ? 420 : 440)) return null;
+  if (data.areaId != null && Number(data.areaId) !== target.chinaServerId) return null;
+
+  const participants = data.wgBattleDetailInfo.filter(player => player?.openIdNow === target.openId);
+  if (participants.length !== 1) return null;
+  const player = participants[0];
+  const playerArea = player.translateAreaId ?? player.areaId;
+  if (Number(playerArea) !== target.chinaServerId || String(player.detailChampionId) !== String(game.championId).trim()) return null;
+  const name = clean(player.nickNameStr) || clean(player.nickName);
+  if (name.includes("#") && riotIdKey(name) !== riotIdKey(`${target.riotName}#${target.riotTag}`)) return null;
+
+  const score = clean(player.scoreInfo).match(/^(\d{1,3})\s*\/\s*(\d{1,3})\s*\/\s*(\d{1,3})$/);
+  const detail = {};
+  if (score) detail.kda = score.slice(1).map(Number).join("/");
+  const slots = Array.from({ length: 7 }, (_, index) => player[`zhuangbei${index + 1}`]);
+  if (slots.every(value => value === null || (
+    (typeof value === "number" || typeof value === "string") && /^\d{1,6}$/.test(String(value).trim())
+  ))) {
+    detail.itemIds = slots.map(value => Number(value) === 0 ? null : String(Number(value)));
+  }
+  return Object.keys(detail).length ? detail : null;
+}
+
+function uncachedRankedRows(rows, target, queue, known, ambiguousIds, rotation) {
+  const candidates = rows.slice(0, 20).filter(game => {
+    const champion = String(game.championId ?? "").trim();
+    if (!/^[1-9]\d{0,5}$/.test(champion) || ambiguousIds.has(game.gameId)) return false;
+    const identity = [target.chinaServerId, target.openId, queue, champion, game.gameId];
+    return !known.has(createHash("sha256").update(JSON.stringify(identity)).digest("hex"));
+  });
+  const olderFirst = (rotation >>> 1) % 4 === 0;
+  if (candidates.length < 3) return olderFirst ? candidates.reverse() : candidates;
+
+  // Short leases still give recent and older/partial games a chance early in the list.
+  // With time available, visit the entire queue returned by the verified refresh.
+  const [latest, second, ...older] = candidates;
+  const start = rotation % older.length;
+  const backlog = [...older.slice(start), ...older.slice(0, start)];
+  return olderFirst
+    ? [backlog[0], latest, second, ...backlog.slice(1)]
+    : [latest, backlog[0], second, ...backlog.slice(1)];
+}
+
+async function enrichRankedHistory(claim, snapshot, fetchDetail, now = Date.now) {
+  if (!Array.isArray(claim.knownRankedDetails)) return;
+  const deadline = Math.min(now() + 45_000, Date.parse(claim.leaseExpiresAt) - 15_000);
+  if (!Number.isFinite(deadline) || now() >= deadline) return;
+  const known = new Set(claim.knownRankedDetails);
+  const ids = new Set();
+  const ambiguousIds = new Set();
+  for (const game of [...snapshot.soloResponse.data, ...snapshot.flexResponse.data]) {
+    if (ids.has(game.gameId)) ambiguousIds.add(game.gameId);
+    ids.add(game.gameId);
+  }
+  const rotation = createHash("sha256").update(claim.id).digest().readUInt32BE(0);
+  const solo = uncachedRankedRows(snapshot.soloResponse.data, claim.target, "solo", known, ambiguousIds, rotation);
+  const flex = uncachedRankedRows(snapshot.flexResponse.data, claim.target, "flex", known, ambiguousIds, rotation);
+  const queues = rotation % 2 ? [["flex", flex], ["solo", solo]] : [["solo", solo], ["flex", flex]];
+  // Alternate queues so a slow first queue cannot spend the entire budget.
+  for (let i = 0; i < Math.max(solo.length, flex.length); i++) {
+    for (const [queue, rows] of queues) {
+      const game = rows[i];
+      if (!game) continue;
+      const callStarted = now();
+      const timeoutMs = Math.min(4_000, deadline - callStarted);
+      if (timeoutMs <= 0) return;
+      const controller = new AbortController();
+      let timer;
+      try {
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error("Ranked detail deadline exceeded"));
+          }, timeoutMs);
+        });
+        const response = await Promise.race([timeout, fetchDetail({
+          areaId: claim.target.chinaServerId,
+          openId: claim.target.openId,
+          gameId: game.gameId,
+          deadline: callStarted + timeoutMs,
+          signal: controller.signal,
+        })]);
+        if (now() >= callStarted + timeoutMs) return;
+        const code = String(response?.code);
+        if (code !== "1" && code !== "2") return;
+        const detail = code === "1" && rankedPlayerDetail(response, claim.target, game, queue);
+        if (detail) game.rankedDetail = detail;
+      } catch {
+        // Retry on a later refresh. Detail failures never discard the queue list.
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+}
+
 function failureTerminalCode(error) {
   if (error instanceof ViewerRefreshWorkerError) return error.terminalCode;
   return clean(error?.code).toLowerCase() === "identity_mismatch"
@@ -219,7 +335,7 @@ async function finalizeWithReplay(finalize, input) {
   }
 }
 
-async function processViewerRefreshJob({ job, lookupProvider, finalize }) {
+async function processViewerRefreshJob({ job, lookupProvider, fetchDetail, finalize }) {
   const claim = validateViewerRefreshClaim(job);
   let snapshot;
   try {
@@ -228,6 +344,9 @@ async function processViewerRefreshJob({ job, lookupProvider, finalize }) {
       areaId: claim.target.chinaServerId,
     });
     snapshot = projectViewerRefreshSnapshot(claim, providerResult);
+    if (fetchDetail && Array.isArray(claim.knownRankedDetails)) {
+      await enrichRankedHistory(claim, snapshot, fetchDetail);
+    }
   } catch (error) {
     return finalizeWithReplay(finalize, {
       jobId: claim.id,
@@ -253,8 +372,10 @@ async function processViewerRefreshJob({ job, lookupProvider, finalize }) {
 module.exports = {
   ViewerRefreshWorkerError,
   failureTerminalCode,
+  enrichRankedHistory,
   finalizeWithReplay,
   processViewerRefreshJob,
   projectViewerRefreshSnapshot,
   validateViewerRefreshClaim,
+  viewerRefreshPreviewHeaders,
 };

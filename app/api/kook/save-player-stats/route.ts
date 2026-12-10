@@ -110,7 +110,9 @@ export async function POST(request: NextRequest) {
       areaId: profile.chinaServerId,
       existingOpenId: profile.openId,
     });
-    const rankedGames = normalizeLzyumiRankedGames(soloGames, flexGames);
+    const rankedGames = normalizeLzyumiRankedGames(soloGames, flexGames, {
+      areaId: profile.chinaServerId, openId: identity.openId, previous: profile.lzyumiRankedGames,
+    });
     const ranks = getLzyumiRankRows(rawProfile);
     const hasRanks = Boolean(ranks.solo || ranks.flex);
     const validatedRawProfile = toStoredLzyumiProfileSnapshot(rawProfile);
