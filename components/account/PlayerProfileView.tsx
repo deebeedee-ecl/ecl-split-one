@@ -17,6 +17,7 @@ import {
   isValidatedLzyumiSnapshot,
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
+import { ProfileImagePreview } from "./ProfileImagePreview";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
 import {
   loadPlayerProfile,
@@ -980,13 +981,15 @@ export default function PlayerProfileView({
         <section className="overflow-hidden rounded-[1.7rem] border border-white/[0.08] bg-[#191a1f] shadow-[0_24px_70px_rgba(0,0,0,0.42)]">
           <div className="relative h-[clamp(13rem,22vw,22rem)]">
             {safeBannerUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={safeBannerUrl}
-                alt=""
-                className="h-full w-full object-cover"
-                style={{ objectPosition: `50% ${bannerPositionY}%` }}
-              />
+              <ProfileImagePreview src={safeBannerUrl} label={`cover photo for ${profile.displayName}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={safeBannerUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  style={{ objectPosition: `50% ${bannerPositionY}%` }}
+                />
+              </ProfileImagePreview>
             ) : (
               <div className="h-full bg-[radial-gradient(circle_at_80%_15%,rgba(72,240,223,0.32),transparent_28%),linear-gradient(135deg,#252b64,#10131f_58%,#07090f)]" />
             )}
@@ -994,18 +997,20 @@ export default function PlayerProfileView({
           </div>
 
           <div className="px-5 pb-6 sm:px-7 sm:pb-7">
-            <div className="relative z-10 -mt-14 grid min-w-0 items-end gap-5 sm:-mt-20 min-[1120px]:grid-cols-[minmax(24rem,0.9fr)_minmax(30rem,1.1fr)]">
+            <div className="pointer-events-none relative z-10 -mt-14 grid min-w-0 items-end gap-5 sm:-mt-20 min-[1120px]:grid-cols-[minmax(24rem,0.9fr)_minmax(30rem,1.1fr)]">
               <div className="flex min-w-0 max-w-3xl items-start gap-4 sm:gap-6">
-                <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
+                <div className="pointer-events-auto flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
                   {safeAvatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
+                    <ProfileImagePreview src={safeAvatarUrl} label={`profile photo for ${profile.displayName}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
+                    </ProfileImagePreview>
                   ) : (
                     initials
                   )}
                 </div>
 
-                <div className="min-w-0 pt-16 sm:pt-[5.5rem]">
+                <div className="min-w-0 pt-16 sm:pt-[5.5rem] [&>*]:pointer-events-auto">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h1 className="break-words text-3xl font-black tracking-normal text-white sm:text-4xl">
                       {profile.displayName}
@@ -1047,7 +1052,7 @@ export default function PlayerProfileView({
                 </div>
               </div>
 
-              <div className="min-w-0 space-y-2.5 min-[1120px]:pb-1">
+              <div className="pointer-events-auto min-w-0 space-y-2.5 min-[1120px]:pb-1">
                 <div className="grid grid-cols-3 gap-2.5">
                   <HeroRankSummary
                     label="ECL Rank"

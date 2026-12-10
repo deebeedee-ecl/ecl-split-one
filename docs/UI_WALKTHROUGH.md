@@ -172,6 +172,11 @@ inhouse-history contracts. The static blue `Hub` label was removed from the
 shared shell because it was not an action; route titles remain on other Hub
 pages.
 
+Selecting an uploaded cover or profile photo opens the entire image over the
+profile, sized to fit the screen. The close button, Escape, or a click on the
+backdrop returns the viewer to the same tab and scroll position. The default
+cover and initials have no image action.
+
 V2 presents the active ranked-inhouse ledger as **Inhouse Match History** rather
 than making LP the purpose of the section. A compact trend states the season
 baseline, recorded game LP, inactivity deduction, and displayed rating. The
