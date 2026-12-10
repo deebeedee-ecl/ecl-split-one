@@ -13,6 +13,9 @@ export type DirectoryPlayer = {
   riotId: string | null;
   primaryRole: HubRole | null;
   secondaryRole: HubRole | null;
+  inhouse: { rank: number; elo: number; gamesPlayed: number } | null;
+  solo: { tier: string; lp: number | null } | null;
+  flex: { tier: string; lp: number | null } | null;
 };
 
 const pageSize = 24;
@@ -53,6 +56,62 @@ function initials(name: string) {
   const words = name.trim().split(/\s+/u);
   if (words.length > 1) return (Array.from(words[0])[0] + Array.from(words[words.length - 1])[0]).toUpperCase();
   return Array.from(words[0]).slice(0, 2).join("").toUpperCase() || "·";
+}
+
+function Metric({ label, value, detail }: {
+  label: string;
+  value?: string | number;
+  detail?: string;
+}) {
+  return (
+    <span className={styles.metric}>
+      <span className={styles.metricLabel}>{label}</span>
+      {value == null
+        ? <span className={styles.missing} aria-label="Unavailable">—</span>
+        : <b>{value}</b>}
+      {detail && <span className={styles.metricDetail}>{detail}</span>}
+    </span>
+  );
+}
+
+function QueueRank({ label, rank }: { label: string; rank: DirectoryPlayer["solo"] }) {
+  return <Metric label={label} value={rank?.tier} detail={rank?.lp != null ? `${rank.lp} LP` : undefined} />;
+}
+
+function PlayerRow({ player }: { player: DirectoryPlayer }) {
+  const [expanded, setExpanded] = useState(false);
+  const { inhouse, solo, flex } = player;
+  const statsId = `directory-stats-${player.id}`;
+
+  return (
+    <li className={styles.row} data-expanded={expanded}>
+      <Link href={`/hub/players/${player.id}`} prefetch={false} className={styles.identity}>
+        <span aria-hidden="true" className={styles.monogram}>{initials(player.name)}</span>
+        <span className={styles.identityText}>
+          <strong>{player.name}</strong>
+          <span>{player.riotId ?? "Riot ID hidden"}</span>
+        </span>
+      </Link>
+      <span className={styles.roles}>
+        <Role label="Primary" role={player.primaryRole} />
+        <Role label="Secondary" role={player.secondaryRole} />
+      </span>
+      <span className={styles.ecl}>
+        <Metric label="ECL rank" value={inhouse ? `#${inhouse.rank}` : undefined}
+          detail={inhouse ? `${inhouse.elo} ELO` : undefined} />
+      </span>
+      <button type="button" className={styles.toggle} aria-expanded={expanded} aria-controls={statsId}
+        onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Hide stats" : "More stats"} <ChevronDown size={13} aria-hidden="true" />
+      </button>
+      <div className={styles.moreStats} id={statsId}>
+        <Metric label="Season games" value={inhouse?.gamesPlayed} />
+        <QueueRank label="Solo/Duo" rank={solo} />
+        <QueueRank label="Flex" rank={flex} />
+      </div>
+      <ChevronRight size={17} aria-hidden="true" className={styles.arrow} />
+    </li>
+  );
 }
 
 export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
@@ -121,25 +180,11 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
           {visible.length > 0 ? (
             <>
               <div aria-hidden="true" className={styles.columns}>
-                <span>Player</span><span>Primary role</span><span>Secondary role</span>
+                <span>Player</span><span>Roles</span><span>ECL rank</span>
+                <span>Inhouse games <small>This season</small></span><span>Solo/Duo</span><span>Flex</span>
               </div>
               <ul className={styles.list}>
-                {visible.map((player) => (
-                  <li key={player.id}>
-                    <Link href={`/hub/players/${player.id}`} prefetch={false} className={styles.row}>
-                      <span className={styles.identity}>
-                        <span aria-hidden="true" className={styles.monogram}>{initials(player.name)}</span>
-                        <span className={styles.identityText}>
-                          <strong>{player.name}</strong>
-                          <span>{player.riotId ?? "Riot ID hidden"}</span>
-                        </span>
-                      </span>
-                      <Role label="Primary" role={player.primaryRole} />
-                      <Role label="Secondary" role={player.secondaryRole} />
-                      <ChevronRight size={17} aria-hidden="true" className={styles.arrow} />
-                    </Link>
-                  </li>
-                ))}
+                {visible.map((player) => <PlayerRow key={player.id} player={player} />)}
               </ul>
             </>
           ) : (

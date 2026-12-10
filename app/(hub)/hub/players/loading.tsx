@@ -25,25 +25,32 @@ export default function PlayersLoading() {
             </div>
             <div className={styles.results}>
               <div className={styles.columns}>
-                <span className="h-2 w-12 rounded-sm bg-white/15" />
-                <span className="h-2 w-16 rounded-sm bg-white/15" />
-                <span className="h-2 w-20 rounded-sm bg-white/15" />
+                {["Player", "Roles", "ECL rank", "Games", "Solo/Duo", "Flex"].map(label => (
+                  <span key={label} className="h-2 w-12 max-w-full rounded-sm bg-white/15" />
+                ))}
               </div>
               <ul className={styles.list}>
                 {[0, 1, 2, 3, 4, 5].map((row) => (
-                  <li key={row}>
-                    <div className={styles.row}>
-                      <div className={styles.identity}>
-                        <span className="size-9 shrink-0 rounded-md bg-white/10" />
-                        <div className="min-w-0 space-y-1.5">
-                          <div className="h-3 w-20 max-w-full rounded-sm bg-white/15" />
-                          <div className="h-2 w-24 max-w-full rounded-sm bg-white/10" />
-                        </div>
+                  <li key={row} className={styles.row}>
+                    <div className={styles.identity}>
+                      <span className="size-9 shrink-0 rounded-md bg-white/10" />
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="h-3 w-20 max-w-full rounded-sm bg-white/15" />
+                        <div className="h-2 w-24 max-w-full rounded-sm bg-white/10" />
                       </div>
-                      <div className={styles.role}><span className="h-4 w-14 rounded-sm bg-white/10" /></div>
-                      <div className={styles.role}><span className="h-4 w-16 rounded-sm bg-white/10" /></div>
-                      <span className={styles.arrow} />
                     </div>
+                    <div className={styles.roles}>
+                      <span className="h-3 w-14 rounded-sm bg-white/10" />
+                      <span className="h-3 w-16 rounded-sm bg-white/10" />
+                    </div>
+                    <span className={styles.ecl}><span className="inline-block h-4 w-12 rounded-sm bg-white/15" /></span>
+                    <span className={styles.toggle}><span className="h-3 w-14 rounded-sm bg-white/10" /></span>
+                    <div className={styles.moreStats}>
+                      {["Games", "Solo/Duo", "Flex"].map(label => (
+                        <span key={label} className="h-4 w-12 rounded-sm bg-white/10" />
+                      ))}
+                    </div>
+                    <span className={styles.arrow} />
                   </li>
                 ))}
               </ul>
