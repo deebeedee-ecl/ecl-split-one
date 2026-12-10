@@ -21,6 +21,8 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { ProfileImagePreview } from "./ProfileImagePreview";
+import { ScoreboardItem } from "@/components/ScoreboardItem";
+import type { FinalBuildItem } from "@/lib/final-item-slots";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
 import {
   loadPlayerProfile,
@@ -73,7 +75,7 @@ type InhouseProfileData = {
     earnedElo: number;
     inactivityDecay: number;
     displayedElo: number;
-    entries: Array<Omit<InhouseHistoryGame, "role" | "championId">>;
+    entries: Array<Omit<InhouseHistoryGame, "role" | "championId"> & { items?: (FinalBuildItem | null)[] | null }>;
   };
   summary: null | {
     elo: number;
@@ -1611,6 +1613,7 @@ function InhouseMatchHistory({
                   <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Game</th>
                   <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Date</th>
                   <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Champion / role</th>
+                  <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Items</th>
                   <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">Result</th>
                   <th className="px-3 py-3 text-left text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">KDA</th>
                   <th className="px-3 py-3 text-right text-[10px] font-black uppercase tracking-[0.13em] text-[#6b7280]">LP</th>
@@ -1633,6 +1636,17 @@ function InhouseMatchHistory({
                         {game.championId ? <ChampionIcon id={game.championId} size={32} /> : <span className="h-8 w-8 rounded-full bg-white/[0.06]" />}
                         {game.role ? <RoleIcon role={game.role} size={17} /> : <span className="text-xs text-[#6b7280]">—</span>}
                       </div>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      {game.items ? (
+                        <div className="flex items-center gap-1" role="group" aria-label="Final items">
+                          {game.items.map((item, slot) => (
+                            <span key={`${slot}-${item?.id ?? "empty"}`} className={slot === 6 ? "ml-1 flex border-l border-white/15 pl-2" : "flex"}>
+                              <ScoreboardItem itemId={item?.id ?? null} name={item?.name} slot={slot + 1} />
+                            </span>
+                          ))}
+                        </div>
+                      ) : <span className="text-xs text-[#8f97b5]">Not recorded</span>}
                     </td>
                     <td className="px-3 py-3.5">
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${game.isWin ? "bg-[#48f0df]/10 text-[#48f0df]" : "bg-[#ff1728]/10 text-[#ff1728]"}`}>

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { ScoreboardItem } from "@/components/ScoreboardItem";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AlertTriangle, BarChart3, ChevronDown, ChevronUp, Clock3, FilterX, Loader2, RefreshCw, Search, Server, ShieldCheck, Swords, Wifi } from "lucide-react";
 import {
@@ -1246,21 +1247,6 @@ function LiveScoreboard({
 
 function ScoreboardMetric({ label, value }: { label: string; value: string }) {
   return <span aria-label={`${label}: ${value}`} className="min-w-0"><span className="block text-[8px] font-black uppercase tracking-[0.08em] text-[#526176]">{label}</span><span className="mt-0.5 block truncate text-[11px] font-black text-[#cbd5e1]">{value}</span></span>;
-}
-
-function ScoreboardItem({ itemId, slot, size = "scoreboard" }: { itemId: string | null; slot: number; size?: "scoreboard" | "row" | "compact" | "matchup" }) {
-  const [failed, setFailed] = useState(false);
-  const pixels = size === "matchup" ? 38 : size === "row" ? 30 : size === "compact" ? 26 : 22;
-  const sizeStyles = size === "matchup"
-    ? "h-[38px] w-[38px] rounded-lg"
-    : size === "row"
-      ? "h-[30px] w-[30px] rounded-lg"
-      : size === "compact"
-        ? "h-[26px] w-[26px] rounded-md"
-        : "h-[22px] w-[22px] rounded-md";
-  if (!itemId) return <span aria-label={`Empty final item slot ${slot}`} className={`${sizeStyles} shrink-0 border border-white/[0.07] bg-white/[0.025]`} />;
-  if (failed) return <span aria-label={`Item ${itemId} image unavailable`} title={`Item ${itemId} image unavailable`} className={`flex ${sizeStyles} shrink-0 items-center justify-center border border-amber-200/15 bg-amber-200/[0.04] text-[9px] font-black text-amber-100/70`}>?</span>;
-  return <Image src={`/lol/items/${itemId}.png`} alt={`Final item ${itemId}`} title={`Item ${itemId}`} width={pixels} height={pixels} onError={() => setFailed(true)} className={`${sizeStyles} shrink-0 object-cover ring-1 ring-white/[0.07]`} />;
 }
 
 function formatChinaStatsDuration(value: number | null) {

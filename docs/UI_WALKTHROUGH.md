@@ -183,9 +183,11 @@ cover and initials have no image action.
 V2 presents the active ranked-inhouse ledger as **Inhouse Match History** rather
 than making LP the purpose of the section. A compact trend states the season
 baseline, recorded game LP, inactivity deduction, and displayed rating. The
-initial view shows six recent season matches with champion/role, result, KDA,
+initial view shows six recent season matches with champion/role, final items, result, KDA,
 LP change, exact `before → after` rating, and immutable match link. `View all`
-expands the complete personal season ledger on the same page without a nested
+expands the complete personal season ledger. Each recorded build shows the player's six
+inventory slots and separate trinket, with item names on hover. A missing build reads
+`Not recorded`. The table is displayed on the same page without a nested
 vertical scroller. The projection remains read-only, respects Riot ID privacy,
 and provides no write or recalculation action.
 

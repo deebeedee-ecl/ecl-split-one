@@ -1,4 +1,5 @@
 import { formatLzyumiRank, getLzyumiRankRows } from "./hub-profile.ts";
+import { readFinalItemSlots } from "./final-item-slots.ts";
 import { normalizeRiotPart, splitRiotId } from "./riot-id.ts";
 import type { ChinaStatsServerKey } from "./china-stats-servers.ts";
 
@@ -500,13 +501,6 @@ function detailFlag(value: unknown, label: "mvp" | "svp") {
   return normalized === "1" || normalized === "true" || normalized === label;
 }
 
-function detailItems(player: Record<string, unknown>) {
-  return Array.from({ length: 7 }, (_, index) => {
-    const itemId = nonNegativeInteger(player[`zhuangbei${index + 1}`]);
-    return itemId && itemId > 0 && itemId <= 999_999 ? String(itemId) : null;
-  });
-}
-
 function teamMetric(team: Record<string, unknown> | null, key: string) {
   return nonNegativeInteger(team?.[key]);
 }
@@ -575,7 +569,7 @@ export function normalizeChinaStatsLiveDetail({
         score: detailMetric(player, "scoreInfoNum"),
         wasMvp: detailFlag(player.wasMvp, "mvp"),
         wasSvp: detailFlag(player.wasSvp, "svp"),
-        items: detailItems(player),
+        items: readFinalItemSlots(player) ?? Array<null>(7).fill(null),
         searchedPlayer: isSearchedPlayer,
       }];
     }));

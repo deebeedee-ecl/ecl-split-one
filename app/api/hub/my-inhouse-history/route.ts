@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAccountFromRequest } from "@/lib/account-auth";
 import { STARTING_ELO, applyInactivityDecay } from "@/lib/elo";
 import { INHOUSE_MATCH_FILTER } from "@/lib/inhouse-filter";
+import { readFinalItemSlots } from "@/lib/final-item-slots";
+import { describeFinalBuild, readOlderInhouseBuilds } from "@/lib/inhouse-history-items";
 import { prisma } from "@/lib/prisma";
 import { getRankedSeason, rankedSeasonState, type RankedSeason } from "@/lib/ranked-season";
 import { inhouseRawPlayer, inhouseChampionId, normalizeInhouseRole, inhouseScoreboardMetrics } from "@/lib/inhouse-player-display";
@@ -278,6 +280,12 @@ export async function GET(request: NextRequest) {
   const confidence = Math.min(1, summaryStats.length / 5);
   const earnedElo = seasonState?.elo ?? STARTING_ELO;
   const displayedElo = seasonState?.displayElo ?? player.elo;
+  const recentBuilds = new Map(enriched.map(({ stat, raw }) => [stat.id, readFinalItemSlots(raw)]));
+  const olderBuilds = await readOlderInhouseBuilds(
+    prisma,
+    (seasonStats ?? []).filter(stat => !recentBuilds.has(stat.id)).map(stat => stat.id),
+    player,
+  );
   const lpLedger = season && seasonStats ? {
     startingElo: STARTING_ELO,
     gameLp: earnedElo - STARTING_ELO,
@@ -286,6 +294,7 @@ export async function GET(request: NextRequest) {
     displayedElo,
     entries: seasonStats.map((stat) => ({
       id: stat.id,
+      items: describeFinalBuild(recentBuilds.get(stat.id) ?? olderBuilds.get(stat.id) ?? null),
       matchId: stat.matchGame.match.id,
       gameLabel: stat.matchGame.match.roundLabel ?? stat.matchGame.match.matchLabel ?? "IH Game",
       date: stat.createdAt.toISOString(),

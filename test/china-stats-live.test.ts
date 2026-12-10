@@ -595,8 +595,9 @@ test("live lookup renders bounded final-state Matchups on the shared detail budg
 test("live detail scoreboard renders final items, standout markers, damage, score, and duration", async () => {
   const source = await readFile("app/labs/china-stats/ChinaStatsLiveLookupClient.tsx", "utf8");
   assert.match(source, /aria-label="Final items"/);
-  assert.match(source, /Empty final item slot/);
-  assert.match(source, /image unavailable/);
+  const item = await readFile("components/ScoreboardItem.tsx", "utf8");
+  assert.match(item, /Empty final item slot/);
+  assert.match(item, /image unavailable/);
   assert.match(source, /player\.wasMvp/);
   assert.match(source, /player\.wasSvp/);
   assert.match(source, /Numeric post-game score/);
