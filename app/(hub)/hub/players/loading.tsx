@@ -16,6 +16,7 @@ export default function PlayersLoading() {
           <div className={styles.heading}>
             <div className="h-3 w-32 rounded-sm bg-[#36D7FF]/25" />
             <div className="h-9 w-40 max-w-full rounded-sm bg-white/15 lg:h-11" />
+            <div className="h-3 w-[36rem] max-w-full self-center rounded-sm bg-white/10 my-1" />
           </div>
           <div className={styles.panel}>
             <div className={styles.filters}>

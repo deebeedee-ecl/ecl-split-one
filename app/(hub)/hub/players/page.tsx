@@ -14,6 +14,7 @@ import { PlayerDirectory, type DirectoryPlayer } from "./PlayerDirectory";
 import { compareDirectoryNames, directoryStandingsByProfileId } from "./standings";
 
 export const dynamic = "force-dynamic";
+const description = "Verified ECL player profiles, roles, KOOK verification, and League identity records.";
 
 export default async function PlayersPage() {
   const requestHeaders = await headers();
@@ -74,10 +75,10 @@ export default async function PlayersPage() {
         active="players"
         eyebrow="Player Directory"
         title="Players"
-        description="Verified ECL player profiles and roles."
+        description={description}
         hideHeader
       >
-        <PlayerDirectory players={players} />
+        <PlayerDirectory players={players} description={description} />
       </HubShell>
     );
   });

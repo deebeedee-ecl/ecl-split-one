@@ -180,7 +180,7 @@ function PlayerRow({ player, avatarUrl }: { player: DirectoryPlayer; avatarUrl?:
   );
 }
 
-export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
+export function PlayerDirectory({ players, description }: { players: DirectoryPlayer[]; description: string }) {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
   const [primaryOnly, setPrimaryOnly] = useState(false);
@@ -239,6 +239,7 @@ export function PlayerDirectory({ players }: { players: DirectoryPlayer[] }) {
           {players.length} verified {players.length === 1 ? "player" : "players"}
         </span>
         <h1 id="player-directory-title">Players</h1>
+        <p className={styles.description}>{description}</p>
       </header>
       <div className={styles.panel}>
         {players.length > 0 && (
