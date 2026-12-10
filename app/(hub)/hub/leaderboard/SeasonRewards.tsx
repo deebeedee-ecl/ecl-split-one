@@ -1,15 +1,10 @@
-import { ChevronDown, Gift } from "lucide-react";
 import styles from "./RankedLadder.module.css";
 
 export function SeasonRewards() {
   return (
-    <details className={styles.rewards}>
-      <summary>
-        <Gift size={16} aria-hidden="true" />
-        Season rewards
-        <ChevronDown size={16} aria-hidden="true" />
-      </summary>
-      <p>Rewards are based on the final ladder standings.</p>
+    <section>
+      <h2>Season rewards</h2>
+      <p>Based on the final ladder standings.</p>
       <dl className={styles.rewardList}>
         <div>
           <dt>1st place</dt>
@@ -24,6 +19,6 @@ export function SeasonRewards() {
           <dd>150 RMB</dd>
         </div>
       </dl>
-    </details>
+    </section>
   );
 }

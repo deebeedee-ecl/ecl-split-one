@@ -1,9 +1,8 @@
 import { headers } from "next/headers";
 
 import { Prisma } from "@prisma/client";
-import { CalendarDays } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { chinaDayBounds, INACTIVITY_GRACE_DAYS, INACTIVITY_LP_FLOOR, INACTIVITY_LP_LOSS_PER_DAY } from "@/lib/elo";
+import { chinaDayBounds } from "@/lib/elo";
 import { getInhouseLeaderboardRowsWithPeaks } from "@/lib/inhouse-leaderboard";
 import { normalizeHubRole } from "@/lib/hub-profile";
 import { HubShell } from "../_components/HubShell";
@@ -19,7 +18,7 @@ import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 import { RankedPodium } from "./RankedPodium";
 import { StandingsTable } from "./StandingsTable";
 import { LadderDayRefresh } from "./LadderDayRefresh";
-import { SeasonRewards } from "./SeasonRewards";
+import { SeasonInfo } from "./SeasonInfo";
 import type { LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
@@ -111,53 +110,22 @@ export default async function RankedLadderPage() {
       }),
     );
 
-    const hasSeasonAnnouncement = season?.id === "ranked-2026-10-18";
-    const description = hasSeasonAnnouncement
-      ? "Everyone started at 800 LP. Win/loss records and streaks reset, and match history was preserved. Normal LP scoring applies from game one, with no placement bonus."
-      : season
-        ? "Everyone starts at 800 LP. Scoring begins with the first game, and previous matches stay in history."
-        : "ECL ranked inhouse standings, updated after each reported game.";
-
     return (
-      <HubShell active="ladder" eyebrow="Ranked Inhouse" title="Ranked Ladder" description={description} hideHeader>
+      <HubShell active="ladder" eyebrow="Ranked Inhouse" title="Ranked Ladder" description="ECL ranked inhouse standings." hideHeader>
         <div className={styles.ladder}>
           <header className={styles.heading}>
-            <div className={styles.seasonMeta}>
-              <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
-              {hasSeasonAnnouncement && (
-                <p className={styles.seasonDates}>
-                  <span><CalendarDays size={14} aria-hidden="true" /> Season dates</span>
-                  <span>
-                    <time dateTime="2026-10-18">18 October 2026</time>
-                    <span aria-hidden="true">–</span>
-                    <span className="sr-only"> to </span>
-                    <time dateTime="2027-01-14">14 January 2027</time>
-                  </span>
-                </p>
-              )}
-            </div>
+            <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
             <h1>Ranked Ladder</h1>
-            <p className={styles.description}>{description}</p>
-            {ladderRows.length > 0 && (
-              <details className={styles.decayRules}>
-                <summary>How inactivity decay works</summary>
-                <p>The first {INACTIVITY_GRACE_DAYS} midnights in China (UTC+8) after a ranked inhouse game are
-                  penalty-free. Starting the following midnight, you lose up to {INACTIVITY_LP_LOSS_PER_DAY} LP
-                  each day until you reach {INACTIVITY_LP_FLOOR} ELO. Your next ranked inhouse game resets the timer.</p>
-              </details>
-            )}
+            {(season || ladderRows.length > 0) && <SeasonInfo seasonId={season?.id} />}
           </header>
-          <div className={hasSeasonAnnouncement ? styles.withRewards : undefined}>
-            {ladderRows.length > 0 ? (
-              <>
-                <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
-                <RankedPodium rows={ladderRows.slice(0, 3)} />
-              </>
-            ) : (
-              <p className={styles.empty}>The ranked ladder will populate once inhouse games are reported.</p>
-            )}
-            {hasSeasonAnnouncement && <SeasonRewards />}
-          </div>
+          {ladderRows.length > 0 ? (
+            <>
+              <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
+              <RankedPodium rows={ladderRows.slice(0, 3)} />
+            </>
+          ) : (
+            <p className={styles.empty}>The ranked ladder will populate once inhouse games are reported.</p>
+          )}
           {ladderRows.length > 3 && (
             <section className={styles.standings} aria-labelledby="ladder-standings">
               <header className={styles.standingsHeading}>
