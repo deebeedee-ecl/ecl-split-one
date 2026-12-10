@@ -1,3 +1,5 @@
+import type { FinalBuildItem } from "./final-item-slots";
+
 type SnapshotGame = {
   championId?: string | number;
   title?: string;
@@ -5,6 +7,8 @@ type SnapshotGame = {
   isWin?: number;
   wasMvp?: string;
   wasSvp?: string;
+  kda?: string;
+  items?: (FinalBuildItem | null)[] | null;
 };
 
 const roleLabels: Record<string, string> = {
@@ -55,5 +59,7 @@ export function rankedHistoryEntry(game: SnapshotGame, index: number) {
     detail: time?.detail,
     award,
     durationLabel,
+    ...(game.kda ? { kda: game.kda } : {}),
+    ...(Array.isArray(game.items) ? { items: game.items } : {}),
   };
 }

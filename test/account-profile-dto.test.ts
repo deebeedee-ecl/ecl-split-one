@@ -6,6 +6,7 @@ import {
   accountPlayerProfileSelect,
   accountSettingsProfileSelect,
   createPublicRiotIdResolver,
+  displayLzyumiRankedGames,
   publicRiotId,
   toPlayerProfileDto,
   toPublicPlayerProfileDto,
@@ -79,6 +80,33 @@ test("profile DTO keeps only rendered snapshot fields and excludes provider iden
       mapOneInfoList: [{ type: "Solo", tier: "Gold I", winPoint: 32 }],
     },
   });
+});
+
+test("ranked match projections include only the player's saved KDA and named item slots", () => {
+  const saved = {
+    gameId: "private-match-id",
+    championId: 29,
+    rankedDetail: {
+      kda: "5/2/7",
+      itemIds: ["1001", null, "1001", "999999", null, null, "3364"],
+      openId: "private-player-id",
+      otherRoster: [{ kda: "0/3/0" }],
+    },
+  };
+  const dto = displayLzyumiRankedGames({
+    soloGames: [saved, { championId: 1 }],
+    flexGames: [{ championId: 57, rankedDetail: { kda: "0/0/0" } }],
+  });
+
+  assert.deepEqual(dto?.soloGames[0].items?.map((item) => item?.id ?? null), saved.rankedDetail.itemIds);
+  assert.equal(dto?.soloGames[0].items?.[0]?.name, "Boots");
+  assert.equal(dto?.soloGames[0].items?.[3]?.name, "Item 999999");
+  assert.equal(dto?.soloGames[0].kda, "5/2/7");
+  assert.equal(dto?.flexGames[0].kda, "0/0/0");
+  assert.equal(dto?.flexGames[0].items, undefined);
+  assert.equal(dto?.soloGames[1].kda, undefined);
+  assert.equal(dto?.soloGames[1].items, undefined);
+  assert.doesNotMatch(JSON.stringify(dto), /gameId|openId|private-|otherRoster|itemIds/);
 });
 
 test("settings DTO and database projection exclude raw provider snapshots and openId", () => {

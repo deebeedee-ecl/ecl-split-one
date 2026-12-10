@@ -1,13 +1,8 @@
 import { Prisma } from "@prisma/client";
-import catalog from "@/public/lol/items/items.json";
-import { normalizeFinalItemSlots, type FinalBuildItem } from "./final-item-slots";
+import { normalizeFinalItemSlots } from "./final-item-slots";
 import { riotIdKey, splitRiotId } from "./riot-id";
 
-const catalogItems: Record<string, { name: string }> = catalog.data;
-
-export function describeFinalBuild(slots: (string | null)[] | null): (FinalBuildItem | null)[] | null {
-  return slots?.map(id => id ? { id, name: catalogItems[id]?.name ?? `Item ${id}` } : null) ?? null;
-}
+export { describeFinalBuild } from "./final-build-display";
 
 type ItemRow = {
   statId: string;

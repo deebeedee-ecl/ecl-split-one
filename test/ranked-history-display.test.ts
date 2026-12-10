@@ -36,3 +36,14 @@ test("incomplete snapshots keep unknown results and the local clock never suppli
   assert.equal(entry.durationLabel, null);
   assert.equal(rankedHistoryEntry({ titleTime: "2025-02-29 08:00" }, 1).dateLabel, undefined);
 });
+
+test("ranked rows forward KDA and recorded item slots independently for the shared detail view", () => {
+  const items = [null, { id: "1001", name: "Boots" }, null, null, null, null, { id: "3364", name: "Oracle Lens" }];
+  const complete = rankedHistoryEntry({ kda: "4/0/7", items }, 0);
+  assert.equal(complete.kda, "4/0/7");
+  assert.deepEqual(complete.items, items);
+  assert.equal(rankedHistoryEntry({ kda: "0/0/0" }, 1).items, undefined);
+  const emptyBuild = Array(7).fill(null);
+  assert.deepEqual(rankedHistoryEntry({ items: emptyBuild }, 2).items, emptyBuild);
+  assert.equal(rankedHistoryEntry({ items }, 3).kda, undefined);
+});
