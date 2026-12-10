@@ -967,7 +967,7 @@ export default function PlayerProfileView({
               <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[1.65rem] bg-[#24262d] text-3xl font-black text-white ring-[5px] ring-[#191a1f] sm:h-36 sm:w-36 sm:text-4xl">
                 {safeAvatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={safeAvatarUrl} alt="" className="h-full w-full object-cover" />
+                  <img src={safeAvatarUrl} alt="" className="h-full w-full bg-[#101116] object-contain" />
                 ) : (
                   initials
                 )}

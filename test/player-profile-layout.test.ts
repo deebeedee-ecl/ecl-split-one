@@ -64,5 +64,6 @@ test("V2 gives cover and avatar media enough responsive space", async () => {
   assert.match(profile, /h-\[clamp\(13rem,22vw,22rem\)\]/);
   assert.match(profile, /-mt-14[\s\S]*sm:-mt-20/);
   assert.match(profile, /h-28 w-28[\s\S]*sm:h-36 sm:w-36/);
+  assert.match(profile, /safeAvatarUrl[\s\S]*bg-\[#101116\] object-contain/);
   assert.match(profile, /style=\{\{ objectPosition: `50% \$\{bannerPositionY\}%` \}\}/);
 });
