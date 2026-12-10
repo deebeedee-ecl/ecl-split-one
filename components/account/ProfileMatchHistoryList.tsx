@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Clock3 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { ScoreboardItem } from "@/components/ScoreboardItem";
 import type { FinalBuildItem } from "@/lib/final-item-slots";
@@ -74,14 +74,12 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
 }) {
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? entries : entries.slice(0, 6);
-  const showDuration = entries.some(game => game.durationLabel != null);
   const showKda = inhouse || entries.some(game => game.kda != null);
   const showItems = inhouse || entries.some(game => game.items != null);
   const showRating = inhouse || entries.some(game => game.lpChange != null || game.eloAfter != null);
   const columns = [
-    inhouse ? "minmax(4.25rem, 0.65fr)" : "clamp(5rem, 13cqw, 13rem)",
+    inhouse ? "minmax(4.25rem, 0.65fr)" : "clamp(7.5rem, 13cqw, 13rem)",
     "minmax(0, 1.65fr)",
-    showDuration && "minmax(5rem, 0.8fr)",
     showKda && "minmax(4.4rem, 0.8fr)", showItems && "minmax(11.5rem, 1.3fr)",
     showRating && "minmax(4.4rem, 0.7fr)", "1rem",
   ].filter(Boolean).join(" ");
@@ -89,7 +87,6 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
     <div className={styles.history} style={{ "--history-columns": columns } as CSSProperties} data-match-history={inhouse ? "inhouse" : "ranked"}>
       <div aria-hidden="true" className={`${styles.grid} ${styles.headings}`}>
         <span>Result</span><span>{inhouse ? "Champion / Match" : "Champion / Role"}</span>
-        {showDuration && <span>Duration</span>}
         {showKda && <span>KDA</span>}
         {showItems && <span>Final items</span>}
         {showRating && <span className={styles.right}>LP / Rating</span>}
@@ -106,7 +103,15 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
           const summary = (
             <>
               <span className={styles.outcome}>
-                <span className={styles.badge} data-result={outcome}>{outcome}</span>
+                <span className={styles.resultLine}>
+                  <span className={styles.badge} data-result={outcome}>{outcome}</span>
+                  {game.durationLabel && (
+                    <span className={styles.duration}>
+                      <Clock3 aria-hidden="true" size={12} />
+                      <span className="sr-only">Duration </span>{game.durationLabel}
+                    </span>
+                  )}
+                </span>
                 {game.dateLabel && <span className={styles.secondary}>{game.dateLabel}</span>}
               </span>
               <span className={styles.champion}>
@@ -120,9 +125,6 @@ export function ProfileMatchHistoryList({ entries, label, inhouse = false }: {
                   {game.award && <span className={styles.award} data-award={game.award}>{game.award}</span>}
                 </span>
               </span>
-              {showDuration && <span className={styles.duration}>
-                <span className={styles.mobileLabel}>Duration </span>{game.durationLabel ?? "—"}
-              </span>}
               {showKda && <span className={styles.kda}><span className={styles.mobileLabel}>KDA </span>{game.kda ?? "—"}</span>}
               {showItems && <span className={styles.items} role="group" aria-label="Final items">
                 {game.items ? game.items.map((item, slot) => (

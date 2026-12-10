@@ -196,8 +196,8 @@ and provides no write or recalculation action.
 Solo/Duo and Flex use the same full-width history card as ECL. A compact Recent
 Champions strip above the card summarizes the latest ten games in the selected
 queue. Each list initially shows six matches and expands to the available saved
-history. Rows show result, date, champion, reported role and any award. Duration
-has its own column when recorded. Opening a row reveals the saved match time
+history. The Result column groups the outcome badge, recorded duration and date.
+The champion cell shows the reported role and any award. Opening a row reveals the saved match time
 when available. Each queue shows a KDA column when any match supplies KDA and a
 final-items column when any match supplies a build. Opening a row with a build
 shows larger icons for its six inventory slots and trinket. A queue with only
