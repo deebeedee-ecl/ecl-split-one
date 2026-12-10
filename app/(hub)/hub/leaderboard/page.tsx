@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 
 import { Prisma } from "@prisma/client";
+import { CalendarDays } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { chinaDayBounds, INACTIVITY_GRACE_DAYS, INACTIVITY_LP_FLOOR, INACTIVITY_LP_LOSS_PER_DAY } from "@/lib/elo";
 import { getInhouseLeaderboardRowsWithPeaks } from "@/lib/inhouse-leaderboard";
@@ -18,6 +19,7 @@ import { createPublicRiotIdResolver } from "@/lib/account-profile-dto";
 import { RankedPodium } from "./RankedPodium";
 import { StandingsTable } from "./StandingsTable";
 import { LadderDayRefresh } from "./LadderDayRefresh";
+import { SeasonRewards } from "./SeasonRewards";
 import type { LadderRow } from "./ladder-types";
 import styles from "./RankedLadder.module.css";
 
@@ -109,15 +111,26 @@ export default async function RankedLadderPage() {
       }),
     );
 
-    const description = season
-      ? "Everyone starts at 800 LP. Scoring begins with the first game, and previous matches stay in history."
-      : "ECL ranked inhouse standings, updated after each reported game.";
+    const hasSeasonAnnouncement = season?.id === "ranked-2026-10-18";
+    const description = hasSeasonAnnouncement
+      ? "Everyone started at 800 LP. Win/loss records and streaks reset, and match history was preserved. Normal LP scoring applies from game one, with no placement bonus."
+      : season
+        ? "Everyone starts at 800 LP. Scoring begins with the first game, and previous matches stay in history."
+        : "ECL ranked inhouse standings, updated after each reported game.";
 
     return (
       <HubShell active="ladder" eyebrow="Ranked Inhouse" title="Ranked Ladder" description={description} hideHeader>
         <div className={styles.ladder}>
           <header className={styles.heading}>
-            <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
+            <div className={styles.seasonMeta}>
+              <p className={styles.eyebrow}>{season?.name ?? "Ranked Inhouse"}</p>
+              {hasSeasonAnnouncement && (
+                <p className={styles.endDate}>
+                  <CalendarDays size={14} aria-hidden="true" />
+                  Ladder ends <time dateTime="2027-01-14">14 January 2027</time>
+                </p>
+              )}
+            </div>
             <h1>Ranked Ladder</h1>
             <p className={styles.description}>{description}</p>
             {ladderRows.length > 0 && (
@@ -129,22 +142,25 @@ export default async function RankedLadderPage() {
               </details>
             )}
           </header>
-          {ladderRows.length > 0 ? (
-            <>
-              <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
-              <RankedPodium rows={ladderRows.slice(0, 3)} />
-              {ladderRows.length > 3 && (
-                <section className={styles.standings} aria-labelledby="ladder-standings">
-                  <header className={styles.standingsHeading}>
-                    <h2 id="ladder-standings">Standings</h2>
-                    <span>Updated after reports</span>
-                  </header>
-                  <StandingsTable rows={ladderRows.slice(3)} />
-                </section>
-              )}
-            </>
-          ) : (
-            <p className={styles.empty}>The ranked ladder will populate once inhouse games are reported.</p>
+          <div className={hasSeasonAnnouncement ? styles.withRewards : undefined}>
+            {ladderRows.length > 0 ? (
+              <>
+                <LadderDayRefresh dayEndsAt={data.dayEndsAt} />
+                <RankedPodium rows={ladderRows.slice(0, 3)} />
+              </>
+            ) : (
+              <p className={styles.empty}>The ranked ladder will populate once inhouse games are reported.</p>
+            )}
+            {hasSeasonAnnouncement && <SeasonRewards />}
+          </div>
+          {ladderRows.length > 3 && (
+            <section className={styles.standings} aria-labelledby="ladder-standings">
+              <header className={styles.standingsHeading}>
+                <h2 id="ladder-standings">Standings</h2>
+                <span>Updated after reports</span>
+              </header>
+              <StandingsTable rows={ladderRows.slice(3)} />
+            </section>
           )}
         </div>
       </HubShell>

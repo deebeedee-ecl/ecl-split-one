@@ -4,6 +4,10 @@
   color: #f3f8ff;
 }
 .heading { margin-bottom: 1.15rem; }
+.seasonMeta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; }
+.endDate { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; color: #b2c5db; font-size: .78rem; }
+.endDate svg { color: #82cef0; }
+.endDate time { font-weight: 650; color: #dcecff; }
 .eyebrow, .arenaHeader > span {
   color: #77d9ff;
   font-size: .68rem;
@@ -180,8 +184,61 @@
 .standingsHeading { margin-bottom: .65rem; }
 .standingsHeading > span { color: #abc2d9; font-size: .75rem; }
 .empty { padding: 1.25rem; border: 1px solid #254468; border-radius: .5rem; background: #091e3f; color: #c4d8ed; }
+.withRewards :is(.arena, .empty) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.rewards {
+  border: 1px solid #284c77;
+  border-top: 0;
+  border-radius: 0 0 .8rem .8rem;
+  background: #0b203d;
+}
+.rewards summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .45rem 1rem;
+  color: #d4e9ff;
+  font-size: .84rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.rewards summary::-webkit-details-marker { display: none; }
+.rewards summary:hover { color: white; }
+.rewards summary:focus-visible { outline: 2px solid #59dbff; outline-offset: -3px; }
+.rewards summary svg:first-child { color: #91d5ff; }
+.rewards summary svg:last-child { margin-left: auto; }
+.rewards[open] summary svg:last-child { transform: rotate(180deg); }
+.rewards > p { padding-inline: 1rem; color: #bad0e5; font-size: .78rem; }
+.rewardList {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: .8rem 1.25rem;
+  margin: .75rem 1rem 1rem;
+}
+.rewardList > div { border-inline-start: 2px solid #edb794; padding-inline-start: .65rem; }
+.rewardList > div:first-child { border-color: #ffdf90; }
+.rewardList > div:nth-child(2) { border-color: #c3d8ee; }
+.rewardList dt { color: #bdd1e5; font-size: .72rem; }
+.rewardList dd { color: #f2f7fd; font-size: .88rem; font-weight: 650; }
+.rewardList small { color: #bdd1e5; font-weight: 400; font-size: .78rem; }
+
+/* Keep each prize under its medal on the full desktop podium. */
+@container (width > 41rem) {
+  .withRewards:has(.podium[data-places="3"]) .rewardList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(.3rem, .8cqi, .75rem);
+    width: calc(100% - 2 * clamp(.85rem, 3cqi, 3rem));
+    max-width: 72rem;
+    margin-inline: auto;
+  }
+  .withRewards:has(.podium[data-places="3"]) .rewardList > div:first-child { grid-area: 1 / 2; }
+  .withRewards:has(.podium[data-places="3"]) .rewardList > div:nth-child(2) { grid-area: 1 / 1; }
+}
 
 @container (max-width: 41rem) {
+  .rewardList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rewardList > div:first-child { grid-column: 1 / -1; }
   .arena { padding: .8rem; }
   .podium, .podium[data-places] {
     grid-template-columns: minmax(0, 1fr);
