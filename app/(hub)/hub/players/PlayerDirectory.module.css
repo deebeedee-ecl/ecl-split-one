@@ -90,7 +90,7 @@
   font-weight: 600;
 }
 .roleFilter select option { color: #f3f3f6; background: #22232a; }
-.roleFilter svg { position: absolute; right: .65rem; pointer-events: none; }
+.roleFilter svg { position: absolute; right: .65rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
 
 .panel {
   overflow: hidden;
@@ -153,7 +153,7 @@
   font-weight: 600;
   line-height: 1.4;
 }
-.roleValue img { width: 1rem; height: 1rem; object-fit: contain; }
+.roleValue img { width: 1rem; height: 1rem; object-fit: contain; filter: brightness(1.45); }
 .roleLabel {
   position: absolute;
   width: 1px;
@@ -196,7 +196,7 @@
   .roleFilter select { width: 100%; padding: .95rem 1.7rem .12rem .7rem; }
   .columns { display: none; }
   .row {
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr) 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 1rem;
     gap: .45rem .6rem;
     padding: .7rem .85rem;
   }
@@ -210,9 +210,13 @@
     overflow: visible;
     clip-path: none;
     color: var(--muted);
-    font-size: .66rem;
+    font-size: .72rem;
   }
   .roleValue { padding: .08rem .3rem; font-size: .72rem; }
   .roleValue img { width: .85rem; height: .85rem; }
   .filterSummary, .paging { padding-inline: .8rem; }
+}
+
+@container (max-width: 19rem) {
+  .role { flex-direction: column; align-items: start; }
 }
