@@ -130,6 +130,7 @@ The authenticated desktop and mobile pass confirmed that this is a large event m
 - Solo/Duo and Flex rank context from a validated provider snapshot;
 - ECL inhouse ELO, ladder rank, W/L, average KDA, and data freshness state;
 - performance radar, role stats, top inhouse champions, and awards;
+- current-season teammate synergies and opponent records on the ECL Inhouse tab, with links to the corresponding two-player lookup;
 - reported champion/ranked-game snapshot;
 - personal inhouse match-history preview;
 - an owner-only `Refresh stats` action when the verified snapshot is stale or incomplete;
@@ -163,6 +164,8 @@ Navigation from the player directory or ladder into a public player profile
 uses the Players route loading boundary, so dynamic profile reads provide an
 immediate accessible loading state and can be partially prefetched without
 eagerly requesting every profile.
+
+`/hub/players/explorer` opens from the Players directory header or the Synergies & matchups card on a profile. Select two players and **With** for games on the same team or **Against** for games on opposite teams. Wins and losses are from the first player's perspective. **Overall** includes eligible ranked inhouse games regardless of position. **Role combo** selects the recorded 5v5 position of each player. The profile's lane matchups compare the same position on both sides. A profile row opens the Explorer with that pair, relationship and any role filters already selected.
 
 The own and public player profiles default to the reversible V2 presentation.
 The generic Hub page title is hidden for V2, the player banner spans the profile
