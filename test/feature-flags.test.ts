@@ -13,10 +13,6 @@ test("registry inventories every active feature flag with operational metadata",
     featureFlagRegistry.map((definition) => definition.environmentKey).sort(),
     [
       "CHINA_STATS_BROKER_ENABLED",
-      "CHINA_STATS_LADDER_INGEST_ENABLED",
-      "CHINA_STATS_PREVIEW_ENABLED",
-      "CHINA_STATS_SNAPSHOT_READ_ENABLED",
-      "CHINA_STATS_SNAPSHOT_REFRESH_ENABLED",
       "LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED",
       "LZYUMI_VIEWER_REFRESH_ENABLED",
       "PLAYER_PROFILE_LAYOUT_V2_ENABLED",
@@ -46,14 +42,6 @@ test("the committed environment template cannot add an unregistered enabled swit
 });
 
 test("disabled-by-default web flags preserve their legacy parsing contracts", () => {
-  assert.equal(resolveBooleanFeatureFlag("china-stats.ladder-ingest", { environment: {} }), false);
-  assert.equal(resolveBooleanFeatureFlag("china-stats.ladder-ingest", {
-    environment: { CHINA_STATS_LADDER_INGEST_ENABLED: "TRUE" },
-  }), false);
-  assert.equal(resolveBooleanFeatureFlag("china-stats.ladder-ingest", {
-    environment: { CHINA_STATS_LADDER_INGEST_ENABLED: "true" },
-  }), true);
-
   for (const value of ["1", " true ", "YES", "on"]) {
     assert.equal(resolveBooleanFeatureFlag("china-stats.broker", {
       environment: { CHINA_STATS_BROKER_ENABLED: value },
@@ -63,25 +51,12 @@ test("disabled-by-default web flags preserve their legacy parsing contracts", ()
     environment: { CHINA_STATS_BROKER_ENABLED: "enabled" },
   }), false);
 
-  assert.equal(resolveBooleanFeatureFlag("china-stats.snapshot-read", {
-    environment: { CHINA_STATS_SNAPSHOT_READ_ENABLED: " TRUE " },
-  }), true);
   assert.equal(resolveBooleanFeatureFlag("lzyumi.manual-refresh-permits", {
     environment: { LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED: " TRUE " },
   }), false);
 });
 
-test("preview and privacy flags keep their safe nonstandard fallbacks", () => {
-  assert.equal(resolveBooleanFeatureFlag("china-stats.preview", {
-    environment: { NODE_ENV: "development" },
-  }), true);
-  assert.equal(resolveBooleanFeatureFlag("china-stats.preview", {
-    environment: { NODE_ENV: "production" },
-  }), false);
-  assert.equal(resolveBooleanFeatureFlag("china-stats.preview", {
-    environment: { NODE_ENV: "development", CHINA_STATS_PREVIEW_ENABLED: "false" },
-  }), false);
-
+test("privacy and player layout flags keep their safe fallbacks", () => {
   assert.equal(resolveBooleanFeatureFlag("riot-id.privacy", { environment: {} }), true);
   assert.equal(resolveBooleanFeatureFlag("riot-id.privacy", {
     environment: { RIOT_ID_PRIVACY_ENABLED: "FALSE" },

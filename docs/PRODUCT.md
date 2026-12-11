@@ -83,8 +83,6 @@ ELO/LP and match history belong to the stable ECL player identity, not an email,
 
 Viewer refresh never accepts provider data from the viewer's browser. ECL's report-engine broker verifies the stored target's full Riot ID, China server, and `openId`, and a dedicated durable requester/target job applies strict cross-instance cooldowns, rolling budgets, deduplication, lease ownership, and atomic snapshot replacement. The target does not opt in separately; every refreshed public response passes the same feature-flagged Riot ID publication policy as the rest of the Hub. The owner path remains independent and higher priority.
 
-China Stats continues to provide a separate read-only analytics journey. Its in-memory capability is not durable profile-write authorization and cannot bypass the viewer-refresh job boundary.
-
 Tournament registration and approved-result identities are immutable event evidence; a later Hub rename never rewrites them. Public registration, roster, and result projections use the same feature-flagged Riot ID publication policy as profiles and leaderboards. `RIOT_ID_PRIVACY_ENABLED=true` preserves stored `showRiotId` choices and the matching-duplicate fail-closed rule. An explicitly reviewed `false` value publishes registered participants' immutable snapshot Riot IDs while retaining their stored choices for rollback. Admin/review flows always retain the exact stored snapshot. An unregistered guest has no ECL profile or publication choice, so the guest's full Riot ID remains private evidence while the approved display label, substitute status, and competitive result remain public.
 
 ## Current navigation

@@ -159,5 +159,5 @@ test("Railway mode without a project token fails closed before client initializa
   await provider.initialize();
   assert.equal(initialized, false);
   assert.equal(provider.getDiagnostics().failureCode, "missing-project-token");
-  assert.equal(provider.evaluateBoolean("china-stats.snapshot-refresh").value, false);
+  assert.equal(provider.evaluateBoolean("lzyumi.viewer-refresh").value, false);
 });

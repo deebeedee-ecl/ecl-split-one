@@ -6,7 +6,8 @@
   "main": "worker.js",
   "scripts": {
     "start": "node worker.js",
-    "start:china-stats-broker": "node worker.js --serve-china-stats-broker",
+    "start:game-finder-broker": "node worker.js --serve-game-finder-broker",
+    "start:china-stats-broker": "node worker.js --serve-game-finder-broker",
     "discover:inhouse": "node worker.js --discover-inhouse",
     "test": "node --test test/*.test.cjs"
   },

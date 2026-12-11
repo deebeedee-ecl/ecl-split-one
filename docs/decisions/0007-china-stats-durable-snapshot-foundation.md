@@ -1,6 +1,6 @@
 # ADR 0007: Durable snapshot foundation for China Stats
 
-- Status: Accepted for staged implementation
+- Status: historical. ECL retired these runtime paths. The original database migrations and tables are retained.
 - Date: 2026-12-06
 
 ## Context

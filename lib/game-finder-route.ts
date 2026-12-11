@@ -2,10 +2,10 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import {
-  ChinaStatsBrokerClientError,
-  chinaStatsBrokerSubject,
+  GameFinderBrokerError,
+  gameFinderBrokerSubject,
   searchCustomGamesThroughBroker,
-} from "./china-stats-broker";
+} from "./game-finder-broker";
 import { splitRiotId } from "./riot-id";
 
 const SUPPORTED_AREA_IDS = new Set([1, 3, 4, 14, 16, 30, 31]);
@@ -51,11 +51,11 @@ export async function handleGameFinderSearch(request: Request) {
       areaId,
       targetDate,
       dayWindow,
-      subject: chinaStatsBrokerSubject(`game-finder:${callerAddress}`),
+      subject: gameFinderBrokerSubject(`game-finder:${callerAddress}`),
     });
     return NextResponse.json(result, { headers: responseHeaders });
   } catch (error) {
-    const known = error instanceof ChinaStatsBrokerClientError;
+    const known = error instanceof GameFinderBrokerError;
     return NextResponse.json(
       { message: known ? error.message : "The custom-game lookup is temporarily unavailable." },
       {

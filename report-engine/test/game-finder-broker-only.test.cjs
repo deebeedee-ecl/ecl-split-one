@@ -29,7 +29,7 @@ function waitForListening(child, timeoutMs = 10_000) {
     }, timeoutMs);
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
-      if (stdout.includes("China Stats read-only broker listening")) {
+      if (stdout.includes("Game Finder broker listening")) {
         clearTimeout(timeout);
         resolve();
       }
@@ -44,12 +44,13 @@ function waitForListening(child, timeoutMs = 10_000) {
   });
 }
 
-test("broker-only mode starts without report or database credentials", async (t) => {
+async function checkBrokerOnly(t, command) {
   const port = await reservePort();
-  const child = spawn(process.execPath, ["worker.js", "--serve-china-stats-broker"], {
+  const child = spawn(process.execPath, ["worker.js", command], {
     cwd: path.resolve(__dirname, ".."),
     env: {
       ...process.env,
+      ECL_FEATURE_FLAG_PROVIDER: "environment",
       CHINA_STATS_BROKER_ENABLED: "true",
       CHINA_STATS_BROKER_SECRET: "synthetic-broker-only-secret",
       ECL_JOB_SECRET: "",
@@ -62,7 +63,7 @@ test("broker-only mode starts without report or database credentials", async (t)
   t.after(() => child.kill());
 
   await waitForListening(child);
-  const response = await fetch(`http://127.0.0.1:${port}/china-stats/lookup`, {
+  const response = await fetch(`http://127.0.0.1:${port}/game-finder/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
@@ -73,4 +74,8 @@ test("broker-only mode starts without report or database credentials", async (t)
     code: "unauthorized",
     message: "Unauthorized.",
   });
-});
+}
+
+for (const command of ["--serve-game-finder-broker", "--serve-china-stats-broker"]) {
+  test(`${command} serves Game Finder without report or database credentials`, (t) => checkBrokerOnly(t, command));
+}

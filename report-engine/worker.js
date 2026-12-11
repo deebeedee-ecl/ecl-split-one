@@ -18,8 +18,8 @@ const {
   lzyumiInfoUrl: buildLzyumiInfoUrl,
   lzyumiRecentUrl: buildLzyumiRecentUrl,
 } = require("./lzyumi-client.cjs");
-const { startChinaStatsBrokerServer } = require("./china-stats-broker-server.cjs");
-const { ChinaStatsBrokerError, createChinaStatsBroker } = require("./china-stats-broker.cjs");
+const { startGameFinderBrokerServer } = require("./game-finder-broker-server.cjs");
+const { GameFinderBrokerError } = require("./game-finder-broker.cjs");
 const { processViewerRefreshJob } = require("./viewer-refresh-worker.cjs");
 const {
   mapWithConcurrency,
@@ -123,9 +123,6 @@ const LZYUMI_DETAIL_REQUEST_LIMIT = Number(process.env.REPORT_ENGINE_LZYUMI_DETA
 const LZYUMI_PRESSURE_COOLDOWN_MS = Number(process.env.REPORT_ENGINE_LZYUMI_PRESSURE_COOLDOWN_MS || 60_000);
 const CHINA_STATS_BROKER_SECRET = clean(process.env.CHINA_STATS_BROKER_SECRET);
 const CHINA_STATS_BROKER_PORT = Number(process.env.PORT || process.env.CHINA_STATS_BROKER_PORT || 3000);
-const CHINA_STATS_BROKER_TTL_MS = Number(process.env.CHINA_STATS_BROKER_TTL_MS || 5 * 60_000);
-const CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT || 6);
-const CHINA_STATS_BROKER_DETAIL_RATE_LIMIT = Number(process.env.CHINA_STATS_BROKER_DETAIL_RATE_LIMIT || 20);
 const REPORT_CANDIDATE_LIMIT = Number(process.env.REPORT_ENGINE_CANDIDATE_LIMIT || 24);
 const REQUIRED_MATCHES = Number(process.env.REPORT_ENGINE_REQUIRED_MATCHES || 8);
 const REPORT_GAME_EARLY_GRACE_MS = Number(process.env.REPORT_ENGINE_EARLY_GRACE_MINUTES || 10) * 60 * 1000;
@@ -165,7 +162,7 @@ const lzyumiDiscoveryCooldown = createProviderPressureCooldown({
 let championNamesPromise = null;
 let wegameTicketState = null;
 let wegameTicketPromise = null;
-let chinaStatsBrokerServer = null;
+let gameFinderBrokerServer = null;
 const INVISIBLE_CONTROL_PATTERN = /[\p{Cc}\p{Cf}]/gu;
 const RIOT_KEY_SPACING_PATTERN = /[\s\p{Zs}\u1160\uFFA0]+/gu;
 
@@ -177,12 +174,8 @@ function lzyumiViewerRefreshEnabled() {
   return resolveBooleanFeatureFlag("lzyumi.viewer-refresh");
 }
 
-function chinaStatsBrokerEnabled() {
+function gameFinderBrokerEnabled() {
   return resolveBooleanFeatureFlag("china-stats.broker");
-}
-
-function chinaStatsSnapshotRefreshEnabled() {
-  return resolveBooleanFeatureFlag("china-stats.snapshot-refresh");
 }
 
 function normalize(value) {
@@ -1707,7 +1700,7 @@ async function fetchDetailForSource(source, game, {
   }
 }
 
-async function fetchChinaStatsRecent(openId, areaId) {
+async function fetchProviderRecentStats(openId, areaId) {
   const url = buildLzyumiRecentUrl({
     baseUrl: LZYUMI_BASE,
     openId,
@@ -1725,7 +1718,7 @@ async function fetchChinaStatsRecent(openId, areaId) {
   );
 }
 
-function chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId, openId = null) {
+function providerLookupPlayer(requestedRiotId, areaId, openId = null) {
   const { name, tag } = parseRiotId(requestedRiotId);
   return {
     displayName: name,
@@ -1736,15 +1729,15 @@ function chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId, openId = null)
   };
 }
 
-async function chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId }) {
-  const requestedPlayer = chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId);
+async function lookupVerifiedProviderProfile({ riotId: requestedRiotId, areaId }) {
+  const requestedPlayer = providerLookupPlayer(requestedRiotId, areaId);
   const profileSource = await fetchRecentGamesForPlayerViaLzyumi(requestedPlayer, {
     filters: [1],
     allCount: 20,
     allowEmptyGames: true,
   });
   if (!profileSource?.profile || !profileSource.openId) {
-    throw new ChinaStatsBrokerError("The provider could not verify the exact Riot ID.", {
+    throw new GameFinderBrokerError("The provider could not verify the exact Riot ID.", {
       status: 404,
       code: "identity_not_found",
     });
@@ -1758,7 +1751,7 @@ async function chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId }
     areaId,
     resolvedRiotIdMatches,
   })) {
-    throw new ChinaStatsBrokerError("The provider resolved a different China Stats identity.", {
+    throw new GameFinderBrokerError("The provider resolved a different player identity.", {
       status: 409,
       code: "identity_mismatch",
     });
@@ -1772,24 +1765,8 @@ async function chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId }
   };
 }
 
-async function chinaStatsBrokerTimedProviderRead(operation) {
-  const startedAt = performance.now();
-  try {
-    const value = await operation();
-    return {
-      durationMs: Math.max(0, performance.now() - startedAt),
-      outcome: { status: "fulfilled", value },
-    };
-  } catch (reason) {
-    return {
-      durationMs: Math.max(0, performance.now() - startedAt),
-      outcome: { status: "rejected", reason },
-    };
-  }
-}
-
-async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, openId, profile }) {
-  const verifiedPlayer = chinaStatsBrokerRequestedPlayer(requestedRiotId, areaId, openId);
+async function loadViewerRefreshHistory({ riotId: requestedRiotId, areaId, openId, profile }) {
+  const verifiedPlayer = providerLookupPlayer(requestedRiotId, areaId, openId);
   if (!sourceMatchesExpectedIdentity({
     player: verifiedPlayer,
     profile,
@@ -1797,7 +1774,7 @@ async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, op
     areaId,
     resolvedRiotIdMatches,
   })) {
-    throw new ChinaStatsBrokerError("The provider resolved a different China Stats identity.", {
+    throw new GameFinderBrokerError("The provider resolved a different player identity.", {
       status: 409,
       code: "identity_mismatch",
     });
@@ -1815,14 +1792,11 @@ async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, op
     if (!source) throw new LzyumiResponseError("Match history could not be verified.", null, { reason: "identity-mismatch" });
     return { code: 1, data: source.games };
   };
-  const [soloTimed, flexTimed, recentTimed] = await Promise.all([
-    chinaStatsBrokerTimedProviderRead(() => fetchQueue(2)),
-    chinaStatsBrokerTimedProviderRead(() => fetchQueue(3)),
-    chinaStatsBrokerTimedProviderRead(() => fetchChinaStatsRecent(openId, areaId)),
+  const [solo, flex, recent] = await Promise.allSettled([
+    fetchQueue(2),
+    fetchQueue(3),
+    fetchProviderRecentStats(openId, areaId),
   ]);
-  const solo = soloTimed.outcome;
-  const flex = flexTimed.outcome;
-  const recent = recentTimed.outcome;
   const queueOutcome = (outcome) => outcome.status === "fulfilled"
     ? { status: "available", value: outcome.value }
     : { status: "unavailable" };
@@ -1838,17 +1812,12 @@ async function chinaStatsBrokerLoadHistory({ riotId: requestedRiotId, areaId, op
       SOLO_DUO: queueOutcome(solo),
       FLEX: queueOutcome(flex),
     },
-    timings: {
-      soloMs: soloTimed.durationMs,
-      flexMs: flexTimed.durationMs,
-      recentMs: recentTimed.durationMs,
-    },
   };
 }
 
-async function chinaStatsBrokerLookupProvider(input) {
-  const profile = await chinaStatsBrokerLookupProfile(input);
-  const history = await chinaStatsBrokerLoadHistory({
+async function lookupViewerRefreshSnapshot(input) {
+  const profile = await lookupVerifiedProviderProfile(input);
+  const history = await loadViewerRefreshHistory({
     riotId: profile.resolvedRiotId,
     areaId: profile.areaId,
     openId: profile.openId,
@@ -1857,24 +1826,9 @@ async function chinaStatsBrokerLookupProvider(input) {
   return { ...profile, ...history, profile: profile.profile };
 }
 
-async function chinaStatsBrokerFetchDetail({ riotId: requestedRiotId, areaId, openId, gameId }) {
-  const { name, tag } = parseRiotId(requestedRiotId);
-  return fetchDetailForSource({
-    player: {
-      displayName: name,
-      riotName: name,
-      riotTag: tag,
-      chinaServerId: areaId,
-      openId,
-    },
-    areaId,
-    openId,
-  }, { gameId });
-}
-
-async function chinaStatsBrokerFindCustomGames({ riotId: requestedRiotId, areaId, targetDate, dayWindow }) {
-  const profile = await chinaStatsBrokerLookupProfile({ riotId: requestedRiotId, areaId });
-  const player = chinaStatsBrokerRequestedPlayer(profile.resolvedRiotId, areaId, profile.openId);
+async function findCustomGames({ riotId: requestedRiotId, areaId, targetDate, dayWindow }) {
+  const profile = await lookupVerifiedProviderProfile({ riotId: requestedRiotId, areaId });
+  const player = providerLookupPlayer(profile.resolvedRiotId, areaId, profile.openId);
   const source = await fetchRecentGamesForPlayerViaLzyumi(player, {
     filters: LZYUMI_FILTERS,
     allCount: 20,
@@ -1884,7 +1838,7 @@ async function chinaStatsBrokerFindCustomGames({ riotId: requestedRiotId, areaId
     lookupByOpenIdOnly: true,
   });
   if (!source) {
-    throw new ChinaStatsBrokerError("The provider history could not be verified.", {
+    throw new GameFinderBrokerError("The provider history could not be verified.", {
       status: 502,
       code: "provider_unavailable",
     });
@@ -1913,77 +1867,29 @@ async function chinaStatsBrokerFindCustomGames({ riotId: requestedRiotId, areaId
   };
 }
 
-function startChinaStatsBrokerIfEnabled() {
-  if (!chinaStatsBrokerEnabled()) return null;
-  if (chinaStatsBrokerServer) return chinaStatsBrokerServer;
+function startGameFinderBrokerIfEnabled() {
+  if (!gameFinderBrokerEnabled()) return null;
+  if (gameFinderBrokerServer) return gameFinderBrokerServer;
   if (!CHINA_STATS_BROKER_SECRET) {
-    throw new Error("CHINA_STATS_BROKER_SECRET is required when the China Stats broker is enabled.");
+    throw new Error("CHINA_STATS_BROKER_SECRET is required when the Game Finder broker is enabled.");
   }
   if (!Number.isInteger(CHINA_STATS_BROKER_PORT) || CHINA_STATS_BROKER_PORT < 1 || CHINA_STATS_BROKER_PORT > 65_535) {
-    throw new Error("China Stats broker port is invalid.");
+    throw new Error("Game Finder broker port is invalid.");
   }
-  chinaStatsBrokerServer = startChinaStatsBrokerServer({
+  gameFinderBrokerServer = startGameFinderBrokerServer({
     port: CHINA_STATS_BROKER_PORT,
     secret: CHINA_STATS_BROKER_SECRET,
-    isEnabled: chinaStatsBrokerEnabled,
-    lookupPlayer: chinaStatsBrokerLookupProvider,
-    lookupProfile: chinaStatsBrokerLookupProfile,
-    loadHistory: chinaStatsBrokerLoadHistory,
-    fetchDetail: chinaStatsBrokerFetchDetail,
-    findCustomGames: chinaStatsBrokerFindCustomGames,
-    capabilityTtlMs: CHINA_STATS_BROKER_TTL_MS,
-    maxUniqueDetails: 5,
-    lookupRateLimit: CHINA_STATS_BROKER_LOOKUP_RATE_LIMIT,
-    detailRateLimit: CHINA_STATS_BROKER_DETAIL_RATE_LIMIT,
+    isEnabled: gameFinderBrokerEnabled,
+    findCustomGames,
   });
-  return chinaStatsBrokerServer;
+  return gameFinderBrokerServer;
 }
 
-function serveChinaStatsBrokerOnly() {
-  if (!chinaStatsBrokerEnabled()) {
+function serveGameFinderBrokerOnly() {
+  if (!gameFinderBrokerEnabled()) {
     throw new Error("CHINA_STATS_BROKER_ENABLED must be true in broker-only mode.");
   }
-  startChinaStatsBrokerIfEnabled();
-}
-
-async function debugCheckChinaStatsBroker() {
-  const requestedRiotId = cliValue("--check-china-stats-broker");
-  const areaId = Number(cliValue("--area-id", "1")) || 1;
-  if (!requestedRiotId) {
-    throw new Error('Usage: node worker.js --check-china-stats-broker "Name#Tag" --area-id 1');
-  }
-  const broker = createChinaStatsBroker({
-    secret: "diagnostic-only",
-    lookupPlayer: chinaStatsBrokerLookupProvider,
-    fetchDetail: chinaStatsBrokerFetchDetail,
-  });
-  const lookup = await broker.lookup({
-    authorization: "Bearer diagnostic-only",
-    subject: "diagnostic:approved-player",
-    body: { riotId: requestedRiotId, areaId },
-  });
-  const matches = [
-    ...(lookup.queues.SOLO_DUO.status === "available" ? lookup.queues.SOLO_DUO.value.data : []),
-    ...(lookup.queues.FLEX.status === "available" ? lookup.queues.FLEX.value.data : []),
-  ];
-  let detailSucceeded = false;
-  if (matches[0]?.gameId) {
-    await broker.detail({
-      authorization: "Bearer diagnostic-only",
-      subject: "diagnostic:approved-player",
-      body: { capability: lookup.capability, matchHandle: matches[0].gameId },
-    });
-    detailSucceeded = true;
-  }
-  console.log(JSON.stringify({
-    identityVerified: true,
-    areaId: lookup.areaId,
-    soloRows: lookup.queues.SOLO_DUO.status === "available" ? lookup.queues.SOLO_DUO.value.data.length : null,
-    flexRows: lookup.queues.FLEX.status === "available" ? lookup.queues.FLEX.value.data.length : null,
-    recentAvailable: Boolean(lookup.recent),
-    detailAttempted: matches.length > 0,
-    detailSucceeded,
-  }));
+  startGameFinderBrokerIfEnabled();
 }
 
 function findDetailPlayerForSource(source, detail) {
@@ -2748,7 +2654,7 @@ async function processNextViewerRefreshJob() {
 
   const result = await processViewerRefreshJob({
     job,
-    lookupProvider: chinaStatsBrokerLookupProvider,
+    lookupProvider: lookupViewerRefreshSnapshot,
     finalize: async (input) => {
       const response = await sitePost(
         "/api/jobs/lzyumi-viewer-refresh",
@@ -2768,106 +2674,6 @@ async function processNextViewerRefreshJob() {
   return true;
 }
 
-function chinaStatsRefreshFailureCode(error) {
-  if (error instanceof ChinaStatsBrokerError) {
-    if (error.code === "identity_not_found") return "IDENTITY_NOT_FOUND";
-    if (error.code === "identity_mismatch") return "IDENTITY_MISMATCH";
-    if (error.code === "rate_limited" || error.code === "provider_pressure") return "PROVIDER_PRESSURE";
-    if (error.code === "provider_unavailable") return "PROVIDER_UNAVAILABLE";
-  }
-  return "INTERNAL_ERROR";
-}
-
-async function processNextChinaStatsRefreshJob() {
-  if (!chinaStatsSnapshotRefreshEnabled()) return;
-  const { job } = await siteGet("/api/jobs/china-stats-refresh");
-  if (!job) return;
-
-  const internalSecret = "china-stats-refresh-internal";
-  const broker = createChinaStatsBroker({
-    secret: internalSecret,
-    lookupProfile: chinaStatsBrokerLookupProfile,
-    loadHistory: chinaStatsBrokerLoadHistory,
-    fetchDetail: chinaStatsBrokerFetchDetail,
-    lookupRateLimit: 2,
-    detailRateLimit: 2,
-  });
-  const input = {
-    authorization: `Bearer ${internalSecret}`,
-    subject: "refresh:durable-worker",
-  };
-  try {
-    if (job.kind === "DETAIL") {
-      const detail = await broker.detailReference({
-        ...input,
-        body: {
-          riotId: job.target.riotId,
-          areaId: job.target.areaId,
-          openId: job.target.openId,
-          providerGameId: job.target.providerGameId,
-        },
-      });
-      const finalized = await sitePost("/api/jobs/china-stats-refresh", {
-        action: "DETAIL_SUCCEEDED",
-        jobId: job.id,
-        leaseToken: job.leaseToken,
-        detail,
-      }, 30_000);
-      console.log(JSON.stringify({
-        schemaVersion: 1,
-        event: "ecl.china-stats.refresh-job",
-        terminal: clean(finalized?.result?.status).toLowerCase() || "unknown",
-        terminalCode: clean(finalized?.result?.terminalCode) || "UNKNOWN",
-      }));
-      return;
-    }
-    const profile = await broker.profile({
-      ...input,
-      body: { riotId: job.target.riotId, areaId: job.target.areaId },
-    });
-    await sitePost("/api/jobs/china-stats-refresh", {
-      action: "PROFILE_READY",
-      jobId: job.id,
-      leaseToken: job.leaseToken,
-      profile,
-    }, 30_000);
-    const snapshot = await broker.snapshotHistory({
-      ...input,
-      body: { capability: profile.capability },
-    });
-    const finalized = await sitePost("/api/jobs/china-stats-refresh", {
-      action: "SUCCEEDED",
-      jobId: job.id,
-      leaseToken: job.leaseToken,
-      snapshot,
-    }, 30_000);
-    console.log(JSON.stringify({
-      schemaVersion: 1,
-      event: "ecl.china-stats.refresh-job",
-      terminal: clean(finalized?.result?.status).toLowerCase() || "unknown",
-      terminalCode: clean(finalized?.result?.terminalCode) || "UNKNOWN",
-    }));
-  } catch (error) {
-    const terminalCode = chinaStatsRefreshFailureCode(error);
-    try {
-      await sitePost("/api/jobs/china-stats-refresh", {
-        action: "FAILED",
-        jobId: job.id,
-        leaseToken: job.leaseToken,
-        terminalCode,
-      }, 30_000);
-    } catch {
-      // The lease remains durable and will be recovered after expiry.
-    }
-    console.error(JSON.stringify({
-      schemaVersion: 1,
-      event: "ecl.china-stats.refresh-job",
-      terminal: "failed",
-      terminalCode,
-    }));
-  }
-}
-
 async function main() {
   if (!REPORT_ENGINE_SECRET) {
     throw new Error("Missing ECL_REPORT_ENGINE_SECRET, ECL_JOB_SECRET, or ECL_KOOK_BOT_SECRET.");
@@ -2885,7 +2691,7 @@ async function main() {
     throw new Error("REPORT_ENGINE_LZYUMI_DISCOVERY_MODE must be legacy or bounded.");
   }
 
-  startChinaStatsBrokerIfEnabled();
+  startGameFinderBrokerIfEnabled();
 
   console.log(
     `ECL Report Engine polling ${SITE_URL} using ${MATCH_SOURCE} match source ` +
@@ -2893,13 +2699,10 @@ async function main() {
   );
   for (;;) {
     try {
-      startChinaStatsBrokerIfEnabled();
+      startGameFinderBrokerIfEnabled();
       const processedInhouseReport = await processNextJob();
       if (!processedInhouseReport) {
-        const processedViewerRefresh = await processNextViewerRefreshJob();
-        if (!processedViewerRefresh) {
-          await processNextChinaStatsRefreshJob();
-        }
+        await processNextViewerRefreshJob();
       }
     } catch (error) {
       console.error("Report Engine loop error:", error.response?.data || error.message);
@@ -2919,13 +2722,8 @@ async function dispatch() {
     return lzyumiManualLogin().finally(() => resetBrowserSession("manual-login-exit"));
   }
   if (process.argv.includes("--lzyumi-login")) return lzyumiLogin();
-  if (process.argv.includes("--check-china-stats-broker")) {
-    return debugCheckChinaStatsBroker().finally(
-      () => resetBrowserSession("china-stats-broker-check-complete"),
-    );
-  }
-  if (process.argv.includes("--serve-china-stats-broker")) {
-    return serveChinaStatsBrokerOnly();
+  if (process.argv.includes("--serve-game-finder-broker") || process.argv.includes("--serve-china-stats-broker")) {
+    return serveGameFinderBrokerOnly();
   }
   if (
     process.argv.includes("--check-reporter-first") ||
@@ -2935,6 +2733,8 @@ async function dispatch() {
     return debugCheckPlayer().finally(() => resetBrowserSession("check-player-complete"));
   }
   if (process.argv.includes("--discover-inhouse")) return debugDiscoverInhouse();
+  // Old diagnostic invocations must exit instead of falling through to the production poller.
+  if (process.argv.includes("--check-china-stats-broker")) throw new Error("This broker diagnostic was retired.");
   return main();
 }
 
