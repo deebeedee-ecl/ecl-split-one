@@ -22,6 +22,31 @@
   margin-bottom: 1rem;
 }
 
+.directoryHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  margin-bottom: 1rem;
+}
+.directoryHeader .heading { margin-bottom: 0; }
+.explorerLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 2.75rem;
+  padding-inline: .85rem;
+  border: 1px solid var(--control-line);
+  border-radius: .25rem;
+  background: var(--badge);
+  color: var(--link);
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.explorerLink:hover { color: #fff; background: #0a3673; }
+.explorerLink:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
 .heading h1 {
   color: #e7e7e7;
   font-size: clamp(2rem, 4cqi, 3rem);

@@ -227,13 +227,18 @@ export function PlayerDirectory({ players, description }: { players: DirectoryPl
 
   return (
     <section className={styles.directory} aria-labelledby="player-directory-title">
-      <header className={styles.heading}>
-        <span className={styles.verified}>
-          <BadgeCheck size={16} aria-hidden="true" />
-          {players.length} verified {players.length === 1 ? "player" : "players"}
-        </span>
-        <h1 id="player-directory-title">Players</h1>
-        <p className={styles.description}>{description}</p>
+      <header className={styles.directoryHeader}>
+        <div className={styles.heading}>
+          <span className={styles.verified}>
+            <BadgeCheck size={16} aria-hidden="true" />
+            {players.length} verified {players.length === 1 ? "player" : "players"}
+          </span>
+          <h1 id="player-directory-title">Players</h1>
+          <p className={styles.description}>{description}</p>
+        </div>
+        <Link href="/hub/players/explorer" className={styles.explorerLink}>
+          Matchup Explorer <ChevronRight size={15} aria-hidden="true" />
+        </Link>
       </header>
       <div className={styles.panel}>
         {players.length > 0 && (

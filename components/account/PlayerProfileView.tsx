@@ -21,6 +21,7 @@ import {
   shouldRefreshLzyumiSnapshots,
 } from "@/lib/lzyumi-snapshot";
 import { ProfileImagePreview } from "./ProfileImagePreview";
+import { ProfileMatchupsPanel } from "./ProfileMatchupsPanel";
 import { ProfileMatchHistoryList, type ProfileMatchHistoryEntry } from "./ProfileMatchHistoryList";
 import type { FinalBuildItem } from "@/lib/final-item-slots";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
@@ -1190,6 +1191,9 @@ export default function PlayerProfileView({
                 <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
                 <HighlightsPanel summary={inhouse} loading={inhouseLoading} />
               </div>
+              {isKookVerified && profile.accountStatus === "ACTIVE" && (
+                <ProfileMatchupsPanel key={profile.id} profileId={profile.id} accessToken={accessToken} />
+              )}
               {showPersonalMatchPreview && (
                 <InhouseMatchHistory
                   data={inhouseData}
@@ -1442,6 +1446,10 @@ export default function PlayerProfileView({
         <InhouseStatsPanel summary={inhouse} loading={inhouseLoading} />
         <AwardsPanel summary={inhouse} loading={inhouseLoading} />
       </section>
+
+      {isKookVerified && profile.accountStatus === "ACTIVE" && (
+        <ProfileMatchupsPanel key={profile.id} profileId={profile.id} accessToken={accessToken} />
+      )}
 
       <ChampionsPanel
         seasonChamps={seasonChamps}

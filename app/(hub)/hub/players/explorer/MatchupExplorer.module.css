@@ -1,0 +1,100 @@
+.filters, .roles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: .7rem;
+  padding: .85rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--toolbar);
+}
+.roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field, .segment, .roleChoices { display: grid; gap: .3rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.field span, .segment legend, .roleChoices legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.segment legend, .roleChoices legend { margin-bottom: .3rem; }
+.field select, .segment > div {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 1px solid var(--control-line);
+  border-radius: .25rem;
+  background: var(--input);
+  color: white;
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.field select { display: block; padding-inline: .5rem; cursor: pointer; }
+.field option { background: #061c4a; }
+.segment > div { padding: .15rem; }
+.segment button {
+  flex: 1; min-width: 0;
+  padding-inline: .3rem;
+  color: var(--muted);
+  font-size: .76rem;
+  cursor: pointer;
+}
+.segment button[aria-pressed="true"] { background: #0755c9; color: #fff; }
+.segment button:hover { color: #fff; }
+.roleOptions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: .15rem;
+  border: 1px solid var(--control-line);
+  border-radius: .25rem;
+  background: var(--input);
+}
+.roleOptions label { position: relative; min-width: 0; cursor: pointer; }
+.roleOptions label > span {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 2.75rem; gap: .2rem;
+  color: var(--muted); font-size: .72rem; font-weight: 600;
+}
+.roleOptions label:hover > span { color: white; }
+.roleOptions input:checked + span { background: #0755c9; color: white; }
+.field select:focus-visible, .segment button:focus-visible, .roleOptions input:focus-visible + span, .retry:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 1px;
+}
+.resultHeading, .metrics, .message { padding: 1.05rem 1.15rem; }
+.resultHeading h2 { font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.resultHeading p, .message { color: var(--muted); font-size: .8125rem; }
+.metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem;
+  border-block: 1px solid var(--line);
+}
+.metrics dt, .breakdown caption {
+  color: var(--link); text-transform: uppercase; letter-spacing: .08em; font-size: .68rem; font-weight: 700;
+}
+.metrics dd { font-size: 1.65rem; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
+.metrics > :last-child dd { color: var(--focus); }
+.breakdown { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: right; font-size: .8125rem; }
+.breakdown caption { padding: .8rem 1.15rem .4rem; text-align: left; }
+.breakdown :is(th, td) { padding: .45rem .7rem; border-bottom: 1px solid var(--line); }
+.breakdown :is(th, td):first-child { padding-left: 1.15rem; }
+.breakdown :is(th, td):last-child { padding-right: 1.15rem; }
+.breakdown :is(th, td):nth-child(-n+2) { width: 27%; text-align: left; overflow-wrap: anywhere; }
+.breakdown th { color: var(--muted); font-size: .73rem; }
+.breakdown td { font-variant-numeric: tabular-nums; }
+.breakdown tr:last-child td { border-bottom: 0; }
+.retry { min-height: 2.75rem; padding-inline: .5rem; color: var(--link); font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+@container (max-width: 56rem) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 40rem) {
+  .roles { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 32rem) {
+  .filters, .roles { gap: .55rem; padding: .65rem; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .resultHeading, .metrics, .message { padding: .85rem; }
+  .breakdown { font-size: .75rem; }
+  .breakdown :is(th, td), .breakdown :is(th, td):first-child, .breakdown :is(th, td):last-child { padding-inline: .25rem; }
+  .breakdown :is(th, td):nth-child(-n+2) { width: 23%; }
+}

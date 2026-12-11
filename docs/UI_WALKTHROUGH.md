@@ -130,6 +130,7 @@ The authenticated desktop and mobile pass confirmed that this is a large event m
 - Solo/Duo and Flex rank context from a validated provider snapshot;
 - ECL inhouse ELO, ladder rank, W/L, average KDA, and data freshness state;
 - performance radar, role stats, top inhouse champions, and awards;
+- current-season teammate and opponent highlights on the ECL Inhouse tab, ranked by win rate adjusted for sample size and linked to the corresponding two-player lookup;
 - reported champion/ranked-game snapshot;
 - personal inhouse match-history preview;
 - an owner-only `Refresh stats` action when the verified snapshot is stale or incomplete;
@@ -163,6 +164,12 @@ Navigation from the player directory or ladder into a public player profile
 uses the Players route loading boundary, so dynamic profile reads provide an
 immediate accessible loading state and can be partially prefetched without
 eagerly requesting every profile.
+
+`/hub/players/explorer` opens from the Players directory header or the Synergies & matchups card on a profile. Select two players and **With** for games on the same team or **Against** for games on opposite teams. Wins and losses are from the first player's perspective. **Overall** includes eligible ranked inhouse games regardless of position. **Role combo** selects the recorded 5v5 position of each player.
+
+The profile opens on **Overall**. It ranks each group of teammates or opponents with at least five games by `(wins + 3) / (games + 6)`. This pulls short records toward 50%. The cards show the observed win rate, wins, losses and number of games. Tied scores favor more games. A lone qualifying record or a group in which all scores tie receives a neutral label.
+
+**By role** applies the five-game minimum to each specific role combination. Opponent highlights compare the same role on both teams. Role names are paired with their icons. Opening a record carries the players, relationship and roles into the Explorer, where even a single shared game is visible.
 
 The own and public player profiles default to the reversible V2 presentation.
 The generic Hub page title is hidden for V2, the player banner spans the profile
