@@ -4,68 +4,70 @@ import { ArrowUpRight, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { matchupExplorerHref } from "@/lib/matchup-links";
-import type { ProfileMatchupRow, ProfileMatchups, ProfileOverallRow } from "@/lib/matchup-types";
+import { PROFILE_MATCHUP_MIN_GAMES, type ProfileHighlights, type ProfileMatchupRow, type ProfileMatchups, type ProfileOverallRow } from "@/lib/matchup-types";
 
-type ListProps = {
+type HighlightLinkProps = {
   profileId: string;
   relationship: "with" | "against";
-  rows: (ProfileMatchupRow | ProfileOverallRow)[];
+  row: ProfileOverallRow | ProfileMatchupRow;
+  label: string;
+  nickname?: string;
+};
+
+function HighlightLink({ profileId, relationship, row, label, nickname }: HighlightLinkProps) {
+  const roles = "roleA" in row ? { roleA: row.roleA, roleB: row.roleB } : undefined;
+  const combo = roles ? `${roles.roleA} ${relationship === "with" ? "+" : "vs"} ${roles.roleB}` : null;
+  return (
+    <Link
+      prefetch={false}
+      href={matchupExplorerHref({ a: profileId, b: row.player.id, relationship, period: "season", ...roles })}
+      className="group flex items-center justify-between gap-3 border-t border-white/[0.07] py-3 text-sm hover:bg-white/[0.025] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
+    >
+      <span className="min-w-0">
+        <span className="block text-xs font-semibold text-[#aeb5da]">
+          {nickname && <span className="font-bold text-[#c9c2ff]">{nickname} · </span>}{label}
+        </span>
+        <span className="mt-1 block break-words text-base font-black text-white group-hover:text-[#c9c2ff]">{row.player.name}</span>
+        {combo && <span className="block text-xs font-semibold text-[#aeb5da]">{combo}</span>}
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        <span className="block text-base font-black text-white">{row.winRate == null ? "—" : `${row.winRate.toFixed(1)}%`}<span className="sr-only"> win rate</span></span>
+        <span className="block text-xs font-semibold text-[#aeb5da]">{row.wins}W–{row.losses}L · {row.games} games</span>
+      </span>
+    </Link>
+  );
+}
+
+type GroupProps = Pick<HighlightLinkProps, "profileId" | "relationship"> & {
+  highlights: ProfileHighlights<ProfileOverallRow | ProfileMatchupRow>;
   byRole: boolean;
 };
 
-function MatchupList({ profileId, relationship, rows, byRole }: ListProps) {
+function MatchupGroup({ profileId, relationship, highlights, byRole }: GroupProps) {
   const teammates = relationship === "with";
-  const title = teammates ? (byRole ? "Role synergies" : "Teammates") : (byRole ? "Same-role opponents" : "Opponents");
+  const shared = { profileId, relationship };
   return (
     <div className="min-w-0 px-4 py-4 sm:px-6">
-      <h4 className="text-sm font-black text-white">{title}</h4>
-      {rows.length > 0 ? (
-        <table className="mt-3 w-full table-fixed text-left text-xs">
-          <caption className="sr-only">{title}, most games first</caption>
-          <thead>
-            <tr className="text-[10px] font-black uppercase tracking-[0.08em] text-[#8f97b5]">
-              <th scope="col" className="w-[43%] pb-1">Player</th>
-              <th scope="col" className="pb-1 text-right">Games</th>
-              <th scope="col" className="pb-1 text-right">W / L</th>
-              <th scope="col" className="pb-1 text-right">Win rate</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, 3).map(row => {
-              const roles = "roleA" in row ? { roleA: row.roleA, roleB: row.roleB } : undefined;
-              const combo = roles ? `${roles.roleA} ${teammates ? "+" : "vs"} ${roles.roleB}` : null;
-              return (
-                <tr key={`${row.player.id}:${combo ?? "overall"}`} className="group relative border-t border-white/[0.07] hover:bg-white/[0.035] focus-within:bg-white/[0.035]">
-                  <th scope="row" className="py-2 pr-1">
-                    <Link
-                      prefetch={false}
-                      href={matchupExplorerHref({ a: profileId, b: row.player.id, relationship, ...roles })}
-                      aria-label={`Explore ${relationship} ${row.player.name}, ${combo ?? "all roles"}`}
-                      className="block text-sm font-bold text-white after:absolute after:inset-0 group-hover:text-[#c9c2ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
-                    >
-                      <span className="block break-words">{row.player.name}</span>
-                      {combo && <span className="block text-[10px] font-bold text-[#aeb5da]">{combo}</span>}
-                    </Link>
-                  </th>
-                  <td className="text-right font-semibold tabular-nums text-[#aeb5da]">{row.games}</td>
-                  <td className="text-right font-semibold tabular-nums text-[#aeb5da]">{row.wins}–{row.losses}</td>
-                  <td className="text-right font-black tabular-nums text-white">{row.winRate == null ? "—" : `${row.winRate.toFixed(1)}%`}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : (
-        <p className="mt-3 text-xs font-semibold text-[#aeb5da]">
-          {byRole ? "No qualifying 5v5 role matchups this season." : "No shared games recorded this season."}
-        </p>
+      <h4 className="mb-2 text-sm font-black text-white">
+        {teammates ? "With teammates" : byRole ? "Against same-role opponents" : "Against opponents"}
+      </h4>
+      {highlights.kind === "empty" && <p className="py-3 text-xs text-[#aeb5da]">No {byRole ? "role combinations" : "player pairs"} with {PROFILE_MATCHUP_MIN_GAMES}+ games.</p>}
+      {highlights.kind === "single" && <HighlightLink {...shared} row={highlights.record} label="Only qualifying record" />}
+      {highlights.kind === "tied" && <HighlightLink {...shared} row={highlights.record} label="All qualifying records tied · One shown" />}
+      {highlights.kind === "ranked" && (
+        <>
+          <HighlightLink {...shared} row={highlights.best} nickname={teammates ? "Biggest Homie" : undefined}
+            label={teammates ? "Highest win rate together" : "Highest win rate against"} />
+          <HighlightLink {...shared} row={highlights.worst} nickname={teammates ? undefined : "Biggest Nemesis"}
+            label={teammates ? "Lowest win rate together" : "Lowest win rate against"} />
+        </>
       )}
     </div>
   );
 }
 
 export function ProfileMatchupsPanel({ profileId, accessToken }: { profileId: string; accessToken: string | null }) {
-  const [byRole, setByRole] = useState(true);
+  const [byRole, setByRole] = useState(false);
   const [result, setResult] = useState<ProfileMatchups | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const container = useRef<HTMLElement>(null);
@@ -114,7 +116,7 @@ export function ProfileMatchupsPanel({ profileId, accessToken }: { profileId: st
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div role="group" aria-label="Matchup scope" className="inline-flex rounded-lg bg-black/20 p-1 ring-1 ring-white/[0.08]">
-            {(["By role", "Overall"] as const).map(label => {
+            {(["Overall", "By role"] as const).map(label => {
               const selected = (label === "By role") === byRole;
               return (
                 <button key={label} type="button" aria-pressed={selected} onClick={() => setByRole(label === "By role")}
@@ -135,10 +137,15 @@ export function ProfileMatchupsPanel({ profileId, accessToken }: { profileId: st
           <button type="button" className="font-bold underline underline-offset-2" onClick={() => { setResult(null); setAttempt(i => i + 1); }}>Try again</button>
         </div>
       ) : result ? (
-        <div className="grid divide-y divide-white/[0.08] md:grid-cols-2 md:divide-x md:divide-y-0">
-          <MatchupList profileId={profileId} relationship="with" byRole={byRole} rows={byRole ? result.synergies : result.overallTeammates} />
-          <MatchupList profileId={profileId} relationship="against" byRole={byRole} rows={byRole ? result.opponents : result.overallOpponents} />
-        </div>
+        <>
+          <p className="border-b border-white/[0.08] px-4 py-2.5 text-xs font-semibold text-[#aeb5da] sm:px-6">
+            This player’s win rate · {PROFILE_MATCHUP_MIN_GAMES}+ games per {byRole ? "5v5 role combination" : "player pair"}
+          </p>
+          <div className="grid divide-y divide-white/[0.08] md:grid-cols-2 md:divide-x md:divide-y-0">
+            <MatchupGroup profileId={profileId} relationship="with" byRole={byRole} highlights={byRole ? result.synergies : result.overallTeammates} />
+            <MatchupGroup profileId={profileId} relationship="against" byRole={byRole} highlights={byRole ? result.opponents : result.overallOpponents} />
+          </div>
+        </>
       ) : (
         <p role="status" className="px-4 py-5 text-sm font-semibold text-[#aeb5da] sm:px-6">Loading matchup stats…</p>
       )}

@@ -24,9 +24,15 @@ export type MatchupResult = MatchupCounts & {
 };
 export type ProfileOverallRow = MatchupCounts & { player: MatchupPlayer };
 export type ProfileMatchupRow = ProfileOverallRow & { roleA: MatchupRole; roleB: MatchupRole };
+export const PROFILE_MATCHUP_MIN_GAMES = 5;
+export type ProfileHighlights<T> =
+  | { kind: "empty" }
+  | { kind: "single"; record: T }
+  | { kind: "tied"; record: T }
+  | { kind: "ranked"; best: T; worst: T };
 export type ProfileMatchups = {
-  overallTeammates: ProfileOverallRow[];
-  overallOpponents: ProfileOverallRow[];
-  synergies: ProfileMatchupRow[];
-  opponents: ProfileMatchupRow[];
+  overallTeammates: ProfileHighlights<ProfileOverallRow>;
+  overallOpponents: ProfileHighlights<ProfileOverallRow>;
+  synergies: ProfileHighlights<ProfileMatchupRow>;
+  opponents: ProfileHighlights<ProfileMatchupRow>;
 };

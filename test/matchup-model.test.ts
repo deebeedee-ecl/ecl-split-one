@@ -5,7 +5,7 @@ import {
   type RecordedMatchupGame,
 } from "../lib/matchup-model";
 import { getProfileMatchups, listMatchupPlayers, lookupMatchup } from "../lib/matchup-data";
-import type { MatchupPlayer, MatchupQuery } from "../lib/matchup-types";
+import type { MatchupPlayer, MatchupQuery, MatchupRole } from "../lib/matchup-types";
 import type { Prisma } from "@prisma/client";
 
 const profiles = ["A", "B", "C"].map(letter => ({
@@ -106,20 +106,88 @@ test("a future current season cannot implicitly select all-time games", async ()
 });
 
 test("profile rows reproduce exact directional Explorer queries and only surface same-role rivals", () => {
-  const sample = [game(), game(true)].map(g => normalizeMatchupGame(g, registered.byPlayerId));
+  const sample = [game(), game(true), game(), game(), game(true)].map(g => normalizeMatchupGame(g, registered.byPlayerId));
   const profile = summarizeProfileMatchups(sample, query.a);
-  for (const [rows, relationship] of [[profile.synergies, "with"], [profile.opponents, "against"]] as const) {
-    assert.equal(rows.length, 1);
-    for (const row of rows) {
-      const result = summarizeMatchup(sample, { a: query.a, b: row.player.id, relationship, roleA: row.roleA, roleB: row.roleB });
-      assert.equal(result.games, row.games);
-      assert.equal(result.wins, row.wins);
-      assert.equal(result.winRate, row.winRate);
-    }
+  for (const [highlights, relationship] of [[profile.synergies, "with"], [profile.opponents, "against"]] as const) {
+    assert.equal(highlights.kind, "single");
+    const row = highlights.record;
+    const result = summarizeMatchup(sample, { a: query.a, b: row.player.id, relationship, roleA: row.roleA, roleB: row.roleB });
+    assert.equal(result.games, row.games);
+    assert.equal(result.wins, row.wins);
+    assert.equal(result.winRate, row.winRate);
   }
-  assert.equal(summarizeProfileMatchups(sample, "profileB").opponents.length, 0);
-  assert.equal(summarizeProfileMatchups(sample, "profileB").overallOpponents.length, 1);
-  assert.equal(summarizeMatchup(sample, { a: "profileB", b: "profileC", relationship: "against", roleA: "JGL", roleB: "MID" }).games, 2);
+  const jungleProfile = summarizeProfileMatchups(sample, "profileB");
+  assert.equal(jungleProfile.opponents.kind, "empty");
+  assert.equal(jungleProfile.overallOpponents.kind, "single");
+  assert.equal(summarizeMatchup(sample, { a: "profileB", b: "profileC", relationship: "against", roleA: "JGL", roleB: "MID" }).games, 5);
+});
+
+function pairGames(id: string, wins: number, games: number, options: {
+  against?: boolean; roleA?: MatchupRole; roleB?: MatchupRole; name?: string;
+} = {}): ReturnType<typeof normalizeMatchupGame>[] {
+  const { against = false, roleA = "MID", roleB = against ? "MID" : "JGL", name = id } = options;
+  return Array.from({ length: games }, (_, index) => {
+    const win = index < wins;
+    return [
+      { player: { id: query.a, name: "Public A" }, teamId: "blue", role: roleA, win },
+      { player: { id, name }, teamId: against ? "red" : "blue", role: roleB, win: against ? !win : win },
+    ];
+  });
+}
+
+test("five games are required per relationship and role combination only on the profile", () => {
+  const sample = [
+    ...pairGames("B", 1, 1),
+    ...pairGames("B", 2, 4, { roleA: "TOP" }),
+    ...pairGames("B", 4, 4, { against: true }),
+  ];
+  const profile = summarizeProfileMatchups(sample, query.a);
+  assert.equal(profile.overallTeammates.kind, "single");
+  assert.equal(profile.overallTeammates.record.games, 5);
+  assert.equal(profile.synergies.kind, "empty");
+  assert.equal(profile.overallOpponents.kind, "empty");
+  assert.equal(profile.opponents.kind, "empty");
+  const explorer = summarizeMatchup(sample, { ...query, b: "B", roleA: "MID", roleB: "JGL" });
+  assert.deepEqual([explorer.games, explorer.wins, explorer.winRate], [1, 1, 100]);
+});
+
+test("best and worst consider every eligible player and use the profile player's outcome against opponents", () => {
+  const frequent = ["C", "D", "E", "F", "G"].flatMap(id => pairGames(id, 8, 16));
+  const profile = summarizeProfileMatchups([
+    ...frequent, ...pairGames("best", 4, 5), ...pairGames("worst", 1, 5),
+    ...pairGames("short-best", 4, 4), ...pairGames("short-worst", 0, 4),
+    ...pairGames("easy", 5, 5, { against: true }), ...pairGames("nemesis", 0, 5, { against: true }),
+  ], query.a);
+  for (const allies of [profile.overallTeammates, profile.synergies]) {
+    assert.equal(allies.kind, "ranked");
+    assert.deepEqual([allies.best.player.id, allies.worst.player.id], ["best", "worst"]);
+  }
+  for (const foes of [profile.overallOpponents, profile.opponents]) {
+    assert.equal(foes.kind, "ranked");
+    assert.deepEqual([foes.best.player.id, foes.worst.player.id], ["easy", "nemesis"]);
+  }
+});
+
+test("equal rates favor larger samples, then public name and key, at either extreme", () => {
+  const equalRate = [
+    ...pairGames("short", 4, 5), ...pairGames("z", 8, 10),
+    ...pairGames("a2", 8, 10, { name: "A" }), ...pairGames("a1", 8, 10, { name: "A" }),
+  ];
+  const tied = summarizeProfileMatchups(equalRate, query.a).overallTeammates;
+  assert.equal(tied.kind, "tied");
+  assert.equal(tied.record.player.id, "a1");
+  const ranked = summarizeProfileMatchups([...equalRate, ...pairGames("h", 1, 5), ...pairGames("i", 2, 10)], query.a).overallTeammates;
+  assert.equal(ranked.kind, "ranked");
+  assert.deepEqual([ranked.best.player.id, ranked.worst.player.id], ["a1", "i"]);
+});
+
+test("exact fractions distinguish role records for the same player even if the percentages round to a tie", () => {
+  const sample = [...pairGames("B", 1000, 2000), ...pairGames("B", 1000, 1999, { roleA: "TOP" })];
+  const profile = summarizeProfileMatchups(sample, query.a);
+  assert.equal(profile.overallTeammates.kind, "single");
+  assert.equal(profile.synergies.kind, "ranked");
+  assert.deepEqual([profile.synergies.best.roleA, profile.synergies.worst.roleA], ["TOP", "MID"]);
+  assert.equal(profile.synergies.best.winRate, profile.synergies.worst.winRate);
 });
 
 test("loaders project only public fields, constrain games to the selected profiles and safely distinguish absent data", async () => {
