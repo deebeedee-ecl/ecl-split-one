@@ -202,9 +202,19 @@ and focused Hub regressions remain functional evidence, but they are not a
 post-optimization authenticated timing sample. This limitation is explicit and
 must not be represented as authenticated performance coverage.
 
+### 2026-12-11 authenticated follow-up
+
+PR #190 closed this historical limitation with an isolated local-Supabase
+production-build pass. All seven route budgets passed, and a cold/warm
+click-to-visible sequence covered Dashboard, Players, a dynamic player profile,
+Ladder, Champions, Inhouses, an inhouse match detail, Settings, and Profile.
+The sanitized method, timings, persistent-DOM evidence, responsive checks, and
+error classification are recorded in
+[`HUB_NAVIGATION_2026-12-11.md`](HUB_NAVIGATION_2026-12-11.md).
+
 ## Limitations and next evidence
 
-- Both the initial and final committed comparisons are signed out. They measure route responses and the public/access-gate browser path, not authenticated Profile or Settings readiness.
+- The original committed comparisons are signed out. The 2026-12-11 follow-up adds isolated authenticated Profile and Settings readiness without mutating production data; it does not substitute for production-network latency evidence.
 - It is one measurement series from one network/client. Compare medians across repeated preview and production runs before attributing small changes to code.
 - Network-idle is a practical readiness proxy, not a React hydration marker.
 - Provider refresh timing is not added to the write/provider paths in this read-only instrumentation slice; no provider payload is observed or logged.
