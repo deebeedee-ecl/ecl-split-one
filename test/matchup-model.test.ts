@@ -168,15 +168,30 @@ test("best and worst consider every eligible player and use the profile player's
   }
 });
 
-test("equal rates favor larger samples, then public name and key, at either extreme", () => {
-  const equalRate = [
-    ...pairGames("short", 4, 5), ...pairGames("z", 8, 10),
-    ...pairGames("a2", 8, 10, { name: "A" }), ...pairGames("a1", 8, 10, { name: "A" }),
+test("profile highlights rank by adjusted score and return the observed record in every scope", () => {
+  const sample = [false, true].flatMap(against => [
+    ...pairGames("short-best", 4, 5, { against }), ...pairGames("long-best", 10, 14, { against }),
+    ...pairGames("short-worst", 1, 5, { against }), ...pairGames("long-worst", 4, 14, { against }),
+  ]);
+  const profile = summarizeProfileMatchups(sample, query.a);
+  for (const highlights of [profile.overallTeammates, profile.synergies, profile.overallOpponents, profile.opponents]) {
+    assert.equal(highlights.kind, "ranked");
+    const { best, worst } = highlights;
+    assert.deepEqual([best.player.id, best.wins, best.losses, best.winRate], ["long-best", 10, 4, 71.4]);
+    assert.deepEqual([worst.player.id, worst.wins, worst.losses, worst.winRate], ["long-worst", 4, 10, 28.6]);
+  }
+});
+
+test("equal adjusted scores favor larger samples, then public name and key, at either extreme", () => {
+  // Adjusted scores 7/11 and 14/22 are equal despite different observed rates.
+  const equalScore = [
+    ...pairGames("short", 4, 5), ...pairGames("z", 11, 16),
+    ...pairGames("a2", 11, 16, { name: "A" }), ...pairGames("a1", 11, 16, { name: "A" }),
   ];
-  const tied = summarizeProfileMatchups(equalRate, query.a).overallTeammates;
+  const tied = summarizeProfileMatchups(equalScore, query.a).overallTeammates;
   assert.equal(tied.kind, "tied");
   assert.equal(tied.record.player.id, "a1");
-  const ranked = summarizeProfileMatchups([...equalRate, ...pairGames("h", 1, 5), ...pairGames("i", 2, 10)], query.a).overallTeammates;
+  const ranked = summarizeProfileMatchups([...equalScore, ...pairGames("h", 1, 5), ...pairGames("i", 5, 16)], query.a).overallTeammates;
   assert.equal(ranked.kind, "ranked");
   assert.deepEqual([ranked.best.player.id, ranked.worst.player.id], ["a1", "i"]);
 });

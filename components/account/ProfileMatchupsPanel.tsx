@@ -5,18 +5,17 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { matchupExplorerHref } from "@/lib/matchup-links";
 import { PROFILE_MATCHUP_MIN_GAMES, type ProfileHighlights, type ProfileMatchupRow, type ProfileMatchups, type ProfileOverallRow } from "@/lib/matchup-types";
+import { MatchupRoleLabel } from "./MatchupRoleLabel";
 
 type HighlightLinkProps = {
   profileId: string;
   relationship: "with" | "against";
   row: ProfileOverallRow | ProfileMatchupRow;
   label: string;
-  nickname?: string;
 };
 
-function HighlightLink({ profileId, relationship, row, label, nickname }: HighlightLinkProps) {
+function HighlightLink({ profileId, relationship, row, label }: HighlightLinkProps) {
   const roles = "roleA" in row ? { roleA: row.roleA, roleB: row.roleB } : undefined;
-  const combo = roles ? `${roles.roleA} ${relationship === "with" ? "+" : "vs"} ${roles.roleB}` : null;
   return (
     <Link
       prefetch={false}
@@ -24,11 +23,13 @@ function HighlightLink({ profileId, relationship, row, label, nickname }: Highli
       className="group flex items-center justify-between gap-3 border-t border-white/[0.07] py-3 text-sm hover:bg-white/[0.025] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
     >
       <span className="min-w-0">
-        <span className="block text-xs font-semibold text-[#aeb5da]">
-          {nickname && <span className="font-bold text-[#c9c2ff]">{nickname} · </span>}{label}
-        </span>
+        <span className="block text-xs font-semibold text-[#aeb5da]">{label}</span>
         <span className="mt-1 block break-words text-base font-black text-white group-hover:text-[#c9c2ff]">{row.player.name}</span>
-        {combo && <span className="block text-xs font-semibold text-[#aeb5da]">{combo}</span>}
+        {roles && (
+          <span className="mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#aeb5da]">
+            <MatchupRoleLabel role={roles.roleA} /> {relationship === "with" ? "+" : "vs"} <MatchupRoleLabel role={roles.roleB} />
+          </span>
+        )}
       </span>
       <span className="shrink-0 text-right tabular-nums">
         <span className="block text-base font-black text-white">{row.winRate == null ? "—" : `${row.winRate.toFixed(1)}%`}<span className="sr-only"> win rate</span></span>
@@ -53,13 +54,11 @@ function MatchupGroup({ profileId, relationship, highlights, byRole }: GroupProp
       </h4>
       {highlights.kind === "empty" && <p className="py-3 text-xs text-[#aeb5da]">No {byRole ? "role combinations" : "player pairs"} with {PROFILE_MATCHUP_MIN_GAMES}+ games.</p>}
       {highlights.kind === "single" && <HighlightLink {...shared} row={highlights.record} label="Only qualifying record" />}
-      {highlights.kind === "tied" && <HighlightLink {...shared} row={highlights.record} label="All qualifying records tied · One shown" />}
+      {highlights.kind === "tied" && <HighlightLink {...shared} row={highlights.record} label="All adjusted rankings tied · One shown" />}
       {highlights.kind === "ranked" && (
         <>
-          <HighlightLink {...shared} row={highlights.best} nickname={teammates ? "Biggest Homie" : undefined}
-            label={teammates ? "Highest win rate together" : "Highest win rate against"} />
-          <HighlightLink {...shared} row={highlights.worst} nickname={teammates ? undefined : "Biggest Nemesis"}
-            label={teammates ? "Lowest win rate together" : "Lowest win rate against"} />
+          <HighlightLink {...shared} row={highlights.best} label={teammates ? "Strongest synergy" : "Most favorable matchup"} />
+          <HighlightLink {...shared} row={highlights.worst} label={teammates ? "Weakest synergy" : "Toughest matchup"} />
         </>
       )}
     </div>
@@ -139,7 +138,7 @@ export function ProfileMatchupsPanel({ profileId, accessToken }: { profileId: st
       ) : result ? (
         <>
           <p className="border-b border-white/[0.08] px-4 py-2.5 text-xs font-semibold text-[#aeb5da] sm:px-6">
-            This player’s win rate · {PROFILE_MATCHUP_MIN_GAMES}+ games per {byRole ? "5v5 role combination" : "player pair"}
+            {PROFILE_MATCHUP_MIN_GAMES}+ games per {byRole ? "5v5 role combination" : "player pair"}. Rankings give more weight to larger samples. Win rate and W/L show this player’s actual results.
           </p>
           <div className="grid divide-y divide-white/[0.08] md:grid-cols-2 md:divide-x md:divide-y-0">
             <MatchupGroup profileId={profileId} relationship="with" byRole={byRole} highlights={byRole ? result.synergies : result.overallTeammates} />

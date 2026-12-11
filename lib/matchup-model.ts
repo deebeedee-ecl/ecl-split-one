@@ -146,8 +146,14 @@ function featuredDuo(a: MatchupRole, b: MatchupRole) {
     || (a === "ADC" && b === "SUP") || (a === "SUP" && b === "ADC");
 }
 
+function compareProfileScores(a: Tally, b: Tally) {
+  // A prior of three wins and three losses pulls small samples toward 50%.
+  // Cross-multiply so equal scores stay tied before any display rounding.
+  return (a.wins + 3) * (b.games + 6) - (b.wins + 3) * (a.games + 6);
+}
+
 function profileHighlights<T extends Tally & { player: MatchupPlayer }>(rows: Map<string, T>): ProfileHighlights<T & MatchupCounts> {
-  // Visit preferred tie-breakers first, then replace extrema only for a strictly different win rate.
+  // Visit preferred tie-breakers first, then replace extrema only for a strictly different score.
   const eligible = [...rows.entries()].filter(([, row]) => row.games >= PROFILE_MATCHUP_MIN_GAMES)
     .sort(([aKey, a], [bKey, b]) => b.games - a.games || a.player.name.localeCompare(b.player.name, "en")
       || aKey.localeCompare(bKey, "en"));
@@ -156,8 +162,8 @@ function profileHighlights<T extends Tally & { player: MatchupPlayer }>(rows: Ma
   let best = eligible[0][1], worst = best;
   if (eligible.length === 1) return { kind: "single", record: record(best) };
   for (const [, row] of eligible) {
-    if (row.wins * best.games > best.wins * row.games) best = row;
-    if (row.wins * worst.games < worst.wins * row.games) worst = row;
+    if (compareProfileScores(row, best) > 0) best = row;
+    if (compareProfileScores(row, worst) < 0) worst = row;
   }
   if (best === worst) return { kind: "tied", record: record(best) };
   return { kind: "ranked", best: record(best), worst: record(worst) };

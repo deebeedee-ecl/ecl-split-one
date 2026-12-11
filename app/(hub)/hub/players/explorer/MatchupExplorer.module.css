@@ -8,15 +8,15 @@
   background: var(--toolbar);
 }
 .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.field, .segment { display: grid; gap: .3rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-.field span, .segment legend {
+.field, .segment, .roleChoices { display: grid; gap: .3rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.field span, .segment legend, .roleChoices legend {
   padding: 0;
   color: var(--muted);
   font-size: .75rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.segment legend { margin-bottom: .3rem; }
+.segment legend, .roleChoices legend { margin-bottom: .3rem; }
 .field select, .segment > div {
   display: flex;
   width: 100%;
@@ -42,7 +42,23 @@
 }
 .segment button[aria-pressed="true"] { background: #0755c9; color: #fff; }
 .segment button:hover { color: #fff; }
-.field select:focus-visible, .segment button:focus-visible, .retry:focus-visible {
+.roleOptions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: .15rem;
+  border: 1px solid var(--control-line);
+  border-radius: .25rem;
+  background: var(--input);
+}
+.roleOptions label { position: relative; min-width: 0; cursor: pointer; }
+.roleOptions label > span {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 2.75rem; gap: .2rem;
+  color: var(--muted); font-size: .72rem; font-weight: 600;
+}
+.roleOptions label:hover > span { color: white; }
+.roleOptions input:checked + span { background: #0755c9; color: white; }
+.field select:focus-visible, .segment button:focus-visible, .roleOptions input:focus-visible + span, .retry:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 1px;
 }
 .resultHeading, .metrics, .message { padding: 1.05rem 1.15rem; }
@@ -70,6 +86,9 @@
 
 @container (max-width: 56rem) {
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 40rem) {
+  .roles { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 32rem) {
   .filters, .roles { gap: .55rem; padding: .65rem; }
