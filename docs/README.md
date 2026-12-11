@@ -15,6 +15,7 @@ This directory separates durable product/architecture context from dated deliver
 | [`FEATURE_FLAGS.md`](FEATURE_FLAGS.md) | Active runtime flag inventory, parsing/fallback policy, ownership, and centralized-provider migration boundary |
 | [`FONTS.md`](FONTS.md) | Production font sources, exact bundled weights, licensing, and no-CDN verification |
 | [`performance/HUB_BASELINE.md`](performance/HUB_BASELINE.md) | Reproducible Hub cold/warm measurement method, provisional budgets, and the initial sanitized baseline |
+| [`performance/HUB_NAVIGATION_2026-12-11.md`](performance/HUB_NAVIGATION_2026-12-11.md) | Authenticated persistent-shell click timings, responsive checks, and sanitized error classification for issue #177 |
 | [`performance/DELIVERY_ASSETS.md`](performance/DELIVERY_ASSETS.md) | Route media inventory, loading rules, optimized sizes, and initial client-delivery budgets |
 | [`decisions/`](decisions/) | Accepted architectural decisions and their consequences |
 

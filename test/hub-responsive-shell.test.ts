@@ -11,18 +11,19 @@ async function source(relativePath: string) {
 }
 
 test("Hub shell reflows its navigation and page header before the desktop breakpoint", async () => {
-  const [shell, logout] = await Promise.all([
+  const [persistentShell, pageShell, logout] = await Promise.all([
+    source("app/(hub)/hub/_components/HubPersistentShell.tsx"),
     source("app/(hub)/hub/_components/HubShell.tsx"),
     source("app/(hub)/hub/_components/HubLogoutButton.tsx"),
   ]);
 
-  assert.match(shell, /aria-label="Hub navigation"/);
-  assert.match(shell, /overflow-x-auto[\s\S]*lg:flex-col/);
-  assert.match(shell, /flex-col[\s\S]*lg:flex-row/);
-  assert.match(shell, /text-3xl[\s\S]*lg:text-5xl/);
-  assert.match(shell, /hidden w-64[\s\S]*lg:block/);
-  assert.match(shell, /focus-visible:outline-2/);
-  assert.doesNotMatch(shell, /bg-\[\#0755C9\][\s\S]*>\s*Hub\s*</);
+  assert.match(persistentShell, /aria-label="Hub navigation"/);
+  assert.match(persistentShell, /overflow-x-auto[\s\S]*lg:flex-col/);
+  assert.match(persistentShell, /flex-col[\s\S]*lg:flex-row/);
+  assert.match(pageShell, /text-3xl[\s\S]*lg:text-5xl/);
+  assert.match(persistentShell, /hidden w-64[\s\S]*lg:block/);
+  assert.match(persistentShell, /focus-visible:outline-2/);
+  assert.doesNotMatch(persistentShell, /bg-\[\#0755C9\][\s\S]*>\s*Hub\s*</);
   assert.match(logout, /hidden w-64[\s\S]*lg:block/);
   assert.match(logout, /focus-visible:outline-2/);
 });

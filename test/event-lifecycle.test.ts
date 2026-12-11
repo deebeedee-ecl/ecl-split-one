@@ -78,7 +78,7 @@ test("archived World Cup write shapes fail closed before authentication or datab
 test("navigation reads the featured event and archived mutation pages redirect", async () => {
   const [publicLayout, hubShell, home, hubIntro, applyPage, createPage] = await Promise.all([
     source("app/(public)/layout.tsx"),
-    source("app/(hub)/hub/_components/HubShell.tsx"),
+    source("app/(hub)/hub/_components/HubPersistentShell.tsx"),
     source("app/(public)/page.tsx"),
     source("app/(public)/hub/HubInteractive.tsx"),
     source("app/(hub)/hub/world-cup/apply/page.tsx"),

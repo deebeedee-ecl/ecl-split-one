@@ -12,7 +12,7 @@ async function source(relativePath: string) {
 
 test("Hub navigation exposes current and pending destinations without disabling prefetch", async () => {
   const [shell, navigation] = await Promise.all([
-    source("app/(hub)/hub/_components/HubShell.tsx"),
+    source("app/(hub)/hub/_components/HubPersistentShell.tsx"),
     source("app/(hub)/hub/_components/HubNavigationLink.tsx"),
   ]);
 
