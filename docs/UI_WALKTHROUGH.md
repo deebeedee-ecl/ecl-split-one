@@ -195,9 +195,15 @@ baseline, recorded game LP, inactivity deduction, and displayed rating. The
 initial view shows six matches. Each row groups result and date, champion and
 role, KDA, final items, LP change, and ending ELO. On narrow screens the build
 moves below the champion. The role icon appears beside the role name. Opening
-a row shows larger item icons, the before/after rating and the match link.
-Hovering, focusing or tapping an item reveals its name. Six inventory slots and a separate
-trinket preserve the recorded build; a missing build reads `Not recorded`.
+a row loads the scoreboard for that game. **Allies** lists the profile player
+and their teammates. **Enemies** lists the opposing team. Each row shows KDA,
+damage dealt, the final build and signed game LP. Deaths are highlighted in the
+KDA line. Each recorded damage value has a bar scaled to the highest damage
+across both teams in that match. An approximate damage value
+starts with ≈. A dash marks an unavailable stat or unrated LP. The expanded
+match also includes the profile player's before/after rating and match link.
+Hovering, focusing or tapping an item reveals its name. The build shows six
+inventory slots and a separate trinket. A missing build reads `Not recorded`.
 `View all` expands the complete personal season ledger in place.
 The projection remains read-only, respects Riot ID privacy,
 and provides no write or recalculation action.

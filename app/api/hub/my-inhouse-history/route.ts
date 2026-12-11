@@ -5,6 +5,7 @@ import { INHOUSE_MATCH_FILTER } from "@/lib/inhouse-filter";
 import { readFinalItemSlots } from "@/lib/final-item-slots";
 import { describeFinalBuild, readOlderInhouseBuilds } from "@/lib/inhouse-history-items";
 import { prisma } from "@/lib/prisma";
+import { buildProfileScoreboard } from "@/lib/profile-inhouse-scoreboard";
 import { getRankedSeason, rankedSeasonState, type RankedSeason } from "@/lib/ranked-season";
 import { inhouseRawPlayer, inhouseChampionId, normalizeInhouseRole, inhouseScoreboardMetrics } from "@/lib/inhouse-player-display";
 import {
@@ -91,6 +92,10 @@ export async function GET(request: NextRequest) {
   }, async (trace) => {
     const requestedProfileId = request.nextUrl.searchParams.get("profileId")?.trim();
     const statId = request.nextUrl.searchParams.get("statId");
+    const scoreboardId = request.nextUrl.searchParams.get("scoreboardId");
+    if (scoreboardId !== null && (statId !== null || !/^[a-zA-Z0-9_-]{1,128}$/.test(scoreboardId))) {
+      return NextResponse.json({ message: "Invalid scoreboard request" }, { status: 400 });
+    }
     if (statId && (requestedProfileId || !/^[a-zA-Z0-9_-]{1,128}$/.test(statId))) return NextResponse.json({ message: "Invalid match request" }, { status: 400 });
     const account = requestedProfileId
       ? null
@@ -106,7 +111,12 @@ export async function GET(request: NextRequest) {
     select: { id: true, email: true, riotName: true, riotTag: true },
   });
 
-  if (!profile?.riotName) return NextResponse.json({ games: [], summary: null });
+  function missingHistory() {
+    return scoreboardId
+      ? NextResponse.json({ message: "Match not found in this history" }, { status: 404 })
+      : NextResponse.json({ games: [], summary: null });
+  }
+  if (!profile?.riotName) return missingHistory();
 
   const riotName = normalizeRiotPart(profile.riotName);
   const cleanTag = normalizeRiotTag(profile.riotTag);
@@ -124,7 +134,30 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  if (!player) return NextResponse.json({ games: [], summary: null });
+  if (!player) return missingHistory();
+
+  if (scoreboardId) {
+    const stat = await prisma.matchGamePlayerStat.findFirst({
+      where: { id: scoreboardId, playerId: player.id, ...INHOUSE_MATCH_FILTER },
+      select: {
+        matchGame: {
+          select: {
+            ocrRawJson: true,
+            playerStats: {
+              select: {
+                id: true, riotName: true, riotTag: true, isWin: true,
+                kills: true, deaths: true, assists: true, damage: true, lpChange: true,
+                player: { select: { name: true, riotName: true, riotTag: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!stat) return missingHistory();
+    const scoreboard = buildProfileScoreboard(scoreboardId, stat.matchGame.playerStats, stat.matchGame.ocrRawJson);
+    return NextResponse.json({ scoreboard }, { headers: responseCacheHeaders(Boolean(requestedProfileId)) });
+  }
 
   const season = getRankedSeason();
   // Start independent reads together. The history query contains OCR payloads,

@@ -6,6 +6,8 @@ export type InhouseRawPlayer = {
   detailChampionId?: string | number;
   position?: string;
   teamId?: string | number;
+  win?: string | number | boolean;
+  scoreInfo?: string;
   scoreInfoNum?: number;
   totalDamageDealt?: number;
   goldEarned?: number;
@@ -23,13 +25,17 @@ export function normalizeInhouseRole(value?: string | null) {
   return null;
 }
 
+export function inhouseRawPlayers(report: unknown): InhouseRawPlayer[] {
+  const rows = (report as { detail?: { data?: { wgBattleDetailInfo?: InhouseRawPlayer[] } } } | null)?.detail?.data?.wgBattleDetailInfo;
+  return Array.isArray(rows) ? rows.filter(row => row && typeof row === "object" && !Array.isArray(row)) : [];
+}
+
 export function inhouseRawPlayer(report: unknown, name?: string | null, tag?: string | null) {
   const target = riotIdKey(name, tag);
   if (!target) return null;
-  const rows = (report as { detail?: { data?: { wgBattleDetailInfo?: InhouseRawPlayer[] } } } | null)?.detail?.data?.wgBattleDetailInfo;
-  if (!Array.isArray(rows)) return null;
+  const rows = inhouseRawPlayers(report);
   return rows.find(player => {
-    if (!player || typeof player !== "object") return false;
+    if (typeof (player.nickNameStr ?? player.nickName) !== "string") return false;
     const parsed = splitRiotId(player.nickNameStr ?? player.nickName);
     return riotIdKey(parsed.riotName, parsed.riotTag) === target;
   }) ?? null;
