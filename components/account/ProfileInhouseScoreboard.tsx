@@ -9,13 +9,14 @@ export type LoadProfileScoreboard = (statId: string, signal: AbortSignal) => Pro
 
 const damageFormat = new Intl.NumberFormat("en");
 
-function TeamScoreboard({ team, players, championNames }: {
+function TeamScoreboard({ team, players, championNames, maxDamage }: {
   team: "Allies" | "Enemies";
   players: ProfileScoreboardPlayer[];
   championNames: ReadonlyMap<string, string>;
+  maxDamage: number;
 }) {
   return (
-    <table className={styles.teamTable}>
+    <table className={styles.teamTable} data-team={team}>
       <caption>{team}</caption>
       <thead>
         <tr>{["Player", "KDA", "Damage dealt", "Final items", "LP"].map(label => <th key={label} scope="col">{label}</th>)}</tr>
@@ -39,12 +40,25 @@ function TeamScoreboard({ team, players, championNames }: {
               </th>
               <td className={styles.scoreKda}>
                 <span className={styles.statLabel} aria-hidden="true">KDA </span>
-                {player.kills != null && player.deaths != null && player.assists != null
-                  ? `${player.kills}/${player.deaths}/${player.assists}` : "—"}
+                {player.kills != null && player.deaths != null && player.assists != null ? (
+                  <>
+                    <span className="sr-only">{player.kills} kills, {player.deaths} deaths, {player.assists} assists</span>
+                    <span className={styles.scoreLine} aria-hidden="true">
+                      {player.kills}<span className={styles.slash}>/</span>
+                      <span className={styles.deaths}>{player.deaths}</span>
+                      <span className={styles.slash}>/</span>{player.assists}
+                    </span>
+                  </>
+                ) : "—"}
               </td>
               <td className={styles.scoreDamage}>
                 <span className={styles.statLabel} aria-hidden="true">Damage dealt </span>
                 {player.damage == null ? "—" : `${player.damageApproximate ? "≈" : ""}${damageFormat.format(player.damage)}`}
+                {player.damage != null && (
+                  <span className={styles.damageTrack} aria-hidden="true">
+                    <span style={{ width: `${100 * player.damage / maxDamage}%` }} />
+                  </span>
+                )}
               </td>
               <td className={styles.scoreItems}>
                 {player.items ? <ProfileFinalBuild items={player.items} compact /> : <span className={styles.secondary}>Not recorded</span>}
@@ -85,10 +99,12 @@ export function ProfileInhouseScoreboard({ statId, loadScoreboard, championNames
     </div>
   );
   if (scoreboard === "loading") return <p className={styles.scoreStatus} role="status">Loading scoreboard…</p>;
+  const players = [...scoreboard.allies, ...scoreboard.enemies];
+  const maxDamage = Math.max(1, ...players.map(player => player.damage ?? 0));
   return (
     <div className={styles.scoreboard}>
-      <TeamScoreboard team="Allies" players={scoreboard.allies} championNames={championNames} />
-      <TeamScoreboard team="Enemies" players={scoreboard.enemies} championNames={championNames} />
+      <TeamScoreboard team="Allies" players={scoreboard.allies} championNames={championNames} maxDamage={maxDamage} />
+      <TeamScoreboard team="Enemies" players={scoreboard.enemies} championNames={championNames} maxDamage={maxDamage} />
     </div>
   );
 }

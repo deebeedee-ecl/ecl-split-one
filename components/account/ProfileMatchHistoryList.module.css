@@ -48,6 +48,7 @@
 .items > span { display: inline-flex; }
 .trinket { border-left: 1px solid #46474f; padding-left: .32rem; margin-left: .1rem; }
 .kda { white-space: nowrap; font-weight: 700; }
+.history[data-match-history="inhouse"] .kda { color: #fff; font-size: 1rem; font-weight: 800; }
 .resultLine { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
 .duration { display: inline-flex; align-items: center; gap: .2rem; color: #aaadc0; font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .mobileLabel { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
@@ -86,6 +87,13 @@
 .scoreIdentity .secondary { font-size: .68rem; }
 .scorePortrait { width: 1.875rem; height: 1.875rem; border-radius: .4rem; flex-shrink: 0; }
 .scoreKda, .scoreDamage, .scoreLp { white-space: nowrap; }
+.scoreLine { display: inline-flex; align-items: baseline; gap: .17rem; color: #fafbff; font-size: 1.06rem; font-weight: 800; line-height: 1.25; }
+.slash { color: #9095a8; font-size: .82em; font-weight: 500; }
+.deaths { color: #ff9eaa; }
+.scoreDamage { color: #e3e6ee; font-weight: 600; }
+.damageTrack { display: block; width: clamp(5.5rem, 8cqw, 7.5rem); height: .375rem; margin-top: .25rem; overflow: hidden; border-radius: 1rem; background: #393c48; }
+.damageTrack > span { display: block; height: 100%; border-radius: inherit; background: #7daaff; }
+.teamTable[data-team="Enemies"] .damageTrack > span { background: #f58c9a; }
 .scoreLp, .teamTable thead th:last-child { text-align: right; }
 .scoreLp { font-weight: 700; }
 .scoreLp[data-change="1"] { color: #84ebaf; }
@@ -108,6 +116,7 @@
   .scoreLp { grid-area: 1 / 2; }
   .scoreKda { grid-area: 2 / 1; }
   .scoreDamage { grid-area: 2 / 2; text-align: right; }
+  .damageTrack { margin-inline-start: auto; }
   .scoreItems, .emptyTeam { grid-column: 1 / -1; }
   .statLabel { display: inline; margin-inline-end: .15rem; color: #aaadc0; font-size: .68rem; }
 }

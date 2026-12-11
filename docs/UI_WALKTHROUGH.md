@@ -197,7 +197,9 @@ role, KDA, final items, LP change, and ending ELO. On narrow screens the build
 moves below the champion. The role icon appears beside the role name. Opening
 a row loads the scoreboard for that game. **Allies** lists the profile player
 and their teammates. **Enemies** lists the opposing team. Each row shows KDA,
-damage dealt, the final build and signed game LP. An approximate damage value
+damage dealt, the final build and signed game LP. Deaths are highlighted in the
+KDA line. Each recorded damage value has a bar scaled to the highest damage
+across both teams in that match. An approximate damage value
 starts with ≈. A dash marks an unavailable stat or unrated LP. The expanded
 match also includes the profile player's before/after rating and match link.
 Hovering, focusing or tapping an item reveals its name. The build shows six
