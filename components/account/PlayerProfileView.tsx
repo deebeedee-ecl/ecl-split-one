@@ -5,7 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, BarChart3, CheckCircle2, Crown, Gamepad2, RefreshCw, Sparkles, UserCircle } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useHubBootstrap } from "@/app/(hub)/hub/_components/HubBootstrapProvider";
 import {
   formatLzyumiRank as formatSharedLzyumiRank,
@@ -24,6 +24,7 @@ import { ProfileImagePreview } from "./ProfileImagePreview";
 import { ProfileMatchupsPanel } from "./ProfileMatchupsPanel";
 import { ProfileMatchHistoryList, type ProfileMatchHistoryEntry } from "./ProfileMatchHistoryList";
 import type { FinalBuildItem } from "@/lib/final-item-slots";
+import type { ProfileScoreboard } from "@/lib/profile-inhouse-scoreboard";
 import { getChinaServerDisplayName, getCountryOption } from "./account-options";
 import {
   loadPlayerProfile,
@@ -1196,6 +1197,9 @@ export default function PlayerProfileView({
               )}
               {showPersonalMatchPreview && (
                 <InhouseMatchHistory
+                  key={profile.id}
+                  publicProfileId={initialProfile?.id}
+                  accessToken={initialProfile ? null : accessToken}
                   data={inhouseData}
                   loading={inhouseLoading}
                 />
@@ -1590,10 +1594,27 @@ function MatchHistorySection({
 function InhouseMatchHistory({
   data,
   loading,
+  publicProfileId,
+  accessToken,
 }: {
   data: InhouseProfileData | null;
   loading: boolean;
+  publicProfileId?: string;
+  accessToken: string | null;
 }) {
+  const loadScoreboard = useCallback(async (statId: string, signal: AbortSignal): Promise<ProfileScoreboard> => {
+    const query = new URLSearchParams({ scoreboardId: statId });
+    if (publicProfileId) query.set("profileId", publicProfileId);
+    const response = await fetch(`/api/hub/my-inhouse-history?${query}`, {
+      signal,
+      cache: "no-store",
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    });
+    if (!response.ok) throw new Error(`Scoreboard request failed (${response.status})`);
+    const { scoreboard } = await response.json();
+    if (!Array.isArray(scoreboard?.allies) || !Array.isArray(scoreboard?.enemies)) throw new Error("Scoreboard unavailable");
+    return scoreboard;
+  }, [publicProfileId, accessToken]);
   const ledger = data?.lpLedger ?? null;
   const gamesById = new Map((data?.games ?? []).map(game => [game.id, game]));
   const entries: ProfileMatchHistoryEntry[] = (ledger?.entries ?? []).map(game => {
@@ -1642,7 +1663,7 @@ function InhouseMatchHistory({
       ) : entries.length === 0 ? (
         <div className="px-6 py-10 text-center text-sm font-semibold text-[#6b7280]">No inhouse matches recorded this season.</div>
       ) : (
-        <ProfileMatchHistoryList entries={entries} label="Inhouse match history" inhouse />
+        <ProfileMatchHistoryList entries={entries} label="Inhouse match history" inhouse loadScoreboard={loadScoreboard} />
       )}
     </MatchHistorySection>
   );

@@ -41,7 +41,7 @@ test("V2 switches the complete profile data context without replacing the legacy
   assert.match(profile, /<ProfileMatchHistoryList entries=\{entries\} label="Inhouse match history" inhouse/);
   assert.match(history, /slice\(0, 6\)/);
   assert.match(history, /View all inhouse matches/);
-  assert.match(history, /<details>/);
+  assert.match(history, /<details onToggle=/);
   assert.match(history, /<Link href=\{game.href\}/);
   assert.match(history, /aria-label="Final items"/);
   assert.match(profile, /function ProfileMatchHistoryPreview\(/);

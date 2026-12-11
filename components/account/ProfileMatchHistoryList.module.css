@@ -67,6 +67,50 @@
 .buildSlots button { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: .5rem; background: transparent; cursor: pointer; }
 .buildSlots button:is(:hover, :focus-visible) { background: #39404a; }
 .buildSlots button > * { pointer-events: none; }
+.compactBuild { position: relative; width: fit-content; }
+.compactBuild .buildHeading { position: absolute; bottom: 100%; left: 0; z-index: 1; width: max-content; max-width: 12rem; margin-bottom: .2rem; }
+.compactBuild .buildHeading span { border: 1px solid #494c59; border-radius: .35rem; padding: .2rem .4rem; background: #111218; color: #eeeef3; font-size: .75rem; }
+.compactBuild .buildSlots { gap: .08rem; }
+.compactBuild .buildSlots > span { min-width: 1.5rem; min-height: 1.5rem; }
+.compactBuild .buildSlots button { width: 1.5rem; height: 1.5rem; }
+
+.scoreboard { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .8rem; padding-block: .4rem; }
+.teamTable { width: 100%; border-collapse: collapse; background: #191a20; text-align: left; }
+.teamTable caption { padding: .5rem .65rem; background: #272931; color: #f4f4f8; text-align: left; font-size: .9rem; font-weight: 800; }
+.teamTable :is(th, td) { padding: .4rem .55rem; }
+.teamTable thead th { border-bottom: 1px solid #373945; color: #acb0c5; font-size: .65rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.teamTable tbody tr + tr { border-top: 1px solid #303139; }
+.teamTable tbody tr[data-subject] { background: #262838; box-shadow: inset 2px 0 #aca4ff; }
+.scoreIdentity { color: #f4f4f8; font-weight: 700; overflow-wrap: anywhere; }
+.scoreIdentity .champion { gap: .45rem; }
+.scoreIdentity .secondary { font-size: .68rem; }
+.scorePortrait { width: 1.875rem; height: 1.875rem; border-radius: .4rem; flex-shrink: 0; }
+.scoreKda, .scoreDamage, .scoreLp { white-space: nowrap; }
+.scoreLp, .teamTable thead th:last-child { text-align: right; }
+.scoreLp { font-weight: 700; }
+.scoreLp[data-change="1"] { color: #84ebaf; }
+.scoreLp[data-change="-1"] { color: #ffa0ac; }
+.statLabel { display: none; }
+.scoreStatus { display: flex; align-items: center; gap: .65rem; padding-block: .5rem; }
+.scoreStatus button { border: 1px solid #4a4d5b; border-radius: .4rem; padding: .25rem .6rem; color: #eeeef3; cursor: pointer; }
+.emptyTeam { color: #aaadc0; }
+
+@container (min-width: 84rem) {
+  .scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 40rem) {
+  .teamTable, .teamTable caption, .teamTable tbody { display: block; }
+  .teamTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .teamTable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem; padding: .55rem .65rem; }
+  .teamTable tbody :is(th, td) { padding: 0; }
+  .scoreIdentity { grid-area: 1 / 1; }
+  .scoreLp { grid-area: 1 / 2; }
+  .scoreKda { grid-area: 2 / 1; }
+  .scoreDamage { grid-area: 2 / 2; text-align: right; }
+  .scoreItems, .emptyTeam { grid-column: 1 / -1; }
+  .statLabel { display: inline; margin-inline-end: .15rem; color: #aaadc0; font-size: .68rem; }
+}
 .detail a { display: inline-flex; width: fit-content; align-items: center; gap: .15rem; padding-block: .25rem; color: #c5c7ff; text-decoration: underline; text-underline-offset: .2rem; }
 .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; border-top: 1px solid #303139; padding: .65rem clamp(.75rem, 2cqw, 1.5rem); color: #b0b3c4; font-size: .8rem; }
 .footer button { border: 1px solid #41434d; border-radius: .55rem; padding: .45rem .8rem; background: #282a32; color: #f3f3f7; font-weight: 700; cursor: pointer; }
