@@ -293,6 +293,7 @@ model LzyumiRefreshQueue {
   @@index([notifiedAt])
 }
 
+// Retired tables remain in the migration schema. ECL's generated client omits them.
 model ChinaStatsLadderSnapshot {
   server           String   @id
   platformId       String   @map("platform_id")
@@ -307,6 +308,7 @@ model ChinaStatsLadderSnapshot {
 
   @@index([capturedAt], map: "china_stats_ladder_snapshots_captured_idx")
   @@map("china_stats_ladder_snapshots")
+  @@ignore
 }
 
 model ChinaStatsSubject {
@@ -326,6 +328,7 @@ model ChinaStatsSubject {
   @@unique([areaId, openId], map: "china_stats_subjects_area_open_id_key")
   @@index([lastAccessedAt], map: "china_stats_subjects_last_accessed_idx")
   @@map("china_stats_subjects")
+  @@ignore
 }
 
 model ChinaStatsSubjectAlias {
@@ -341,6 +344,7 @@ model ChinaStatsSubjectAlias {
   @@unique([areaId, normalizedRiotId], map: "china_stats_subject_aliases_area_riot_id_key")
   @@index([subjectId, observedAt], map: "china_stats_subject_aliases_subject_observed_idx")
   @@map("china_stats_subject_aliases")
+  @@ignore
 }
 
 model ChinaStatsSnapshot {
@@ -355,6 +359,7 @@ model ChinaStatsSnapshot {
 
   @@index([capturedAt], map: "china_stats_snapshots_captured_idx")
   @@map("china_stats_snapshots")
+  @@ignore
 }
 
 model ChinaStatsMatchReference {
@@ -375,6 +380,7 @@ model ChinaStatsMatchReference {
   @@unique([subjectId, providerGameId], map: "china_stats_match_refs_subject_provider_game_key")
   @@index([lastAccessedAt], map: "china_stats_match_refs_last_accessed_idx")
   @@map("china_stats_match_references")
+  @@ignore
 }
 
 model ChinaStatsRefreshJob {
@@ -403,6 +409,7 @@ model ChinaStatsRefreshJob {
   @@index([requesterKeyHash, requestedAt], map: "china_stats_refresh_jobs_requester_requested_idx")
   @@index([matchReferenceId], map: "china_stats_refresh_jobs_match_reference_idx")
   @@map("china_stats_refresh_jobs")
+  @@ignore
 }
 
 model ChinaStatsLookupSession {
@@ -420,6 +427,7 @@ model ChinaStatsLookupSession {
   @@index([subjectId, expiresAt], map: "china_stats_lookup_sessions_subject_expiry_idx")
   @@index([expiresAt], map: "china_stats_lookup_sessions_expiry_idx")
   @@map("china_stats_lookup_sessions")
+  @@ignore
 }
 
 enum ChinaStatsQueue {

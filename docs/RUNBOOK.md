@@ -135,183 +135,7 @@ event application.
    inconsistent; no data rollback should be necessary for a catalog-only
    switch.
 
-#### China Stats ladder collector rollout
-
-The durable ladder is an additive, disabled-by-default write path. Do not apply
-`20261126030000_add_china_stats_ladder_snapshots` or the later
-`20261126180000_add_china_stats_ladder_v2` migration first in production.
-Apply both in order to an isolated preview database, confirm the table
-constraints and zero grants
-for `PUBLIC`, `anon`, and `authenticated`, then deploy compatible web code with
-`CHINA_STATS_LADDER_INGEST_ENABLED=false`. The migration creates no player rows,
-does not change ECL LP, and has no backfill.
-
-Generate an independent random collector secret of at least 32 characters. Keep
-the same value only in the target deployment's server-only
-`CHINA_STATS_COLLECTOR_SECRET` and the operator process used for upload. Do not
-reuse the KOOK, job, report-engine, admin, Lzyumi, or Supabase credentials. Set
-`CHINA_STATS_COLLECTOR_BASE_URL` only in the operator environment; it is not a
-deployed secret. Enabling ingestion is a separate preview configuration action.
-
-With the Tencent League client connected to the intended server, open an
-Administrator PowerShell in the repository and run:
-
-```powershell
-npm run china-stats:ladder:collect
-```
-
-The command reads the local client connection in memory, resolves the top 100
-players in each standard Solo/Duo apex tier, and atomically writes only the
-sanitized projection to `.tmp/china-stats-ladder-snapshot.json`. It never prints
-or stores the LCU token or PUUIDs. Review only bounded metadata such as platform,
-capture time, tier counts, and total row count; do not copy player rows into
-logs, issues, or documentation.
-
-For Super Server without a Super Server LCU account, use the official WeGame
-rank page in a normal logged-in Edge session:
-
-1. Open `https://www.wegame.com.cn/helper/lol/index.html#/rank/user-rank` and
-   confirm the leaderboard is visible.
-2. Open DevTools Console and run the complete contents of
-   `scripts/china-stats-wegame-collect.browser.js`.
-3. Choose area `31` for Super Server or `1` for Ionia. The script discovers the
-   current tier boundaries, samples the top 100 rows per tier, strips `openid`
-   and all unapproved fields, and downloads `china-stats-ladder-snapshot.json`.
-4. Move only that downloaded sanitized file to
-   `.tmp/china-stats-ladder-snapshot.json`. Do not export cookies, copy a raw
-   response, or save browser storage/network archives.
-
-The WeGame rank boundary has no W/L record. The v2 snapshot therefore stores a
-null record plus up to five public champion IDs in the supported `1–10000`
-range. Out-of-range provider values are omitted rather than invalidating the
-otherwise public row. This is expected and must not be replaced with zeroes.
-The upload command and server normalization remain the same as for the LCU
-projection.
-
-After selecting the isolated preview target and supplying its secret through
-process environment variables, upload with:
-
-```powershell
-npm run china-stats:ladder:upload
-```
-
-For the standard isolated-preview smoke test, prefer the maintained command
-below instead of manually editing variables and calling the protected deployment
-with a normal HTTP client:
-
-```powershell
-npm run china-stats:ladder:preview-smoke -- -ConfirmPreviewWrite
-```
-
-Run it only after explicit authorization to mutate the isolated preview database
-and preview Vercel configuration. The worktree must be clean, the current branch
-must not be `main` or `master`, and Vercel must already have a READY deployment
-for the exact current commit. The command reads the sanitized JSON only from
-`.tmp`, rejects private identifier markers, generates a dedicated collector
-secret in memory, updates only branch-scoped Preview variables, redeploys the
-exact commit, and uses `vercel curl` so Vercel Deployment Protection is bypassed
-without bypassing the application collector secret. It uploads the same payload
-twice and requires the second result to be `duplicate`. Its `finally` block sets
-`CHINA_STATS_LADDER_INGEST_ENABLED=false`, redeploys, and proves the final
-endpoint returns `COLLECTOR_UNAVAILABLE`. It never uses `vercel env pull`,
-`vercel env run`, `.env.local`, or a secret file.
-
-The command assumes the branch-specific `DATABASE_URL` is already valid. For the
-current isolated preview project, the non-secret connection identity is:
-
-- project ref: `uwpqgzekiuonytixfjpp`;
-- role: `ecl_china_stats_preview`;
-- shared transaction-pooler username:
-  `ecl_china_stats_preview.uwpqgzekiuonytixfjpp`;
-- host: `aws-0-ap-northeast-2.pooler.supabase.com`;
-- port/database: `6543/postgres`.
-
-Re-copy the host from Supabase **Connect > Transaction pooler** before a future
-credential repair; the pooler cluster index must not be guessed. A credential
-repair is a separate approved preview-database write. Generate one URI-safe
-random password in memory, set that exact value on the custom Postgres role and
-inside the branch-specific Preview `DATABASE_URL`, and redeploy. Do not include
-placeholder brackets, quotes, or the password in logs, chat, files, or command
-output. Supavisor may briefly retain the old credential after rotation, so use a
-bounded retry rather than rotating again immediately.
-
-Known preview failure classifications:
-
-| Observed result | Meaning | Required response |
-| --- | --- | --- |
-| `P1000`, `TRANSACTION_START`, `AUTHENTICATION` | The pooler was reached, but the custom-role password and branch `DATABASE_URL` do not match. | Synchronize the role password and branch URL in one approved operation, redeploy, then allow for the bounded Supavisor credential-cache delay. |
-| `POOLER_IDENTITY` or tenant/user not found | The shared-pooler host or `[role].[project-ref]` username is wrong. | Copy the Transaction pooler string again; do not infer its host or omit the project ref. |
-| Plain HTTP `401` before an application JSON response | Vercel Deployment Protection intercepted the request. | Use the maintained command or `vercel curl`; do not weaken Deployment Protection. |
-| `P2010` at `ADVISORY_LOCK` | A Prisma raw query attempted to decode PostgreSQL's `void` lock result. | Confirm the deployment includes the `$executeRaw` advisory-lock fix; do not broaden database privileges. |
-| `Complete your Hub profile` on an isolated preview | The outer Hub gate tried to load a profile from the empty preview database. | Confirm the remote-access gate fix is deployed, use the stable branch alias, and log in once on that alias with the existing ECL account. |
-| A Vercel env change appears to have no effect | Vercel env values are captured by deployments. | Redeploy after every relevant branch-variable change and probe that new deployment, not an older URL. |
-
-Browser sessions are origin-scoped. Use the stable Vercel branch alias for UI
-smoke tests rather than a new immutable deployment URL each time. Log in once on
-that alias with the existing ECL credentials. When
-`CHINA_STATS_PREVIEW_ACCESS_ORIGIN` is configured, the isolated preview may pass
-the bearer token only to the fixed production `/api/china-stats/access` endpoint;
-the production allowlist remains authoritative and the preview database does not
-need copied account/profile rows.
-
-Preview verification must prove: an exact retry is a no-op; an older capture and
-a same-time changed payload are rejected; Ionia and Super Server cannot replace
-one another; a missing/wrong secret, oversized body, malformed snapshot, and
-browser-role table read all fail closed; the allowlisted page returns only the
-public projection; and a non-allowlisted ECL account remains denied. Record the
-migration, preview deployment, capture platform/time/count, endpoint statuses,
-and rollback target without credentials or player identities.
-
-The first rollback is `CHINA_STATS_LADDER_INGEST_ENABLED=false`. Preserve the
-last coherent row for diagnosis; the read API will stop presenting it after the
-24-hour freshness limit. Dropping the table, deleting rows, rotating unrelated
-credentials, or enabling production ingestion each requires a separate review
-and explicit environment authorization.
-
-If the maintained command is interrupted before its `finally` block completes,
-immediately set the branch-scoped Preview
-`CHINA_STATS_LADDER_INGEST_ENABLED=false`, redeploy a READY deployment for the
-same commit, and send a no-secret POST with `vercel curl`. Do not continue until
-the response is `COLLECTOR_UNAVAILABLE`.
-
-For an authorized production snapshot refresh, use the maintained production
-command instead of manually changing Vercel variables or reconstructing the
-temporary upload script. Run it only from a clean `main` checkout whose exact
-HEAD already has successful GitHub checks and a READY production Vercel
-deployment:
-
-```powershell
-npm run china-stats:ladder:production-smoke -- `
-  -ConfirmProductionWrite `
-  -SupabaseProjectRef <production-project-ref> `
-  -InputPath ".tmp/china-stats-ladder-ionia.json,.tmp/china-stats-ladder-super-server.json"
-```
-
-Supply one or two files. Each must stay under repository `.tmp`, be no more than
-2 MiB, be less than 24 hours old, contain exactly 100 sanitized rows for each of
-Challenger, Grandmaster, and Master, and use one supported source/schema pair:
-`LCU_APEX_LADDER`/v1 or `WEGAME_TIER_RANK`/v2. The two-input form must target
-different servers. The production Supabase ref is an explicit operator input;
-do not commit it, a database password, or a connection URI.
-
-The command verifies the migration history, v2 constraint, `postgres` table
-ownership, zero browser-role grants, no leftover migration role, existing
-snapshot freshness, exact CI/deployment SHA, and the initially disabled
-collector. It generates an independent collector secret in memory, adds or
-updates only the two dedicated production variables, redeploys the exact
-production commit, uploads each snapshot twice, and requires the retry to be
-`duplicate`. Its `finally` block restores
-`CHINA_STATS_LADDER_INGEST_ENABLED=false`, creates a final production redeploy,
-and proves `COLLECTOR_UNAVAILABLE`. A final Supabase read-only query confirms
-the platform, collector version, capture time, and 300 public rows for every
-supplied server without selecting player rows.
-
-`-ConfirmProductionWrite` is a mechanical guard, not authorization. The
-production database/configuration write, snapshot scope, and affected server(s)
-still require explicit approval. If the command is interrupted before its final
-disabled probe, immediately set the production ingest flag to `false`, redeploy
-the same reviewed commit, and do not resume until a no-secret POST returns
-`COLLECTOR_UNAVAILABLE`.
+#### Temporary migration credentials
 
 If a reviewed Prisma migration must run but the primary Supabase database
 password is unavailable, do not reset that password merely for the migration
@@ -326,7 +150,7 @@ migration exists.
 
 PostgreSQL objects are owned by the role that creates them. Before removing a
 temporary migration role, assert that the intended migration metadata is
-complete and that a newly created snapshot table is still empty. The Supabase
+complete and that newly created tables are in the expected state. The Supabase
 write channel connects as `postgres`, but it cannot transfer an object owned by
 the temporary role until it inherits that role. Perform the bounded cleanup in
 one transaction:
@@ -383,7 +207,7 @@ request payloads must never be stored in either table.
 
 #### Manual Lzyumi refresh permit rollout
 
-The permit ledger/API is an additive, disabled-by-default, owner-only capability. Apply and verify its Prisma migration in an isolated preview database before any production schema operation. Preview must prove that simultaneous issuance for one owner target produces only one permit, simultaneous consumption commits only once, invalid provider data preserves the prior snapshot/timestamp, a viewer-bound permit with correct target identity plus forged/foreign history cannot write or advance freshness, and Supabase browser roles have no ledger privileges. Do not widen the owner permit or reuse a China Stats capability as write authorization; ADR 0006 owns the separate broker-backed viewer job.
+The permit ledger/API is an additive, disabled-by-default, owner-only capability. Apply and verify its Prisma migration in an isolated preview database before any production schema operation. Preview must prove that simultaneous issuance for one owner target produces only one permit, simultaneous consumption commits only once, invalid provider data preserves the prior snapshot/timestamp, a viewer-bound permit with correct target identity plus forged/foreign history cannot write or advance freshness, and Supabase browser roles have no ledger privileges. Keep the owner permit scoped to its owner. ADR 0006 defines the separate worker lease for viewer refresh.
 
 Activation requires all of the following variables; missing, non-integer, zero, negative, or incoherent values return `PERMITS_UNAVAILABLE` without issuing a token:
 
@@ -700,104 +524,11 @@ The endpoint accepts only the dedicated report-engine/job secret, a fixed operat
 - For a confirmation-flow release, deploy backward-compatible worker support before enabling web code that queues the new confirmation state.
 - Before production, run report-engine tests and a read-only known-player probe. Do not use a real `!yes` or shared-database mutation as the first smoke test.
 
-#### China Stats read-only broker rollout
+#### Game Finder broker
 
-The China Stats broker is a separate, disabled-by-default read path. It does
-not save snapshots and is not Issue #62 item 6b.
-The web profile lookup allows up to 50 seconds for an isolated browser cold
-start inside a 60-second route limit. Capability-bound history has its own
-45-second broker timeout inside a separate 60-second route; match detail remains
-capped at 25 seconds.
+The Game Finder web API calls the worker's read-only `POST /game-finder/search` endpoint. The web and worker use the existing `china-stats.broker` flag (environment key `CHINA_STATS_BROKER_ENABLED`) and matching `CHINA_STATS_BROKER_SECRET` values. The web runtime uses `CHINA_STATS_BROKER_URL` for the worker's HTTPS origin. Provider credentials belong on the worker. Preserve these settings when retiring the former analytics demo.
 
-1. Run `npm test` in `report-engine/`, the focused root China Stats tests,
-   TypeScript, targeted lint, and the production build.
-2. With an explicitly approved test identity, run
-   `node worker.js --check-china-stats-broker "Name#Tag" --area-id 1` inside
-   the intended worker environment. The command prints only identity success,
-   server, bounded queue counts, optional-recent availability, and one detail
-   success flag. It must not print provider tokens, `openId`, game IDs, raw
-   payloads, login data, or browser-profile data.
-3. Deploy backward-compatible worker code with
-   `CHINA_STATS_BROKER_ENABLED=false` first. Do not configure or expose the
-   broker without separate explicit approval.
-4. In an isolated preview, set one new random `CHINA_STATS_BROKER_SECRET` on
-   both web and worker runtimes, expose the worker only over HTTPS, set the web
-   `CHINA_STATS_BROKER_URL`, then enable `CHINA_STATS_BROKER_ENABLED` on both.
-   Do not reuse the provider token, report-confirmation secret, collector
-   secret, or a user credential.
-   A dedicated preview worker that intentionally has no reporting/job secret
-   must use `node worker.js --serve-china-stats-broker`. That mode starts only
-   the read-only broker and does not poll jobs or access the ECL database.
-5. Verify an allowed exact player, wrong tag, wrong server, optional recent-stat
-   failure, empty history, partial queue failure, capability expiry, account
-   binding, five unique details, same-detail retry, and sixth-detail rejection.
-   Confirm that browser/network payloads contain no provider token, `openId`,
-   provider game ID, signed URL, or raw provider envelope.
-   Confirm that profile/rank renders before history settles, repeated exact
-   searches receive different capabilities and handles, cache expiry causes a
-   fresh provider read, and `Server-Timing` contains only bounded phase/cache
-   labels and durations.
-6. Production activation still requires explicit approval after preview and CI.
-   Record the worker and web deployment IDs, the broker domain, sanitized
-   request counts, rollback target, and signed-out/uninvited access smokes.
-
-Rollback is to disable `CHINA_STATS_BROKER_ENABLED` on the web boundary first,
-then on the worker. If the player-search journey must remain available, roll
-back both deployments to the last mutually compatible version; do not restore
-the anonymous provider endpoint as an ad-hoc fallback. No database recovery is
-needed because this flow has no durable writes.
-
-#### China Stats durable snapshot rollout
-
-The ADR 0007 snapshot path is additive and disabled by default. Do not activate
-it before the migration has been applied successfully in an isolated preview
-database and its logical backup has been restored successfully in a disposable
-Postgres database of the same major version. The recovery rehearsal must use
-already-available local or plan-included resources; it must not enable a paid
-backup feature or upgrade a hosting plan. Deploy compatible web and
-report-engine code with
-`CHINA_STATS_SNAPSHOT_READ_ENABLED=false` and
-`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false` first.
-
-1. Run the root test suite, TypeScript, lint, production build, and
-   `report-engine/npm test`. Verify the migration adds only the private
-   `china_stats_*` tables/enums/indexes and revokes browser-role privileges.
-   With Docker already running and the existing `postgres:17-alpine` image
-   available locally, run `npm run china-stats:snapshot:recovery-check`. The
-   script must not pull an image: it applies all committed migrations to an
-   in-memory loopback-only database, writes non-user sentinels, performs a
-   logical dump/restore, requires matching China Stats schema and full-data
-   hashes, rechecks all six sentinels and seven migration records, proves that
-   `anon` and `authenticated` still have no table privileges, and removes the
-   disposable container.
-2. In an isolated preview, configure a new random 32-or-more-character
-   `CHINA_STATS_SNAPSHOT_SECRET` only on the web runtime. Keep the existing
-   broker and report-engine secrets distinct.
-3. Enable snapshot reads and refresh on the preview web runtime, and enable
-   `CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=true` on the preview report engine.
-   The report engine must retain its existing global fetch/retry/concurrency
-   settings.
-4. Prove cold profile progression, atomic profile/history replacement, warm
-   reads, labelled stale reads, explicit refresh, detail caching, five-detail
-   enforcement, duplicate enqueue, lease expiry/retry, worker restart, wrong
-   identity/server rejection, and provider-pressure requeue. Confirm the poll
-   order is KOOK report/confirmation, ECL viewer refresh, then China Stats.
-5. Capture sanitized cold/warm latency and provider-request counts. Browser
-   responses and logs must contain no stable provider identity, provider game
-   ID, lease token, credentials, or raw provider payload.
-
-Production migration, deployment, and flag activation are separate explicit
-authorizations. The immediate runtime rollback is to set
-`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED=false` on web and worker, then
-`CHINA_STATS_SNAPSHOT_READ_ENABLED=false` on web. Preserve the tables for
-recovery and inspection; do not drop them in the first rollback. The live
-broker remains the compatible fallback while its own flag and secret stay
-configured. The migration is additive and transactional: if schema application
-fails, the transaction must roll back; if compatible application behavior
-fails after application, disable the flags and roll back the application while
-leaving the new tables in place. Before a production schema write, confirm an
-existing recovery capability included in the current database plan. If none is
-available, stop rather than enabling a paid backup or changing the plan.
+The reporting worker can also serve Game Finder. For a dedicated broker with no polling jobs, run `npm run start:game-finder-broker` in `report-engine/`. Existing deployments using `--serve-china-stats-broker` continue to start in this mode. Verify the signed-out admin boundary and a scoped custom-game search in an isolated environment before a web or worker release.
 
 ### Private evidence retention and cleanup gate
 

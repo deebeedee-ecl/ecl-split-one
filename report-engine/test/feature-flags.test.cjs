@@ -19,13 +19,9 @@ test("report engine consumes the canonical feature flag registry from its deploy
     assert.equal(path.relative(packageRoot, modulePath).startsWith(".."), false);
   }
 
-  assert.equal(featureFlagRegistry.length, 9);
+  assert.equal(featureFlagRegistry.length, 5);
   assert.equal(resolveBooleanFeatureFlag("china-stats.broker", {
     environment: { CHINA_STATS_BROKER_ENABLED: " yes " },
-    runtime: "report-engine",
-  }), true);
-  assert.equal(resolveBooleanFeatureFlag("china-stats.snapshot-refresh", {
-    environment: { CHINA_STATS_SNAPSHOT_REFRESH_ENABLED: " TRUE " },
     runtime: "report-engine",
   }), true);
   assert.equal(resolveBooleanFeatureFlag("lzyumi.viewer-refresh", {

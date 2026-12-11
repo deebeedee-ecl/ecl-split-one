@@ -49,166 +49,11 @@ result workflow; it is never presented as a numeric League Game ID.
 
 Acceptance requires matching the expected full Riot ID, China server, and `openId`. Save profile/rank/Solo/Flex as one coherent snapshot only after every required response passes validation. A rejected replacement preserves the prior snapshot and timestamp; do not independently advance freshness for an unchanged section. Application-code semantics are endpoint-specific and must not be copied to token/session-status endpoints.
 
-#### Hidden China-stats preview
-
-The direct-link `/labs/china-stats` surface is a noindex, feature-gated product
-preview. Its root redirects to the apex leaderboard, whose players link to the
-real-player lookup. It is available by default only in development. A
-deployed environment fails closed unless `CHINA_STATS_PREVIEW_ENABLED=true` is set
-deliberately and `CHINA_STATS_PREVIEW_ALLOWED_PROFILE_IDS` contains a valid,
-comma-separated allowlist of stable `AccountProfile.id` UUIDs.
-
-An isolated preview database may set `CHINA_STATS_PREVIEW_ACCESS_ORIGIN` to the
-canonical HTTPS origin. In that mode, preview routes forward the current
-Supabase bearer token only to the fixed `/api/china-stats/access` endpoint and
-accept only its boolean allow/deny result; redirects, malformed origins,
-failures, and non-2xx responses fail closed. Player data and the ladder
-snapshot remain in the isolated preview database, and the canonical deployment
-does not expose account records to preview.
-
-`/labs/china-stats/live` is a read-only lookup for one exact full Riot ID on
-Ionia (`areaId=1`) or Super Server (`areaId=31`). The browser calls the
-authenticated `/api/china-stats/lookup`, `/api/china-stats/history`, and
-`/api/china-stats/detail` POST
-boundaries; it does not receive or call a provider URL. Those routes repeat the
-preview allowlist check and call the opt-in `report-engine` broker with a
-dedicated service secret and an HMAC caller subject. The broker uses the
-authenticated `l.lzyumi.top` token already confined to the worker environment.
-
-Lookup tries the bare name before the full Riot ID and accepts the result only
-after full Riot ID, server, and `openId` verification. The first response
-returns profile/rank plus a five-minute caller-bound opaque capability. The
-capability-bound history request then returns random match handles and the
-remaining explicit safe projection. A failed queue or optional recent-stat section is shown as
-unavailable rather than replaced with stale data. Match detail is lazy, must
-belong to the capability's lookup result, revalidates the searched participant,
-and is capped at five unique handles per lookup. The preview does not persist
-provider data, expose the provider account token, signed URLs, `openId`, opaque
-provider game IDs, or raw payloads, and has no result-write action.
-The explicit detail projection may include the seven final item slots plus the
-provider's MVP/SVP flags and numeric post-game score. These remain allowlisted
-match evidence; the broker still excludes provider identifiers and every
-unrecognized raw field.
-Client-local history filters must consume only the already normalized in-tab rows and
-must not call the signer or provider. A detail participant may become a profile
-link only from one validated full Riot ID; the URL carries only the selected
-China Stats server and Riot ID. Incomplete identities remain text, and provider
-identifiers never enter the destination URL.
-
-The worker may reuse an exact verified profile/history result for two minutes
-from separate profile and history caches capped at 50 entries each. Cache reuse
-never reuses a capability, subject binding, match handle, or detail budget.
-Lookup and history responses carry sanitized `Server-Timing` phase durations
-and cache state only; those headers must not contain Riot IDs, `openId`,
-provider game IDs, or tokens.
-
-Matchups is a client-local projection of those same detail responses, not a new
-provider endpoint. Match history and Matchups share one detail cache and the
-five-unique-request ceiling; retries of an already requested game remain inside
-that game slot. Same-role pairing requires one searched player with a reliable
-normalized role and exactly one opponent on the same normalized role. Final
-K/D/A, gold, champion damage, kill participation, result, team kills, available
-team objectives, and optional unambiguous jungle context may be rendered. The
-projection must not infer lane phase, lane-at-15, gank attribution, build order,
-or any timeline event, and it adds no database save or provider write.
-
-The broker has separate per-subject lookup and detail ceilings in addition to
-the five-unique-detail capability limit. These in-memory controls are suitable
-only for the small authenticated preview; a broader public launch requires a
-durable cross-instance rate-limit contract. The legacy `/api/lzyumi-sign`
-contract remains unchanged for existing ECL profile/admin flows and is not used
-by this preview. The withdrawn China Stats-specific
-`/api/china-stats/sign` contract is removed.
-
-The repository also contains the disabled-by-default ADR 0007 durable snapshot
-path. `CHINA_STATS_SNAPSHOT_READ_ENABLED` and
-`CHINA_STATS_SNAPSHOT_REFRESH_ENABLED` are independent, fail-closed activation
-boundaries; neither defaults on in development or deployment. A separate
-`CHINA_STATS_SNAPSHOT_SECRET` binds opaque lookup sessions to their caller.
-The private tables store a normalized projection, stable subject aliases,
-opaque match handles, durable lease state, and lookup-session detail budgets.
-They do not store raw provider responses and browser database roles have no
-privileges.
-
-The lookup, history, and detail routes can read this durable projection. A
-successful cold live lookup may write it only when the refresh flag is enabled.
-The worker's standard history/detail responses still exclude provider IDs; two
-authenticated server-only endpoints carry the verified stable identity and
-private match reference needed for durable storage. Those values never cross
-the ordinary browser response. Invalid cache data falls back to the live
-broker, which remains the immediate rollback.
-
-The durable refresh-job executor is also feature-gated. Cache misses, explicit
-profile refreshes, and uncached match details enqueue one deduplicated job per
-target. `/api/jobs/china-stats-refresh` is authenticated by the existing fixed
-report-engine secret, returns a hashed-lease claim, accepts only bounded
-profile/snapshot/detail projections, and commits the normalized replacement and
-terminal job transition atomically. The browser receives only job status and a
-sanitized profile preview. The report engine claims from the first non-empty
-queue only: KOOK report work, then eligible ECL viewer profile refresh, then
-one China Stats job. This path does
-not modify `REPORT_ENGINE_FETCH_MODE` or the existing Lzyumi retry/concurrency
-variables.
-The China Stats preview allowlist has no effect on ECL profile refresh or KOOK
-inhouse eligibility.
-
-Knowing the direct URL is never an access grant. In deployed environments, the
-page calls the authenticated `/api/china-stats/access` boundary and renders the
-preview only for an active, verified allowlisted profile. The lookup and detail
-routes, plus the capability-bound history route, repeat the same server-side
-profile check and return `403` for every other account,
-so bypassing the client gate does not grant provider access. Change the
-allowlist only through deployment configuration; never commit real profile IDs.
-
-`/labs/china-stats/leaderboard` reads a sanitized apex snapshot through the
-authenticated `/api/china-stats/leaderboard` boundary. Two collectors are
-supported. The local League client collector resolves apex PUUIDs to Riot IDs
-inside LCU and projects rank, full Riot ID, tier, LP, record, and profile icon.
-The browser-run WeGame collector uses the operator's existing logged-in WeGame
-page, projects rank, full Riot ID, tier, LP, profile icon, and up to five public
-champion IDs in the supported `1–10000` range, and discards out-of-range values
-plus WeGame `openid` before creating the file. WeGame does not
-supply wins/losses on this boundary, so those records remain unavailable rather
-than being fabricated. Both collectors store at most 100 rows per apex tier;
-PUUIDs, summoner IDs, `openid`, session credentials, and raw payloads are never
-uploaded.
-
-The snapshot file configured by `CHINA_STATS_LADDER_SNAPSHOT_PATH` remains a
-local-development override. The durable path is the additive
-`china_stats_ladder_snapshots` table: one sanitized public snapshot per server,
-read only through the authenticated leaderboard API. The disabled-by-default
-`POST /api/jobs/china-stats-ladder` boundary requires its own 32-or-more-character
-`CHINA_STATS_COLLECTOR_SECRET`; it never accepts the KOOK, job, or report-engine
-secret as a fallback. The server normalizes the upload before persistence and
-stores only platform, queue, capture time, tier coverage, public rows, a content
-hash, and collector schema version. The version also encodes provenance:
-version `1` is the LCU projection and version `2` is the WeGame tier-rank
-projection.
-
-Each server write takes a transaction-scoped advisory lock. A newer capture
-atomically replaces the prior row, an exact retry is a no-op, and an older or
-same-time/different-content upload is rejected. Both ingestion and reads enforce
-the 24-hour maximum age, exact platform-to-server mapping, standard Solo/Duo
-queue, required apex tiers, unique full Riot IDs, bounded numeric values, and
-coverage counts. Browser roles have all table privileges revoked by the
-additive migration. `CHINA_STATS_LADDER_INGEST_ENABLED=false` is the immediate
-write-path rollback; disabling it preserves the last coherent row and timestamp.
-
-The Windows collector resolves PUUIDs to current full Riot IDs inside the local
-League client, then writes only the sanitized projection under ignored `.tmp/`.
-The WeGame collector runs only on the official logged-in rank page and downloads
-the same bounded sanitized file; it never exports the browser session. The
-upload helper refuses files outside `.tmp/` and rejects credential, PUUID,
-summoner-ID, `openId`, or diagnostic credential markers before sending. Ionia
-maps to WeGame area `1` / platform `HN1`; Super Server maps to area `31` /
-platform `BGP2`. Per-player details continue to come from the existing Lzyumi
-browser flow; searched players are never used to fabricate the ladder.
-
 #### Explicit manual refresh permit API and owner UI
 
 The OP.GG-style action on `/hub/me` is backed by a durable, short-lived, one-use permit bound to the authenticated owner profile and that same active, verified, stale target profile. The UI reports concise refreshing, success, unavailable, failure, and cooldown states. It is not rendered on a public profile route. `POST /api/hub/lzyumi-refresh-permits` rejects a target owned by another profile, then atomically enforces per-profile cooldown, per-requester cooldown, and a requester rolling-window budget across serverless instances. It returns only the opaque one-use token, expiry, target profile ID, and a fixed signed-browser bundle derived from stored target identity: at most five ordered profile-identity attempts, Solo/Duo filter `2`, Flex filter `3`, and optional recent-stat. The browser resolves and verifies the identity sequentially before making the two history requests, and rejects the bundle if their signed `openId` differs from the resolved identity. `POST /api/hub/lzyumi-refresh-permits/consume` rechecks owner/target equality even for an otherwise valid permit, validates the complete core snapshot against the stored identity, and atomically replaces it while completing the permit. If the verified browser flow fails before consumption, the owner browser reports only an allowlisted terminal code, bounded duration, and attempt count to `POST /api/hub/lzyumi-refresh-permits/outcome`; that endpoint repeats the owner/token/target checks and idempotently changes a live permit from `ISSUED` to `REJECTED`. It never accepts an error message, identity, provider identifier, URL, or raw payload. An ambiguous consume-network failure is deliberately not terminalized because the snapshot transaction may already have committed while its response was lost.
 
-The existing scheduled `LzyumiRefreshQueue` is not the manual-permit store. It owns one background lease per target profile and has no requester-bound lifecycle. The permit ledger is an additive Prisma migration with retention-safe `RESTRICT` relations and no browser-role privileges. The API remains fail-closed unless `LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED=true` and every positive-integer policy variable is present and coherent. With that flag enabled, `/hub/me` renders the saved snapshot without starting the pre-existing implicit owner refresh, leaving a stale snapshot actionable through the permit flow. With the flag disabled, the implicit owner flow remains the immediate rollback. Its background-save route is owner-bound even when a target profile ID is supplied; it cannot be used by a viewer to bypass permit pressure controls. Viewer-triggered durable refresh is implemented separately under ADR 0006: neither a China Stats capability nor a signed browser URL authorizes an `AccountProfile` write, and viewer traffic cannot consume owner cooldowns. Schema rollout, policy activation, and application deployment remain separate authorization/release boundaries. See ADR 0002 and ADR 0006 for the two distinct authorization, replay, persistence, and rollback contracts.
+The existing scheduled `LzyumiRefreshQueue` is not the manual-permit store. It owns one background lease per target profile and has no requester-bound lifecycle. The permit ledger is an additive Prisma migration with retention-safe `RESTRICT` relations and no browser-role privileges. The API remains fail-closed unless `LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED=true` and every positive-integer policy variable is present and coherent. With that flag enabled, `/hub/me` renders the saved snapshot without starting the pre-existing implicit owner refresh, leaving a stale snapshot actionable through the permit flow. With the flag disabled, the implicit owner flow remains the immediate rollback. Its background-save route is owner-bound even when a target profile ID is supplied; it cannot be used by a viewer to bypass permit pressure controls. Viewer-triggered refresh uses the durable job in ADR 0006 and has its own cooldowns. An `AccountProfile` write requires the job's verified lease or an authorized owner path. Schema rollout, policy activation, and application deployment remain separate authorization/release boundaries. See ADR 0002 and ADR 0006 for the two distinct authorization, replay, persistence, and rollback contracts.
 
 #### Broker-backed viewer refresh contract and disabled-by-default UI
 
@@ -240,7 +85,7 @@ All accepted profile snapshot replacements compare the stored profile ID, full R
 | Owner permit refresh | `ecl.lzyumi.owner-refresh` operation, allowlisted terminal code, bounded duration/attempt count, and whether a reported browser failure changed the ledger | Permit status, expiry, completion time, and sanitized terminal code | Profile/account/Riot IDs, `openId`, signed URLs, provider codes outside the taxonomy, raw messages/payloads |
 | Legacy owner, admin, job, and KOOK refresh writers | Authenticated bounded API result plus the shared compare-and-swap write outcome; scheduled work also retains its bounded queue status/attempt/error lifecycle | Existing snapshot/queue rows only | New duplicate audit rows or provider envelopes |
 | Bounded inhouse discovery | One always-on `ecl.lzyumi.bounded-discovery` terminal event with duration, retryability, attempt, history/detail budget, candidate/source counts, stage failure counts, and transport/provider/unknown classification counts | Existing report job retry/terminal state | Player identities, `openId`, provider game IDs, signed URLs, credentials, cookies, raw failure text/payloads |
-| China Stats broker | Existing sanitized `Server-Timing`, cache state, `Retry-After`, capability/detail budget, and bounded response codes | In-memory cache/capability only | Subject identity in timings, match identifiers, provider credentials/payloads |
+| Game Finder broker | Bounded failure codes and a retry interval for throttled callers | In-memory request counters | Caller identity, credentials and raw provider responses in logs |
 | Prisma schema drift | Manual read-only live-to-datamodel comparison with ignored local summary, SQL, and manifest; optional non-zero drift gate | No database write | Connection URL, live schema artifacts in CI or Git, automatic SQL execution |
 
 Do not add duplicate per-request logs when the listed signal already answers transport/provider class, duration, retry/budget, candidate count, and terminal result. Operational events are structured allowlists, not general-purpose exception serialization.

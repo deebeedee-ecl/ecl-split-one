@@ -25,15 +25,13 @@ The concrete project IDs and tokens remain operator-local configuration and are 
 
 | Canonical key | Legacy environment key | Runtime | Fallback | Lifecycle |
 | --- | --- | --- | --- | --- |
-| `china-stats.preview` | `CHINA_STATS_PREVIEW_ENABLED` | web | development only | temporary |
-| `china-stats.ladder-ingest` | `CHINA_STATS_LADDER_INGEST_ENABLED` | web | off | long-lived operational control |
 | `china-stats.broker` | `CHINA_STATS_BROKER_ENABLED` | web, report-engine | off | long-lived operational control |
-| `china-stats.snapshot-read` | `CHINA_STATS_SNAPSHOT_READ_ENABLED` | web | off | temporary release control |
-| `china-stats.snapshot-refresh` | `CHINA_STATS_SNAPSHOT_REFRESH_ENABLED` | web, report-engine | off | temporary release control |
 | `lzyumi.manual-refresh-permits` | `LZYUMI_MANUAL_REFRESH_PERMITS_ENABLED` | web | off | temporary release control |
 | `lzyumi.viewer-refresh` | `LZYUMI_VIEWER_REFRESH_ENABLED` | web, report-engine | off | temporary release control |
 | `hub.player-profile-v2` | `PLAYER_PROFILE_LAYOUT_V2_ENABLED` | web | on; explicit `false` restores V1 | temporary release control |
 | `riot-id.privacy` | `RIOT_ID_PRIVACY_ENABLED` | web | on (fail closed) | long-lived privacy control |
+
+Game Finder uses the existing `china-stats.broker` key on both the web and report-engine runtimes. Its name is retained for compatibility with deployed configuration.
 
 The desktop reporting and retention switches mentioned in historical desktop documents are not active in current application code and are not part of the runtime registry.
 

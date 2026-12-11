@@ -1,6 +1,6 @@
 # ADR 0004: China Stats uses an ECL-owned read-only Lzyumi broker
 
-Status: accepted; active for the allowlisted production demo
+Status: historical. ECL retired the analytics demo. Game Finder retains the authenticated custom-game search endpoint described in the [integration guide](../INTEGRATIONS.md).
 
 Date: 2026-11-29
 
