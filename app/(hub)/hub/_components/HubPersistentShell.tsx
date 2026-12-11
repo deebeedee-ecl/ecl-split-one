@@ -1,0 +1,136 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { DoorOpen } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { featuredEvent } from "@/lib/event-lifecycle";
+import { HubLogoutButton } from "./HubLogoutButton";
+import {
+  HubNavigationLink,
+  type HubNavigationIcon,
+} from "./HubNavigationLink";
+
+type HubNavigationSection =
+  | "dashboard"
+  | "profile"
+  | "ladder"
+  | "players"
+  | "champions"
+  | "inhouses"
+  | "settings";
+
+type HubMenuItem = {
+  id: HubNavigationSection;
+  label: string;
+  description: string;
+  href: string;
+  icon: HubNavigationIcon;
+};
+
+const primaryItems: HubMenuItem[] = [
+  { id: "dashboard", label: "Dashboard", description: featuredEvent.hubDescription, href: featuredEvent.hubHref, icon: "dashboard" },
+  { id: "profile", label: "My Profile", description: "Your ELO, identity, champions, and awards.", href: "/hub/me", icon: "profile" },
+  { id: "ladder", label: "Ranked Ladder", description: "Top players, form trends, and live ladder events.", href: "/hub/leaderboard", icon: "ladder" },
+  { id: "players", label: "Players", description: "Browse every registered ECL player profile.", href: "/hub/players", icon: "players" },
+  { id: "champions", label: "Champions", description: "Champion pools, win rates, and meta stats.", href: "/hub/champions", icon: "champions" },
+  { id: "inhouses", label: "Inhouses", description: "Match history, drafts, stats, and reports.", href: "/hub/inhouses", icon: "inhouses" },
+];
+
+const secondaryItems: HubMenuItem[] = [
+  { id: "settings", label: "Account Settings", description: "Edit account, Riot ID, KOOK, and preferences.", href: "/hub/settings", icon: "settings" },
+];
+
+export function hubSectionForPathname(pathname: string): HubNavigationSection | null {
+  if (pathname.startsWith("/hub/settings")) return "settings";
+  if (pathname.startsWith("/hub/leaderboard")) return "ladder";
+  if (pathname.startsWith("/hub/players")) return "players";
+  if (pathname.startsWith("/hub/champions")) return "champions";
+  if (pathname.startsWith("/hub/inhouses")) return "inhouses";
+  if (pathname.startsWith("/hub/me")) return "profile";
+  if (pathname.startsWith("/hub/world-cup")) return null;
+  return "dashboard";
+}
+
+export function HubPersistentShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const scrollContainerRef = useRef<HTMLElement>(null);
+  const active = hubSectionForPathname(pathname);
+  const pageBackground =
+    "bg-[linear-gradient(120deg,transparent_0%,transparent_46%,rgba(7,151,242,0.16)_46%,rgba(7,151,242,0.16)_47%,transparent_47%,transparent_100%),radial-gradient(circle_at_74%_8%,rgba(54,215,255,0.24),transparent_24%),linear-gradient(135deg,#030817_0%,#061C4A_48%,#020612_100%)]";
+
+  useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
+
+  return (
+    <main
+      ref={scrollContainerRef}
+      className={`fixed inset-0 z-[200] overflow-x-hidden overflow-y-auto ${pageBackground} text-[#f2f2f2] [font-family:Poppins,Arial,sans-serif]`}
+    >
+      <div className="flex min-h-full min-w-0 flex-col p-0 lg:min-h-screen lg:flex-row lg:gap-5">
+        <HubSidebar active={active} />
+        <section className="mx-2 mb-2 min-w-0 flex-1 border border-white/[0.08] bg-[#111216]/94 p-3 shadow-[0_24px_90px_rgba(0,0,0,0.48)] backdrop-blur-sm sm:p-4 lg:mx-0 lg:my-5 lg:mr-5 lg:p-6">
+          {children}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function HubSidebar({ active }: { active: HubNavigationSection | null }) {
+  return (
+    <aside className="sticky top-0 z-50 flex h-16 w-full shrink-0 items-center overflow-hidden border-b border-white/[0.08] bg-[linear-gradient(180deg,#18191d_0%,#0f1014_48%,#050608_100%)] px-2 shadow-[0_16px_50px_rgba(0,0,0,0.45)] lg:h-screen lg:w-[84px] lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:px-0 lg:py-6 lg:shadow-[18px_0_70px_rgba(0,0,0,0.55)]">
+      <Link
+        href="/hub/dashboard"
+        className="flex h-12 w-12 shrink-0 items-center justify-center transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF] lg:h-16 lg:w-16"
+        aria-label="ECL Hub"
+        title="ECL Hub"
+      >
+        <Image
+          src="/ecl-logo.png"
+          alt="ECL"
+          width={96}
+          height={96}
+          className="h-14 w-14 max-w-none object-contain lg:h-20 lg:w-20"
+          priority
+        />
+      </Link>
+
+      <nav
+        aria-label="Hub navigation"
+        className="ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain px-1 py-1 [scrollbar-color:rgba(54,215,255,0.45)_transparent] [scrollbar-width:thin] lg:ml-0 lg:mt-10 lg:flex-col lg:gap-9 lg:overflow-visible lg:px-0 lg:py-0"
+      >
+        <div className="flex items-center gap-1 lg:flex-col lg:gap-9">
+          {primaryItems.map((item) => (
+            <HubNavigationLink key={item.id} item={item} active={active === item.id} />
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1 lg:mt-auto lg:flex-col lg:gap-9 lg:pb-3">
+          {secondaryItems.map((item) => (
+            <HubNavigationLink key={item.id} item={item} active={active === item.id} />
+          ))}
+          <Link
+            href="/"
+            className="group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[#8f96a3] transition hover:bg-[#0755C9]/18 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#36D7FF]"
+            aria-label="Return to website"
+            title="Return to website"
+          >
+            <DoorOpen size={23} strokeWidth={2.15} />
+            <span className="pointer-events-none absolute left-[3.85rem] z-[999] hidden w-64 border border-white/[0.12] bg-[#15161a] px-4 py-3 text-left opacity-0 shadow-[0_18px_44px_rgba(0,0,0,0.45)] transition group-hover:translate-x-1 group-hover:opacity-100 lg:block">
+              <span className="block text-sm font-black text-[#f2f2f2]">
+                Return to website
+              </span>
+              <span className="mt-1 block text-xs font-semibold leading-5 text-[#a9adb4]">
+                Leave the Hub and go back to the public ECL site.
+              </span>
+            </span>
+          </Link>
+          <HubLogoutButton />
+        </div>
+      </nav>
+    </aside>
+  );
+}

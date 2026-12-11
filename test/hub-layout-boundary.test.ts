@@ -30,3 +30,21 @@ test("the public Hub introduction stays outside the Hub application layout", asy
     access(path.join(repositoryRoot, "app/(hub)/hub/dashboard/page.tsx")),
   ]);
 });
+
+test("the Hub layout owns a persistent route-aware shell", async () => {
+  const [layout, persistentShell, pageShell] = await Promise.all([
+    read("app/(hub)/layout.tsx"),
+    read("app/(hub)/hub/_components/HubPersistentShell.tsx"),
+    read("app/(hub)/hub/_components/HubShell.tsx"),
+  ]);
+
+  assert.match(layout, /<HubPersistentShell>\{children\}<\/HubPersistentShell>/);
+  assert.match(persistentShell, /^"use client";/);
+  assert.match(persistentShell, /usePathname\(\)/);
+  assert.match(persistentShell, /hubSectionForPathname/);
+  assert.match(persistentShell, /scrollContainerRef\.current\?\.scrollTo\(\{ top: 0 \}\)/);
+  assert.match(persistentShell, /<HubSidebar active=\{active\}/);
+  assert.match(persistentShell, /<main/);
+  assert.doesNotMatch(pageShell, /<main|<HubSidebar|HubNavigationLink/);
+  assert.match(pageShell, /<HubAccessGate/);
+});

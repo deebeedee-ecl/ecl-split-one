@@ -89,7 +89,7 @@ Tournament registration and approved-result identities are immutable event evide
 
 ## Current navigation
 
-**Verified current from the code through 2026-12-09, supplied account screenshot, and authenticated read-only Playwright walkthroughs of the deployed Hub.**
+**Verified current from the code through 2026-12-11, supplied account screenshot, and authenticated read-only Playwright walkthroughs of the deployed Hub.**
 
 The detailed evidence-based route and page map is maintained in [`UI_WALKTHROUGH.md`](UI_WALKTHROUGH.md).
 
